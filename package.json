@@ -73,6 +73,7 @@
     "culori": "^4.0.2",
     "embla-carousel-vue": "^8.6.0",
     "h3": "^1.15.11",
+    "ioredis": "^5.11.1",
     "lru-cache": "^11.2.4",
     "lucide-vue-next": "^0.555.0",
     "nuxt": "^4.7.0",

@@ -84,6 +84,9 @@ importers:
       h3:
         specifier: ^1.15.11
         version: 1.15.11
+      ioredis:
+        specifier: ^5.11.1
+        version: 5.11.1
       lru-cache:
         specifier: ^11.2.4
         version: 11.5.3
@@ -11092,8 +11095,7 @@ snapshots:
       vue: 3.5.46(typescript@5.9.3)
       vue-i18n: 11.4.24(vue@3.5.46(typescript@5.9.3))
 
-  '@ioredis/commands@1.10.0':
-    optional: true
+  '@ioredis/commands@1.10.0': {}
 
   '@isaacs/nonrecursive-glob-match@1.1.0': {}
 
@@ -15165,8 +15167,7 @@ snapshots:
 
   clsx@2.1.1: {}
 
-  cluster-key-slot@1.1.1:
-    optional: true
+  cluster-key-slot@1.1.1: {}
 
   color-convert@2.0.1:
     dependencies:
@@ -15543,8 +15544,7 @@ snapshots:
     dependencies:
       robust-predicates: 3.0.3
 
-  denque@2.1.0:
-    optional: true
+  denque@2.1.0: {}
 
   depd@2.0.0: {}
 
@@ -16639,7 +16639,6 @@ snapshots:
       standard-as-callback: 2.1.0
     transitivePeerDependencies:
       - supports-color
-    optional: true
 
   iron-webcrypto@1.2.1: {}
 
@@ -18686,13 +18685,11 @@ snapshots:
 
   readdirp@5.1.1: {}
 
-  redis-errors@1.2.0:
-    optional: true
+  redis-errors@1.2.0: {}
 
   redis-parser@3.0.0:
     dependencies:
       redis-errors: 1.2.0
-    optional: true
 
   refa@0.12.1:
     dependencies:
@@ -19122,8 +19119,7 @@ snapshots:
 
   stackback@0.0.2: {}
 
-  standard-as-callback@2.1.0:
-    optional: true
+  standard-as-callback@2.1.0: {}
 
   statuses@2.0.2: {}
 
