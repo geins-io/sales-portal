@@ -34,7 +34,10 @@ const visibleConsents = computed(() =>
           @update:model-value="emit('toggle', consent.type!)"
         />
         <div class="space-y-1">
-          <Label :for="`consent-${consent.type}`" class="text-sm font-medium">
+          <Label
+            :for="`consent-${consent.type}`"
+            class="text-sm leading-5 font-medium"
+          >
             {{ consent.name }}
           </Label>
           <p v-if="consent.description" class="text-muted-foreground text-xs">

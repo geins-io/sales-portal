@@ -107,7 +107,7 @@ function pick(dimension: string, value: unknown) {
       :key="dim.dimensionName"
       class="flex flex-col gap-1.5"
     >
-      <Label :for="`${idBase}-${index}`" class="text-sm font-medium">
+      <Label :for="`${idBase}-${index}`" class="text-sm leading-5 font-medium">
         {{ heading(dim.dimensionName) }}
       </Label>
       <Select

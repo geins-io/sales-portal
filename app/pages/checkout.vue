@@ -420,7 +420,7 @@ async function handlePlaceOrder() {
                     />
                     <Label
                       for="separate-shipping"
-                      class="cursor-pointer text-sm"
+                      class="cursor-pointer text-sm leading-5"
                     >
                       {{ t('checkout.use_different_shipping') }}
                     </Label>

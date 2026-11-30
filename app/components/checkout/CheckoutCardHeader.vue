@@ -17,7 +17,7 @@ defineProps<{
         aria-hidden="true"
       />
       <CardTitle
-        class="text-xl [text-box-edge:cap_alphabetic] [text-box-trim:trim-both]"
+        class="text-xl leading-7 [text-box-edge:cap_alphabetic] [text-box-trim:trim-both]"
       >
         {{ title }}
       </CardTitle>

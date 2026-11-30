@@ -184,7 +184,7 @@ const mockProductOutOfStock = {
         <!-- Tenant info -->
         <Card>
           <CardHeader>
-            <CardTitle class="text-base">Tenant Info</CardTitle>
+            <CardTitle class="text-base leading-6">Tenant Info</CardTitle>
           </CardHeader>
           <CardContent class="space-y-2 text-sm">
             <div class="flex justify-between">
@@ -219,7 +219,7 @@ const mockProductOutOfStock = {
         <!-- Theme colors -->
         <Card>
           <CardHeader>
-            <CardTitle class="text-base">Theme Colors</CardTitle>
+            <CardTitle class="text-base leading-6">Theme Colors</CardTitle>
           </CardHeader>
           <CardContent>
             <div
@@ -389,7 +389,7 @@ const mockProductOutOfStock = {
       <!-- PriceDisplay -->
       <div class="space-y-3">
         <h3 class="text-sm font-medium">PriceDisplay</h3>
-        <Label class="flex items-center gap-2 text-xs">
+        <Label class="flex items-center gap-2 text-xs leading-4">
           <input v-model="showVat" type="checkbox" class="accent-primary" />
           Include VAT
         </Label>
