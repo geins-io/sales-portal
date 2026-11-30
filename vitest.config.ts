@@ -60,6 +60,23 @@ export default defineConfig(async (): Promise<ViteUserConfig> => {
   // `deps` is a root-only option; every other test setting goes to each tier.
   const { deps, ...nuxtTest } = config.test ?? {};
 
+  // Nuxt 4.7 compiles a template <NuxtLink> into an inline anchor that calls
+  // useNuxtApp() before Vue Test Utils can swap in the NuxtLink stub, and the
+  // node and components tiers have no Nuxt app. No upstream fix as of
+  // 2026-11-30. Unit tests therefore render links through the stub, not as
+  // production does; e2e on the production build covers the real anchors.
+  const withoutInlineNuxtLink: UserWorkspaceConfig = {
+    ...config,
+    plugins: (config.plugins ?? []).filter(
+      (plugin) =>
+        !(
+          plugin &&
+          'name' in plugin &&
+          plugin.name === 'nuxt:nuxt-link-client'
+        ),
+    ),
+  };
+
   // Merge our nuxt overrides with the environmentOptions already populated by
   // getVitestConfigFromNuxt (nuxtRuntimeConfig, nuxtRouteRules, nuxt.rootId, etc.)
   const baseEnvOptions = nuxtTest.environmentOptions ?? {};
@@ -92,7 +109,7 @@ export default defineConfig(async (): Promise<ViteUserConfig> => {
         // Tier 1: Node — fast tests with Nuxt's Vite config but no Nuxt runtime
         {
           ...defineProject({
-            ...config,
+            ...withoutInlineNuxtLink,
             test: {
               ...nuxtTest,
               name: 'node',
@@ -124,7 +141,7 @@ export default defineConfig(async (): Promise<ViteUserConfig> => {
         // Tier 2: Components — happy-dom DOM with mocked useTenant (no Nuxt boot)
         {
           ...defineProject({
-            ...config,
+            ...withoutInlineNuxtLink,
             test: {
               ...nuxtTest,
               name: 'components',
