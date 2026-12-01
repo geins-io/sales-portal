@@ -1270,5 +1270,16 @@
     "country_placeholder": "Valitse maa",
     "select_placeholder": "Valitse...",
     "checkbox_checked": "Kyllä"
+  },
+  "sales_rep": {
+    "choose_customer": {
+      "title": "Valitse asiakasyritys",
+      "signed_in_as": "Kirjautuneena: {name}, {organisation}.",
+      "not_available_yet": "Asiakasyrityksen valinta ei ole vielä käytettävissä.",
+      "sign_out": "Kirjaudu ulos",
+      "unavailable_title": "Tietojasi ei voitu hakea",
+      "unavailable_text": "Myyjätietojasi ei voitu hakea. Yritä hetken kuluttua uudelleen.",
+      "retry": "Yritä uudelleen"
+    }
   }
 }

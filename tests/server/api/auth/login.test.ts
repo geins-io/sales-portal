@@ -468,6 +468,76 @@ describe('POST /api/auth/login', () => {
     expect(result).toHaveProperty('user');
     expect(mockSetCartCookie).not.toHaveBeenCalled();
   });
+
+  describe('a sales rep signing in', () => {
+    /** Claims as measured: a rep-only login has `sid` and `SalesRepId`, no `MemberId`. */
+    function repToken(claims: Record<string, unknown>): string {
+      const part = (value: object) =>
+        Buffer.from(JSON.stringify(value)).toString('base64url');
+      return `${part({ alg: 'HS256' })}.${part({ [SID_CLAIM]: 'rep-1', ...claims })}.signature`;
+    }
+
+    function signInWith(token: string) {
+      mockAuthLogin.mockResolvedValue({
+        succeeded: true,
+        tokens: { token, refreshToken: 'refresh-token', expiresIn: 900 },
+        user: { userId: 'rep-1' },
+      });
+    }
+
+    it('gives a rep-only login no cart and asks for no company', async () => {
+      mockGetCartCookie.mockReturnValue('guest-cart-123');
+      signInWith(repToken({ SalesRepId: '2' }));
+
+      const handler = (await import('../../../../server/api/auth/login.post'))
+        .default;
+      const result = await handler(
+        eventWithChannelSettings({ channelId: '1|se', defaultMarket: 'se' }),
+      );
+
+      expect(mockCopyCart).not.toHaveBeenCalled();
+      expect(mockGetCompany).not.toHaveBeenCalled();
+      expect(mockClearCartCookie).toHaveBeenCalled();
+      expect(mockSetCartCookie).not.toHaveBeenCalled();
+      expect(result.market).toBeNull();
+      expect(mockSetAuthCookies).toHaveBeenCalled();
+    });
+
+    it('settles the cart of a rep who also buys for their own company, as for a buyer', async () => {
+      mockGetCartCookie.mockReturnValue('guest-cart-123');
+      mockCopyCart.mockResolvedValue({ id: 'rep-buyer-cart' });
+      signInWith(repToken({ SalesRepId: '3', MemberId: '4' }));
+
+      const handler = (await import('../../../../server/api/auth/login.post'))
+        .default;
+      await handler(
+        eventWithChannelSettings({ channelId: '1|se', defaultMarket: 'se' }),
+      );
+
+      expect(mockCopyCart).toHaveBeenCalled();
+      expect(mockSetCartCookie).toHaveBeenCalledWith(
+        expect.anything(),
+        'rep-buyer-cart',
+      );
+      expect(mockGetCompany).toHaveBeenCalled();
+    });
+
+    it('treats an empty SalesRepId as a buyer sign-in', async () => {
+      mockGetCartCookie.mockReturnValue('guest-cart-123');
+      mockCopyCart.mockResolvedValue({ id: 'buyer-cart' });
+      signInWith(repToken({ SalesRepId: '', MemberId: '2' }));
+
+      const handler = (await import('../../../../server/api/auth/login.post'))
+        .default;
+      await handler(
+        eventWithChannelSettings({ channelId: '1|se', defaultMarket: 'se' }),
+      );
+
+      expect(mockCopyCart).toHaveBeenCalled();
+      expect(mockClearCartCookie).not.toHaveBeenCalled();
+    });
+  });
+
   describe('the cart a buyer gets at sign-in', () => {
     const A = 'buyer-a';
     const B = 'buyer-b';

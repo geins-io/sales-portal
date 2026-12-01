@@ -3,6 +3,7 @@ import { loadUserForToken } from '../utils/load-user';
 import { isPagePath } from '../utils/is-page-path';
 import { encodeRedirectPath } from '../utils/redirect-path';
 import { hashToken } from '../utils/request-identity';
+import { isRepOnlyToken } from '../utils/sales-rep';
 import { getSessionToken } from '../utils/session';
 
 /**
@@ -67,6 +68,8 @@ export default defineEventHandler(async (event) => {
 
   const token = getSessionToken(event);
   if (!token) return;
+  // Geins refuses the user read for a rep who buys for no company.
+  if (isRepOnlyToken(token)) return;
 
   const ctx = event.context as {
     localeMarket?: { market: string; locale: string };

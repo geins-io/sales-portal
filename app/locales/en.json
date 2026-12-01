@@ -1270,5 +1270,16 @@
     "country_placeholder": "Select country",
     "select_placeholder": "Select...",
     "checkbox_checked": "Yes"
+  },
+  "sales_rep": {
+    "choose_customer": {
+      "title": "Choose customer company",
+      "signed_in_as": "Signed in as {name}, {organisation}.",
+      "not_available_yet": "Choosing a customer company is not available yet.",
+      "sign_out": "Sign out",
+      "unavailable_title": "Your details could not be loaded",
+      "unavailable_text": "We could not load your sales rep details. Please try again in a moment.",
+      "retry": "Try again"
+    }
   }
 }

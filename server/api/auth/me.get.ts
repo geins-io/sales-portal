@@ -1,5 +1,30 @@
+import type { H3Event } from 'h3';
+import type { SalesRepProfile } from '#shared/types/sales-rep';
 import * as authService from '../../services/auth';
+import { getSalesRep } from '../../services/sales-rep';
 import { resolveBuyerMarket } from '../../utils/buyer-market-resolver';
+import { logger } from '../../utils/logger';
+import { salesRepClaimsOf } from '../../utils/sales-rep';
+
+/** The rep's profile, or null when the call failed or Geins answered none. */
+async function salesRepFor(
+  event: H3Event,
+  token: string,
+): Promise<SalesRepProfile | null> {
+  try {
+    const profile = await getSalesRep(event, token);
+    if (profile) return profile;
+    logger.warn('[sales-rep] Geins answered no rep for a rep token', {
+      hostname: event.context.tenant?.hostname,
+    });
+  } catch (error) {
+    logger.warn('[sales-rep] salesRep read failed', {
+      hostname: event.context.tenant?.hostname,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+  return null;
+}
 
 const NAME_CLAIM = 'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name';
 
@@ -53,23 +78,36 @@ export default defineEventHandler(async (event) => {
       (await authService.getUser(tokens.refreshToken, tokens.authToken, event));
 
     if (result?.succeeded && result.user) {
+      const rep = salesRepClaimsOf(tokens.authToken);
+      const answer = {
+        user: result.user,
+        expiresAt: result.tokens?.expiresIn
+          ? new Date(Date.now() + result.tokens.expiresIn * 1000).toISOString()
+          : null,
+      };
+
+      // A rep who buys for no company: Geins refuses its company read.
+      if (rep && !rep.buysForOwnCompany) {
+        const salesRep = await salesRepFor(event, tokens.authToken);
+        return salesRep
+          ? { ...answer, market: null, salesRep }
+          : { ...answer, market: null, salesRepUnavailable: true as const };
+      }
+
       // Re-affirm the market on session restore: pick the market matching the
       // buyer's company delivery country so a stale cookie (set on a previous
       // session, after a tenant config change, or after the company moved
       // pricelists) self-heals. crm.auth.getUser returns the JWT-decoded shape
       // without availableChannels, so the resolver fetches the market data
       // itself from the token.
-      const resolvedMarket = await resolveBuyerMarket(
-        event,
-        tokens.authToken,
-      ).catch(() => null);
-      return {
-        user: result.user,
-        expiresAt: result.tokens?.expiresIn
-          ? new Date(Date.now() + result.tokens.expiresIn * 1000).toISOString()
-          : null,
-        market: resolvedMarket,
-      };
+      const [resolvedMarket, salesRep] = await Promise.all([
+        resolveBuyerMarket(event, tokens.authToken).catch(() => null),
+        rep ? salesRepFor(event, tokens.authToken) : null,
+      ]);
+      // A rep who also buys stays a plain buyer when the rep read fails.
+      return salesRep
+        ? { ...answer, market: resolvedMarket, salesRep }
+        : { ...answer, market: resolvedMarket };
     }
   } catch {
     // getUser failed — session invalid
