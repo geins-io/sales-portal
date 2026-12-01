@@ -30,7 +30,7 @@ export function internalFetcher(server: boolean): InternalFetcher {
   if (server) {
     const requestFetch = useRequestFetch();
     return <T>(url: string, options?: InternalFetchOptions) =>
-      requestFetch<T, string, AnyServerRouteMethod>(url, options);
+      requestFetch<T, string, AnyServerRouteMethod, string>(url, options);
   }
   return <T>(url: string, options?: InternalFetchOptions) =>
     $fetch<T>(url, options);

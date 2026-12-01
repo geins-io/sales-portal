@@ -143,7 +143,7 @@ async function handleSubmit() {
         :disabled="authStore.isLoading"
         data-testid="login-remember-me"
       />
-      <Label for="login-remember-me" class="text-sm font-normal">
+      <Label for="login-remember-me" class="text-sm leading-5 font-normal">
         {{ t('auth.remember_me') }}
       </Label>
     </div>
