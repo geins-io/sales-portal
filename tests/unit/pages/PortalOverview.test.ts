@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { ref, computed, onMounted, defineComponent, h, Suspense } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
+import { useAuthStore } from '../../../app/stores/auth';
 
 // ---------------------------------------------------------------------------
 // Mock Nuxt auto-imports
@@ -1060,6 +1061,80 @@ describe('Portal Overview page', () => {
       const wrapper = await mountPage();
 
       expect(listsRow(wrapper).exists()).toBe(false);
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // A sales rep working for a customer
+  // -------------------------------------------------------------------------
+  describe('a sales rep working for a customer', () => {
+    type Wrapper = Awaited<ReturnType<typeof mountPage>>;
+    const statLabels = (wrapper: Wrapper) =>
+      wrapper
+        .findAll('[data-testid="portal-stat-card"]')
+        .map((card) => card.attributes('data-label'));
+    const stats = (wrapper: Wrapper) =>
+      wrapper.find('[data-testid="overview-stats"]');
+
+    beforeEach(() => {
+      useAuthStore().salesRep = {
+        id: '2',
+        name: 'Test Rep',
+        email: 'rep@example.com',
+        organization: { id: '2', name: 'Test Agent AB', type: 'AGENT' },
+        buysForOwnCompany: false,
+        sessionCompany: { id: '3', name: 'Example AB', customerNumber: null },
+      };
+    });
+
+    it('neither reads nor shows the persons in the organisation', async () => {
+      mockCompanyData = { company: { buyers: [{}, {}] } };
+      const wrapper = await mountPage();
+
+      expect(requested('/api/portal/company')).toHaveLength(0);
+      expect(statLabels(wrapper)).toEqual([
+        'portal.overview.stat.pending_quotations',
+        'portal.overview.stat.orders_placed',
+        'portal.overview.stat.purchased_products',
+      ]);
+      expect(wrapper.html()).not.toContain('/portal/organisation');
+    });
+
+    it('closes the gap the persons card leaves', async () => {
+      const wrapper = await mountPage();
+
+      expect(stats(wrapper).classes()).toContain('lg:grid-cols-3');
+      const cards = wrapper.findAll('[data-testid="portal-stat-card"]');
+      expect(cards[2]?.classes()).toEqual(
+        expect.arrayContaining(['col-span-2', 'lg:col-span-1']),
+      );
+    });
+
+    it('keeps two even columns with quotes disabled', async () => {
+      mockFeatures.value = { ...ALL_ON(), quotes: { enabled: false } };
+      const wrapper = await mountPage();
+
+      expect(stats(wrapper).classes()).toContain('lg:grid-cols-2');
+      const cards = wrapper.findAll('[data-testid="portal-stat-card"]');
+      expect(cards).toHaveLength(2);
+      expect(cards[1]?.classes()).not.toContain('col-span-2');
+    });
+
+    it('fills one column with the purchased products alone', async () => {
+      mockFeatures.value = {
+        ...ALL_ON(),
+        quotes: { enabled: false },
+        orderHistory: { enabled: false },
+      };
+      const wrapper = await mountPage();
+
+      expect(stats(wrapper).classes()).toContain('lg:grid-cols-1');
+      expect(statLabels(wrapper)).toEqual([
+        'portal.overview.stat.purchased_products',
+      ]);
+      expect(
+        wrapper.find('[data-testid="portal-stat-card"]').classes(),
+      ).toEqual(expect.arrayContaining(['col-span-2', 'lg:col-span-1']));
     });
   });
 

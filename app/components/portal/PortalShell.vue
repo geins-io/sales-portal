@@ -14,6 +14,7 @@ import {
 import type { GeinsUserType } from '@geins/types';
 import type { ContentAreaType } from '#shared/types/cms';
 import { CMS_SLOTS } from '#shared/types/cms-slots';
+import { customerSessionMayOpen } from '#shared/utils/sales-rep-routes';
 import { useAuthStore } from '~/stores/auth';
 import { useFavoritesStore } from '~/stores/favorites';
 
@@ -113,8 +114,13 @@ const tabs: PortalTab[] = [
   },
 ];
 
+// A rep working for a customer sees no tab to a page closed to it.
 const visibleTabs = computed(() =>
-  tabs.filter((tab) => !tab.feature || canAccess(tab.feature)),
+  tabs.filter(
+    (tab) =>
+      (!tab.feature || canAccess(tab.feature)) &&
+      (!authStore.inCustomerSession || customerSessionMayOpen(tab.to)),
+  ),
 );
 
 function isActiveTab(tab: PortalTab): boolean {

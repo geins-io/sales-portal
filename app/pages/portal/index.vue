@@ -6,6 +6,7 @@ import type {
 } from '#shared/types/commerce';
 import type { Company } from '#shared/types/company';
 import type { QuoteListItem } from '#shared/types/quote';
+import { customerSessionMayOpen } from '#shared/utils/sales-rep-routes';
 import {
   ArrowRight,
   ChevronRight,
@@ -17,6 +18,7 @@ import {
 import ProductCard, {
   type ProductCardItem,
 } from '~/components/shared/ProductCard.vue';
+import { useAuthStore } from '~/stores/auth';
 import { useQuotesStore } from '~/stores/quotes';
 import { useFavoritesStore } from '~/stores/favorites';
 import {
@@ -42,13 +44,29 @@ const { canAccess } = useFeatureAccess();
 const showQuotes = computed(() => canAccess('quotes'));
 const showOrders = computed(() => canAccess('orderHistory'));
 const showLists = computed(() => canAccess('lists'));
+// A rep working for a customer is not part of its organisation, whose pages
+// stay closed to the rep.
+const PERSONS_PATH = '/portal/organisation/persons';
+const authStore = useAuthStore();
+const showPersons = computed(
+  () => !authStore.inCustomerSession || customerSessionMayOpen(PERSONS_PATH),
+);
 
 // The stats row has as many desktop columns as cards, so a hidden card leaves
 // no empty slot. Full class names, so Tailwind finds them.
 const statCardCount = computed(
-  () => 2 + Number(showQuotes.value) + Number(showOrders.value),
+  () =>
+    1 +
+    Number(showQuotes.value) +
+    Number(showOrders.value) +
+    Number(showPersons.value),
+);
+// An odd card count leaves the last card alone on its mobile row.
+const loneCardClass = computed(() =>
+  statCardCount.value % 2 === 1 ? 'col-span-2 lg:col-span-1' : undefined,
 );
 const STAT_GRID_COLUMNS: Record<number, string> = {
+  1: 'lg:grid-cols-1',
   2: 'lg:grid-cols-2',
   3: 'lg:grid-cols-3',
   4: 'lg:grid-cols-4',
@@ -112,7 +130,11 @@ const purchasedProductCount = computed(() =>
 // ---------------------------------------------------------------------------
 const { data: companyData, error: companyError } = useFetch<{
   company: Company;
-}>('/api/portal/company', { key: 'portal-company', dedupe: 'defer' });
+}>('/api/portal/company', {
+  key: 'portal-company',
+  dedupe: 'defer',
+  immediate: showPersons.value,
+});
 
 // No company yet, or a failed read, gives no number rather than a false 0.
 // Null buyers count as none, as on the persons page.
@@ -223,19 +245,20 @@ function mapPurchasedProduct(product: PurchasedProductCard): ProductCardItem {
         :to="localePath('/portal/orders')"
       />
       <PortalStatCard
+        :class="showPersons ? undefined : loneCardClass"
         :icon="Package"
         :count="purchasedProductCount"
         :label="t('portal.overview.stat.purchased_products')"
         :subtitle="mostPurchasedSubtitle"
         :to="localePath('/portal/products')"
       />
-      <!-- An odd card count leaves this one alone on its mobile row. -->
       <PortalStatCard
-        :class="{ 'col-span-2 lg:col-span-1': statCardCount % 2 === 1 }"
+        v-if="showPersons"
+        :class="loneCardClass"
         :icon="Users"
         :count="buyerCount"
         :label="t('portal.overview.stat.persons_in_org')"
-        :to="localePath('/portal/organisation/persons')"
+        :to="localePath(PERSONS_PATH)"
       />
     </div>
 

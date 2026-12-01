@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   SALES_REP_OPEN_PATH,
   SALES_REP_PICKER_PATH,
+  customerSessionMayOpen,
   isSalesRepStepPath,
   repOnlyMayOpen,
 } from '#shared/utils/sales-rep-routes';
@@ -65,5 +66,36 @@ describe('repOnlyMayOpen', () => {
     `/se/sv${SALES_REP_PICKER_PATH}/other`,
   ])('keeps a rep-only login out of %s', (path) => {
     expect(repOnlyMayOpen(path)).toBe(false);
+  });
+});
+
+describe('customerSessionMayOpen', () => {
+  it.each([
+    '/portal/organisation',
+    '/portal/organisation/',
+    '/portal/organisation/persons',
+    '/se/sv/portal/organisation',
+    '/se/sv/portal/organisation/',
+    '/se/sv/portal/organisation/persons',
+    '/fi/en/portal/organisation/persons/',
+    '/se/sv/portal/organisation?tab=1',
+  ])('closes %s to a rep in a customer session', (path) => {
+    expect(customerSessionMayOpen(path)).toBe(false);
+  });
+
+  it.each([
+    '/',
+    '/se/sv/',
+    '/se/sv/portal',
+    '/se/sv/portal/orders',
+    '/se/sv/portal/quotations',
+    '/se/sv/checkout',
+    `/se/sv${SALES_REP_PICKER_PATH}`,
+    // Whole segments only: a sibling path that starts the same stays open.
+    '/se/sv/portal/organisations',
+    '/se/sv/portal/organisation-settings',
+    '/se/sv/organisation',
+  ])('keeps %s open to a rep in a customer session', (path) => {
+    expect(customerSessionMayOpen(path)).toBe(true);
   });
 });

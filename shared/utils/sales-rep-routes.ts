@@ -6,6 +6,16 @@ export const SALES_REP_PICKER_PATH = '/sales-rep/choose-customer';
 /** A direct link to one company: `?company={id}&to={path}`. */
 export const SALES_REP_OPEN_PATH = '/sales-rep/open';
 
+/** Where a rep in a customer session lands instead of a page closed to it. */
+export const CUSTOMER_SESSION_START_PATH = '/portal';
+
+/**
+ * The customer's organisation pages, with every page under them. A rep works
+ * for the customer but is not part of its organisation. Without the
+ * `/{market}/{locale}` prefix.
+ */
+const CUSTOMER_ORGANISATION_PATH = '/portal/organisation';
+
 /**
  * The only pages a rep who buys for no company may open before a customer is
  * chosen: the picker, a direct link to a company, signing in, password reset
@@ -33,4 +43,13 @@ export function repOnlyMayOpen(path: string): boolean {
 export function isSalesRepStepPath(path: string): boolean {
   const bare = barePath(path);
   return bare === SALES_REP_PICKER_PATH || bare === SALES_REP_OPEN_PATH;
+}
+
+/** False for a page closed to a rep working in a customer session. */
+export function customerSessionMayOpen(path: string): boolean {
+  const bare = barePath(path);
+  return (
+    bare !== CUSTOMER_ORGANISATION_PATH &&
+    !bare.startsWith(`${CUSTOMER_ORGANISATION_PATH}/`)
+  );
 }

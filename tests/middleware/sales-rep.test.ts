@@ -194,5 +194,39 @@ describe('sales-rep middleware', () => {
       expect(await run(`/fi/en${SALES_REP_PICKER_PATH}`)).toBeUndefined();
       expect(mockNavigateTo).not.toHaveBeenCalled();
     });
+
+    it.each([
+      '/fi/en/portal/organisation',
+      '/fi/en/portal/organisation/',
+      '/fi/en/portal/organisation/persons',
+    ])(
+      'sends the rep from the customer organisation page %s to the portal start, keeping the prefix',
+      async (path) => {
+        await run(path);
+
+        expect(mockNavigateTo).toHaveBeenCalledWith({ path: '/fi/en/portal' });
+      },
+    );
+
+    it('takes the prefix from the cookies for an organisation page without one', async () => {
+      await run('/portal/organisation/persons');
+
+      expect(mockNavigateTo).toHaveBeenCalledWith({ path: '/no/nb/portal' });
+    });
+
+    it('opens a sibling path that only starts like the organisation pages', async () => {
+      expect(await run('/fi/en/portal/organisations')).toBeUndefined();
+      expect(mockNavigateTo).not.toHaveBeenCalled();
+    });
   });
+
+  // A buyer, a rep who buys for its own company and a login-as session all
+  // answer with no customer session and no rep-only login.
+  it.each(['/fi/en/portal/organisation', '/fi/en/portal/organisation/persons'])(
+    'opens %s outside a customer session',
+    async (path) => {
+      expect(await run(path)).toBeUndefined();
+      expect(mockNavigateTo).not.toHaveBeenCalled();
+    },
+  );
 });

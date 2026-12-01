@@ -198,4 +198,29 @@ test.describe("Sales rep working for a customer's company", () => {
     await settledOn(page, PICKER);
     await expect(page.getByTestId('sales-rep-picker')).toBeVisible();
   });
+
+  test("a rep working for a company is kept out of the company's organisation pages", async ({
+    page,
+  }) => {
+    await login(page, repCredentials.H);
+    await settledOn(page, PICKER);
+    const [company] = await companiesOf(page);
+
+    // No tab and no stat card lead there from the portal start.
+    await workFor(page, company!);
+    await expect(page.getByTestId('portal-tabs')).toBeVisible();
+    await expect(page.getByTestId('overview-stats')).toBeVisible();
+    await expect(page.locator(`a[href^="${PORTAL}/organisation"]`)).toHaveCount(
+      0,
+    );
+
+    // A direct link lands on the portal start instead.
+    for (const path of [
+      `${PORTAL}/organisation/persons`,
+      `${PORTAL}/organisation`,
+    ]) {
+      await page.goto(path);
+      await settledOn(page, PORTAL);
+    }
+  });
 });
