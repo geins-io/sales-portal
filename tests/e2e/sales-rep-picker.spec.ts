@@ -115,17 +115,15 @@ test.describe('Sales rep company picker', () => {
     ).toBeVisible();
   });
 
-  test('picking a company shows it, and it is recently used after a reload', async ({
+  test('picking a company opens its portal, and it is recently used on the picker', async ({
     page,
   }) => {
     const [, picked] = await onPicker(page);
 
     await row(page, picked!.id).click();
-    await expect(page.getByTestId('sales-rep-hand-over')).toContainText(
-      picked!.name,
-    );
+    await expect(page).toHaveURL(/\/se\/sv\/portal$/);
 
-    await page.reload();
+    await page.goto(PICKER);
     await waitForHydration(page);
     await expect(
       page
@@ -144,10 +142,7 @@ test.describe('Sales rep company picker', () => {
 
     await page.goto(`${OPEN}?company=${company!.id}&to=/se/sv/portal`);
 
-    await expect(page).toHaveURL(new RegExp(`${OPEN}\\?`));
-    await expect(page.getByTestId('sales-rep-hand-over')).toContainText(
-      company!.name,
-    );
+    await expect(page).toHaveURL(/\/se\/sv\/portal$/);
   });
 
   test('a direct link while signed out goes through sign-in and back to the link', async ({
@@ -165,15 +160,7 @@ test.describe('Sales rep company picker', () => {
     await page.getByTestId('login-password').fill(repCredentials.H.password);
     await page.getByTestId('login-submit').click();
 
-    await expect(page).toHaveURL(
-      (url) =>
-        url.pathname === OPEN &&
-        url.searchParams.get('company') === company!.id &&
-        url.searchParams.get('to') === '/se/sv/portal',
-    );
-    await expect(page.getByTestId('sales-rep-hand-over')).toContainText(
-      company!.name,
-    );
+    await expect(page).toHaveURL(/\/se\/sv\/portal$/);
   });
 
   test('a direct link to another company says nothing about it', async ({
