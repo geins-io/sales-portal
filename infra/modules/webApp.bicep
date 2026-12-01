@@ -34,9 +34,6 @@ param environment string
 param tags object = {}
 
 // Application settings
-@description('Geins API Endpoint')
-param geinsApiEndpoint string
-
 @description('Storage driver')
 param storageDriver string
 
@@ -50,8 +47,8 @@ param enableAnalytics string
 @description('Configurator backend: leave empty for merchant-api. fixture is for CI e2e only; any other value stops the app at startup.')
 param configuratorBackend string = ''
 
-@description('Configurator merchant-api URL. Empty adds no app setting.')
-param configuratorMerchantApiUrl string = ''
+@description('Merchant-api GraphQL URL. Empty adds no app setting, and the SDK default is used.')
+param merchantApiUrl string = ''
 
 @description('Log level')
 param logLevel string
@@ -146,10 +143,6 @@ var appSettingsAlways = [
   // See: nuxt.config.ts runtimeConfig section for the full mapping.
   // ─────────────────────────────────────────────────────────────────────
   {
-    name: 'NUXT_GEINS_API_ENDPOINT'
-    value: geinsApiEndpoint
-  }
-  {
     name: 'NUXT_GEINS_TENANT_API_URL'
     value: geinsTenantApiUrl
   }
@@ -242,12 +235,12 @@ var appSettingsAlways = [
 ]
 
 // Only when set, so an environment without the URL keeps exactly the settings it has.
-var configuratorMerchantApiUrlSetting = empty(configuratorMerchantApiUrl)
+var merchantApiUrlSetting = empty(merchantApiUrl)
   ? []
   : [
       {
-        name: 'NUXT_CONFIGURATOR_MERCHANT_API_URL'
-        value: configuratorMerchantApiUrl
+        name: 'NUXT_MERCHANT_API_URL'
+        value: merchantApiUrl
       }
     ]
 
@@ -255,7 +248,7 @@ var configuratorMerchantApiUrlSetting = empty(configuratorMerchantApiUrl)
 // production only through the swap, which carries a slot's app settings with it; written to the
 // site here, any change would restart production in place before the slot is even warmed.
 // Nothing here is a slot setting - see infra/README.md.
-var sharedAppSettings = concat(appSettingsAlways, configuratorMerchantApiUrlSetting)
+var sharedAppSettings = concat(appSettingsAlways, merchantApiUrlSetting)
 
 // Prod only: the container's stdout and its start/stop events, sent to the workspace. Without
 // this the only copy is the stream file in /home/LogFiles, which the platform truncates daily.

@@ -90,7 +90,7 @@ See `nuxt.config.ts` for the full runtime config. Key values:
 - `health.rssDegradedMb` / `health.rssUnhealthyMb` - RSS thresholds for
   `/api/health` in MB, 500 and 1200, alarms sized for Node 24 under the
   production heap cap
-- `geins.apiEndpoint` - Geins API endpoint
+- `merchantApiUrl` - Merchant-api GraphQL URL; empty means the SDK default
 - `geins.tenantApiUrl` - Tenant settings API
 - `storage.driver` - Storage driver (memory/redis)
 - `storage.redisUrl` - Redis connection URL

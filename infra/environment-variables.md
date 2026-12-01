@@ -55,17 +55,16 @@ These are **sensitive values** that must be kept secret. They are encrypted by G
 
 These are **non-sensitive configuration values** visible in the repository settings.
 
-| Variable                        | Default                        | Description                                | Options                                    |
-| ------------------------------- | ------------------------------ | ------------------------------------------ | ------------------------------------------ |
-| `GEINS_API_ENDPOINT`            | `https://api.geins.io/graphql` | Geins GraphQL API URL                      | Any valid URL                              |
-| `GEINS_TENANT_API_URL`          | _(empty)_                      | Geins Tenant API URL (server-only)         | Any valid URL                              |
-| `STORAGE_DRIVER`                | `fs`                           | Storage backend for tenant config          | `memory`, `fs`, `redis`                    |
-| `ENABLE_ANALYTICS`              | `false`                        | Enable client-side analytics               | `true`, `false`                            |
-| `CONFIGURATOR_BACKEND`          | _(empty)_ = `merchant-api`     | Test override for the configurator backend | `fixture` (CI e2e only), `merchant-api`    |
-| `CONFIGURATOR_MERCHANT_API_URL` | _(empty)_                      | Merchant-api URL the CPQ area is served on | Any valid URL; empty adds no app setting   |
-| `LOG_LEVEL`                     | `info`                         | Server log verbosity                       | `debug`, `info`, `warn`, `error`, `silent` |
-| `SENTRY_ORG`                    | _(empty)_                      | Sentry organization slug                   | Your Sentry org name                       |
-| `SENTRY_PROJECT`                | _(empty)_                      | Sentry project slug                        | Your Sentry project name                   |
+| Variable               | Default                     | Description                                | Options                                    |
+| ---------------------- | --------------------------- | ------------------------------------------ | ------------------------------------------ |
+| `MERCHANT_API_URL`     | _(empty)_ = the SDK default | Merchant-api GraphQL URL the SDK talks to  | Any valid URL; empty adds no app setting   |
+| `GEINS_TENANT_API_URL` | _(empty)_                   | Geins Tenant API URL (server-only)         | Any valid URL                              |
+| `STORAGE_DRIVER`       | `fs`                        | Storage backend for tenant config          | `memory`, `fs`, `redis`                    |
+| `ENABLE_ANALYTICS`     | `false`                     | Enable client-side analytics               | `true`, `false`                            |
+| `CONFIGURATOR_BACKEND` | _(empty)_ = `merchant-api`  | Test override for the configurator backend | `fixture` (CI e2e only), `merchant-api`    |
+| `LOG_LEVEL`            | `info`                      | Server log verbosity                       | `debug`, `info`, `warn`, `error`, `silent` |
+| `SENTRY_ORG`           | _(empty)_                   | Sentry organization slug                   | Your Sentry org name                       |
+| `SENTRY_PROJECT`       | _(empty)_                   | Sentry project slug                        | Your Sentry project name                   |
 
 ### Notes on Variables
 
@@ -111,25 +110,24 @@ Two things are deliberately **not** variables:
 
 The `deploy.yml` workflow passes GitHub variables to Bicep, which sets these in Azure App Service:
 
-| Azure App Setting                    | Source                                               | Maps to nuxt.config.ts                      |
-| ------------------------------------ | ---------------------------------------------------- | ------------------------------------------- |
-| `NODE_ENV`                           | Set by Bicep based on environment                    | `process.env.NODE_ENV`                      |
-| `NUXT_GEINS_API_ENDPOINT`            | `vars.GEINS_API_ENDPOINT`                            | `runtimeConfig.geins.apiEndpoint`           |
-| `NUXT_GEINS_TENANT_API_URL`          | `vars.GEINS_TENANT_API_URL`                          | `runtimeConfig.geins.tenantApiUrl`          |
-| `NUXT_STORAGE_DRIVER`                | `vars.STORAGE_DRIVER`                                | `runtimeConfig.storage.driver`              |
-| `NUXT_STORAGE_REDIS_URL`             | `secrets.REDIS_URL`                                  | `runtimeConfig.storage.redisUrl`            |
-| `NUXT_PUBLIC_FEATURES_ANALYTICS`     | `vars.ENABLE_ANALYTICS`                              | `runtimeConfig.public.features.analytics`   |
-| `NUXT_CONFIGURATOR_BACKEND`          | `vars.CONFIGURATOR_BACKEND`                          | `runtimeConfig.configurator.backend`        |
-| `NUXT_CONFIGURATOR_MERCHANT_API_URL` | `vars.CONFIGURATOR_MERCHANT_API_URL` (only when set) | `runtimeConfig.configurator.merchantApiUrl` |
-| `NUXT_SENTRY_DSN`                    | `secrets.SENTRY_DSN`                                 | `runtimeConfig.sentry.dsn` (server-only)    |
-| `NUXT_TRUSTED_PROXY_HOPS`            | Hardcoded `1` (the App Service front end)            | `runtimeConfig.trustedProxyHops`            |
-| `SENTRY_ENVIRONMENT`                 | Set by Bicep based on environment                    | `process.env.SENTRY_ENVIRONMENT`            |
-| `NUXT_PUBLIC_SENTRY_ENVIRONMENT`     | Set by Bicep based on environment                    | `runtimeConfig.public.sentry.environment`   |
-| `NUXT_PUBLIC_SENTRY_DSN`             | `secrets.SENTRY_DSN`                                 | `runtimeConfig.public.sentry.dsn`           |
-| `NITRO_HOST`                         | Hardcoded `0.0.0.0`                                  | Required for Azure containers               |
-| `NITRO_PORT`                         | Hardcoded `3000`                                     | Container port                              |
-| `WEBSITES_PORT`                      | Hardcoded `3000`                                     | Azure port mapping                          |
-| `NODE_OPTIONS`                       | Hardcoded `--max-old-space-size=512`                 | Caps V8's heap so it collects early         |
+| Azure App Setting                | Source                                    | Maps to nuxt.config.ts                    |
+| -------------------------------- | ----------------------------------------- | ----------------------------------------- |
+| `NODE_ENV`                       | Set by Bicep based on environment         | `process.env.NODE_ENV`                    |
+| `NUXT_MERCHANT_API_URL`          | `vars.MERCHANT_API_URL` (only when set)   | `runtimeConfig.merchantApiUrl`            |
+| `NUXT_GEINS_TENANT_API_URL`      | `vars.GEINS_TENANT_API_URL`               | `runtimeConfig.geins.tenantApiUrl`        |
+| `NUXT_STORAGE_DRIVER`            | `vars.STORAGE_DRIVER`                     | `runtimeConfig.storage.driver`            |
+| `NUXT_STORAGE_REDIS_URL`         | `secrets.REDIS_URL`                       | `runtimeConfig.storage.redisUrl`          |
+| `NUXT_PUBLIC_FEATURES_ANALYTICS` | `vars.ENABLE_ANALYTICS`                   | `runtimeConfig.public.features.analytics` |
+| `NUXT_CONFIGURATOR_BACKEND`      | `vars.CONFIGURATOR_BACKEND`               | `runtimeConfig.configurator.backend`      |
+| `NUXT_SENTRY_DSN`                | `secrets.SENTRY_DSN`                      | `runtimeConfig.sentry.dsn` (server-only)  |
+| `NUXT_TRUSTED_PROXY_HOPS`        | Hardcoded `1` (the App Service front end) | `runtimeConfig.trustedProxyHops`          |
+| `SENTRY_ENVIRONMENT`             | Set by Bicep based on environment         | `process.env.SENTRY_ENVIRONMENT`          |
+| `NUXT_PUBLIC_SENTRY_ENVIRONMENT` | Set by Bicep based on environment         | `runtimeConfig.public.sentry.environment` |
+| `NUXT_PUBLIC_SENTRY_DSN`         | `secrets.SENTRY_DSN`                      | `runtimeConfig.public.sentry.dsn`         |
+| `NITRO_HOST`                     | Hardcoded `0.0.0.0`                       | Required for Azure containers             |
+| `NITRO_PORT`                     | Hardcoded `3000`                          | Container port                            |
+| `WEBSITES_PORT`                  | Hardcoded `3000`                          | Azure port mapping                        |
+| `NODE_OPTIONS`                   | Hardcoded `--max-old-space-size=512`      | Caps V8's heap so it collects early       |
 
 ### Why the NUXT\_ Prefix?
 
@@ -139,7 +137,7 @@ Nuxt 3 uses a specific naming convention for runtime config overrides:
 Environment Variable              →  runtimeConfig path
 ────────────────────────────────────────────────────────
 NUXT_API_SECRET                   →  apiSecret
-NUXT_GEINS_API_ENDPOINT           →  geins.apiEndpoint
+NUXT_GEINS_TENANT_API_URL         →  geins.tenantApiUrl
 NUXT_STORAGE_REDIS_URL            →  storage.redisUrl
 NUXT_SENTRY_DSN                   →  sentry.dsn (server-only)
 NUXT_PUBLIC_SENTRY_DSN            →  public.sentry.dsn
@@ -157,7 +155,7 @@ Nuxt runtime config exists.
 
 **Without the `NUXT_` prefix, Nuxt ignores the variable at runtime!**
 
-This is why the Bicep templates convert `GEINS_API_ENDPOINT` (GitHub) to `NUXT_GEINS_API_ENDPOINT` (Azure).
+This is why the Bicep templates convert `MERCHANT_API_URL` (GitHub) to `NUXT_MERCHANT_API_URL` (Azure).
 
 ---
 
@@ -165,15 +163,15 @@ This is why the Bicep templates convert `GEINS_API_ENDPOINT` (GitHub) to `NUXT_G
 
 Understanding when variables are used:
 
-| Variable             | Build-Time | Runtime | Where to Set                         |
-| -------------------- | :--------: | :-----: | ------------------------------------ |
-| `SENTRY_AUTH_TOKEN`  |     ✅     |   ❌    | GitHub Secrets                       |
-| `SENTRY_ORG`         |     ✅     |   ❌    | GitHub Variables                     |
-| `SENTRY_PROJECT`     |     ✅     |   ❌    | GitHub Variables                     |
-| `SENTRY_DSN`         |     ❌     |   ✅    | GitHub Secrets → Azure (server-only) |
-| `GEINS_API_ENDPOINT` |     ❌     |   ✅    | GitHub Variables → Azure             |
-| `REDIS_URL`          |     ❌     |   ✅    | GitHub Secrets → Azure               |
-| `STORAGE_DRIVER`     |     ❌     |   ✅    | GitHub Variables → Azure             |
+| Variable            | Build-Time | Runtime | Where to Set                         |
+| ------------------- | :--------: | :-----: | ------------------------------------ |
+| `SENTRY_AUTH_TOKEN` |     ✅     |   ❌    | GitHub Secrets                       |
+| `SENTRY_ORG`        |     ✅     |   ❌    | GitHub Variables                     |
+| `SENTRY_PROJECT`    |     ✅     |   ❌    | GitHub Variables                     |
+| `SENTRY_DSN`        |     ❌     |   ✅    | GitHub Secrets → Azure (server-only) |
+| `MERCHANT_API_URL`  |     ❌     |   ✅    | GitHub Variables → Azure             |
+| `REDIS_URL`         |     ❌     |   ✅    | GitHub Secrets → Azure               |
+| `STORAGE_DRIVER`    |     ❌     |   ✅    | GitHub Variables → Azure             |
 
 **Build-time** = Used during `docker build` in GitHub Actions  
 **Runtime** = Used when the app runs in Azure
@@ -221,16 +219,14 @@ Copy the output values for the next step.
 
 ### 4. GitHub Variables (Optional)
 
-- [ ] `GEINS_API_ENDPOINT` - If different from default
+- [ ] `MERCHANT_API_URL` - Set only to run against another merchant-api host. Unset, Bicep adds no
+      app setting at all, and the SDK's default endpoint is used.
 - [ ] `GEINS_TENANT_API_URL` - Geins Tenant API URL
 - [ ] `STORAGE_DRIVER` - Set to `redis` for production
 - [ ] `ENABLE_ANALYTICS` - Set to `true` if needed
 - [ ] `CONFIGURATOR_BACKEND` - Leave unset: an unset variable arrives as an empty string, which
       reads as `merchant-api`. `fixture` is for CI's e2e and local Playwright runs only, never a
       deployed environment. Any other value stops the app at startup.
-- [ ] `CONFIGURATOR_MERCHANT_API_URL` - Set only on an environment whose configurator backend
-      reaches the CPQ area on another host. Unset, Bicep adds no app setting at all, so the
-      environment's settings stay as they are and the ordinary merchant-api endpoint is used.
 - [ ] `LOG_LEVEL` - Adjust as needed (`silent` to disable all logging)
 - [ ] `SENTRY_ORG` - If using Sentry
 - [ ] `SENTRY_PROJECT` - If using Sentry

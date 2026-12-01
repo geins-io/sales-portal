@@ -219,17 +219,16 @@ These secrets can be configured per GitHub Environment if needed:
 
 **Navigate to:** Repository Settings → Secrets and variables → Actions → Variables
 
-| Variable                        | Description                                                  | Default Value                  |
-| ------------------------------- | ------------------------------------------------------------ | ------------------------------ |
-| `GEINS_API_ENDPOINT`            | Geins GraphQL API endpoint                                   | `https://api.geins.io/graphql` |
-| `GEINS_TENANT_API_URL`          | Geins Tenant API URL (server-only)                           | (empty)                        |
-| `STORAGE_DRIVER`                | Storage driver (`fs` or `redis`)                             | `fs`                           |
-| `ENABLE_ANALYTICS`              | Enable analytics                                             | `false`                        |
-| `CONFIGURATOR_BACKEND`          | Test override for the configurator backend                   | (empty = `merchant-api`)       |
-| `CONFIGURATOR_MERCHANT_API_URL` | Merchant-api URL for the CPQ area; unset adds no app setting | (empty)                        |
-| `LOG_LEVEL`                     | Log level (`silent` to disable)                              | `info`                         |
-| `SENTRY_ORG`                    | Sentry organization slug                                     | (empty - Sentry disabled)      |
-| `SENTRY_PROJECT`                | Sentry project slug                                          | (empty - Sentry disabled)      |
+| Variable               | Description                                         | Default Value             |
+| ---------------------- | --------------------------------------------------- | ------------------------- |
+| `MERCHANT_API_URL`     | Merchant-api GraphQL URL; unset adds no app setting | (empty = the SDK default) |
+| `GEINS_TENANT_API_URL` | Geins Tenant API URL (server-only)                  | (empty)                   |
+| `STORAGE_DRIVER`       | Storage driver (`fs` or `redis`)                    | `fs`                      |
+| `ENABLE_ANALYTICS`     | Enable analytics                                    | `false`                   |
+| `CONFIGURATOR_BACKEND` | Test override for the configurator backend          | (empty = `merchant-api`)  |
+| `LOG_LEVEL`            | Log level (`silent` to disable)                     | `info`                    |
+| `SENTRY_ORG`           | Sentry organization slug                            | (empty - Sentry disabled) |
+| `SENTRY_PROJECT`       | Sentry project slug                                 | (empty - Sentry disabled) |
 
 ### Step 4: Create GitHub Environments
 
@@ -430,11 +429,11 @@ pnpm infra:validate -- --env dev
 
 ### Quick Summary
 
-| Where                 | What to Set                                                                                                                                                                              |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **GitHub Secrets**    | `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `REDIS_URL`, `SENTRY_DSN` (server-only), `SENTRY_AUTH_TOKEN`                                                              |
-| **GitHub Variables**  | `GEINS_API_ENDPOINT`, `GEINS_TENANT_API_URL`, `STORAGE_DRIVER`, `ENABLE_ANALYTICS`, `CONFIGURATOR_BACKEND`, `CONFIGURATOR_MERCHANT_API_URL`, `LOG_LEVEL`, `SENTRY_ORG`, `SENTRY_PROJECT` |
-| **Azure App Service** | ⚠️ Don't set manually - Bicep handles this automatically                                                                                                                                 |
+| Where                 | What to Set                                                                                                                                           |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **GitHub Secrets**    | `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `REDIS_URL`, `SENTRY_DSN` (server-only), `SENTRY_AUTH_TOKEN`                           |
+| **GitHub Variables**  | `MERCHANT_API_URL`, `GEINS_TENANT_API_URL`, `STORAGE_DRIVER`, `ENABLE_ANALYTICS`, `CONFIGURATOR_BACKEND`, `LOG_LEVEL`, `SENTRY_ORG`, `SENTRY_PROJECT` |
+| **Azure App Service** | ⚠️ Don't set manually - Bicep handles this automatically                                                                                              |
 
 ### How It Works
 
@@ -446,7 +445,7 @@ pnpm infra:validate -- --env dev
 ```
 GitHub Variable          →  Bicep Parameter    →  Azure App Setting
 ───────────────────────────────────────────────────────────────────
-GEINS_API_ENDPOINT       →  geinsApiEndpoint   →  NUXT_GEINS_API_ENDPOINT
+MERCHANT_API_URL         →  merchantApiUrl     →  NUXT_MERCHANT_API_URL (only when set)
 GEINS_TENANT_API_URL     →  geinsTenantApiUrl  →  NUXT_GEINS_TENANT_API_URL
 STORAGE_DRIVER           →  storageDriver      →  NUXT_STORAGE_DRIVER
 REDIS_URL                →  redisUrl           →  NUXT_STORAGE_REDIS_URL

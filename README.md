@@ -99,15 +99,15 @@ See [docs/architecture.md](docs/architecture.md) for detailed documentation cove
 
 See [`.env.example`](.env.example) for all available configuration. Key variables:
 
-| Variable                       | Description                        | Default    |
-| ------------------------------ | ---------------------------------- | ---------- |
-| `NUXT_GEINS_API_ENDPOINT`      | Geins GraphQL endpoint             | (see file) |
-| `NUXT_GEINS_TENANT_API_URL`    | Geins Tenant API URL               | (see file) |
-| `NUXT_STORAGE_DRIVER`          | KV storage (`memory`/`fs`/`redis`) | `memory`   |
-| `NUXT_HEALTH_CHECK_SECRET`     | Secret for detailed `/api/health`  | —          |
-| `NUXT_HEALTH_RSS_DEGRADED_MB`  | RSS above this is `degraded`       | `500`      |
-| `NUXT_HEALTH_RSS_UNHEALTHY_MB` | RSS above this is `unhealthy`      | `1200`     |
-| `LOG_LEVEL`                    | Logging verbosity                  | `info`     |
+| Variable                       | Description                        | Default     |
+| ------------------------------ | ---------------------------------- | ----------- |
+| `NUXT_MERCHANT_API_URL`        | Merchant-api GraphQL URL           | SDK default |
+| `NUXT_GEINS_TENANT_API_URL`    | Geins Tenant API URL               | (see file)  |
+| `NUXT_STORAGE_DRIVER`          | KV storage (`memory`/`fs`/`redis`) | `memory`    |
+| `NUXT_HEALTH_CHECK_SECRET`     | Secret for detailed `/api/health`  | —           |
+| `NUXT_HEALTH_RSS_DEGRADED_MB`  | RSS above this is `degraded`       | `500`       |
+| `NUXT_HEALTH_RSS_UNHEALTHY_MB` | RSS above this is `unhealthy`      | `1200`      |
+| `LOG_LEVEL`                    | Logging verbosity                  | `info`      |
 
 ## Health Check
 

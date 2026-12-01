@@ -252,7 +252,7 @@ export default defineNuxtConfig({
    * ├─────────────────────────────────────────────────────────────────────────┤
    * │ AZURE APP SERVICE (runtime)     │ GITHUB SECRETS (build-time only)     │
    * │ ─────────────────────────────── │ ──────────────────────────────────── │
-   * │ NUXT_GEINS_API_ENDPOINT         │ SENTRY_AUTH_TOKEN                    │
+   * │ NUXT_MERCHANT_API_URL           │ SENTRY_AUTH_TOKEN                    │
    * │ NUXT_GEINS_TENANT_API_URL       │ SENTRY_ORG                           │
    * │ NUXT_STORAGE_DRIVER             │ SENTRY_PROJECT                       │
    * │ NUXT_STORAGE_REDIS_URL          │                                      │
@@ -274,10 +274,14 @@ export default defineNuxtConfig({
   runtimeConfig: {
     // ── Private Config (server-side only, not exposed to client) ────────────
 
-    // Geins API configuration
-    // Azure: NUXT_GEINS_API_ENDPOINT, NUXT_GEINS_TENANT_API_URL
+    // The merchant-api GraphQL URL the Geins SDK talks to; empty means the
+    // SDK's default endpoint.
+    // Azure: NUXT_MERCHANT_API_URL (an app setting only when set)
+    merchantApiUrl: '',
+
+    // Geins store-settings registry
+    // Azure: NUXT_GEINS_TENANT_API_URL
     geins: {
-      apiEndpoint: 'https://merchantapi.geins.io/graphql',
       tenantApiUrl: 'https://merchantapi.geins.io/store-settings',
     },
 
@@ -332,12 +336,8 @@ export default defineNuxtConfig({
     // means 'merchant-api'; 'fixture' is the e2e override (CI and local
     // Playwright only), and any other value stops the server at startup
     // (server/services/configurator-backend-name.ts).
-    // The merchant-api GraphQL URL the CPQ area is reached on; empty means the
-    // ordinary endpoint.
-    // Azure: NUXT_CONFIGURATOR_MERCHANT_API_URL=
     configurator: {
       backend: '',
-      merchantApiUrl: '',
     },
 
     // When true, 500 responses include the error stack trace.

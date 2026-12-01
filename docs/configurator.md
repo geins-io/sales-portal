@@ -336,8 +336,8 @@ only with reorder access, outside catalogue mode, and with a line left to add.
   Only `playwright.config.ts` and CI's e2e set it.
 - Anything else stops the server at startup (`server/plugins/06.configurator-backend.ts`).
 
-`NUXT_CONFIGURATOR_MERCHANT_API_URL` points the SDK at another merchant-API host; empty keeps the
-ordinary one. Provider error codes become the portal's in `knownFailure`, in
+The backend does not decide which merchant-API host the SDK talks to; `NUXT_MERCHANT_API_URL` does,
+for the whole portal. Provider error codes become the portal's in `knownFailure`, in
 `server/services/configurator-merchant-api/index.ts`. Unknown codes answer 502.
 
 **The session.** `app/composables/useConfiguratorSession.ts` holds one session at a time. Its

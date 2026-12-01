@@ -557,7 +557,7 @@ vi.stubGlobal(
   'useRuntimeConfig',
   vi.fn(() => ({
     public: { appName: 'Test' },
-    geins: { apiEndpoint: 'https://test.api' },
+    geins: { tenantApiUrl: 'https://test.api' },
   })),
 );
 ```

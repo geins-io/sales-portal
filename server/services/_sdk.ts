@@ -11,11 +11,7 @@ import type { H3Event } from 'h3';
 import { LRUCache } from 'lru-cache';
 import { geinsRequestConfig } from '../utils/outbound-timeouts';
 import { storefrontCacheKey, storefrontKey } from '../utils/tenant';
-import { resolveConfiguratorBackendName } from './configurator-backend-name';
-import {
-  readConfiguratorBackendValue,
-  readConfiguratorMerchantApiUrl,
-} from './configurator-config';
+import { readMerchantApiUrl } from './merchant-api-config';
 import type { TenantConfig } from '#shared/types/tenant-config';
 
 export interface TenantSDK {
@@ -51,16 +47,11 @@ export function clearSdkCache(storefrontKey: string): void {
 }
 
 /**
- * The merchant-api GraphQL URL the SDK talks to. On the merchant-api backend,
- * the default, it is the configurator's URL when one is set. Otherwise
- * undefined, and the SDK keeps its default.
+ * The merchant-api GraphQL URL the SDK talks to: `merchantApiUrl` when set,
+ * otherwise undefined, and the SDK keeps its default.
  */
 export function resolveSdkApiUrl(event: H3Event): string | undefined {
-  const backend = resolveConfiguratorBackendName(
-    readConfiguratorBackendValue(event),
-  );
-  if (backend === 'fixture') return undefined;
-  const url = readConfiguratorMerchantApiUrl(event);
+  const url = readMerchantApiUrl(event);
   return typeof url === 'string' && url !== '' ? url : undefined;
 }
 

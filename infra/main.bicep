@@ -33,9 +33,6 @@ param ghcrUsername string = ''
 param ghcrToken string = ''
 
 // Application configuration
-@description('Geins API Endpoint')
-param geinsApiEndpoint string = ''
-
 @description('Geins Tenant API URL')
 param geinsTenantApiUrl string = ''
 
@@ -56,8 +53,8 @@ param enableAnalytics string = ''
 @description('Configurator backend: leave empty for merchant-api. fixture is for CI e2e only; any other value stops the app at startup.')
 param configuratorBackend string = ''
 
-@description('Configurator merchant-api URL. Empty adds no app setting.')
-param configuratorMerchantApiUrl string = ''
+@description('Merchant-api GraphQL URL. Empty adds no app setting, and the SDK default is used.')
+param merchantApiUrl string = ''
 
 @description('Log level')
 param logLevel string = 'info'
@@ -173,14 +170,13 @@ module webApp 'modules/webApp.bicep' = {
     environment: environment
     tags: tags
     // Application settings
-    geinsApiEndpoint: geinsApiEndpoint
     geinsTenantApiUrl: geinsTenantApiUrl
     healthCheckSecret: healthCheckSecret
     storageDriver: storageDriver
     redisUrl: redisUrl
     enableAnalytics: enableAnalytics
     configuratorBackend: configuratorBackend
-    configuratorMerchantApiUrl: configuratorMerchantApiUrl
+    merchantApiUrl: merchantApiUrl
     logLevel: logLevel
     versionX: versionX
     // Sentry (runtime only - build-time vars are in GitHub Actions)
