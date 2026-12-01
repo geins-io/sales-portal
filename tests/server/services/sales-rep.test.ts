@@ -13,8 +13,12 @@ vi.stubGlobal(
   vi.fn(async (fn: () => Promise<unknown>) => fn()),
 );
 
-const { getSalesRep, SALES_REP_CACHE_TTL_MS } =
-  await import('../../../server/services/sales-rep');
+const {
+  getSalesRep,
+  getSalesRepCompany,
+  listSalesRepCompanies,
+  SALES_REP_CACHE_TTL_MS,
+} = await import('../../../server/services/sales-rep');
 
 const NAME = 'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name';
 
@@ -199,5 +203,204 @@ describe('getSalesRep', () => {
     await getSalesRep(eventFor('shop.example'), repToken);
 
     expect(mockQuery).toHaveBeenCalledTimes(2);
+  });
+});
+
+// Shapes as measured on the prod merchant API, 1 Dec 2026.
+const RAW_COMPANY = {
+  id: '3',
+  name: 'Example Industri AB',
+  customerNumber: '777777',
+  districtId: '1',
+  districtName: 'Test district',
+  access: 'BOTH',
+};
+const RAW_NO_DISTRICT = {
+  id: '4',
+  name: 'Testkund Norr AB',
+  customerNumber: '',
+  districtId: null,
+  districtName: null,
+  access: 'DIRECT',
+};
+
+describe('listSalesRepCompanies', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockQuery.mockResolvedValue({
+      salesRepCompanies: {
+        count: 3,
+        page: 2,
+        pageSize: 25,
+        companies: [RAW_COMPANY, RAW_NO_DISTRICT],
+      },
+    });
+  });
+
+  it('asks with search, skip and take and no locale variables', async () => {
+    const repToken = freshRepToken();
+
+    await listSalesRepCompanies(eventFor('shop.example'), repToken, {
+      search: '8888',
+      skip: 25,
+      take: 25,
+    });
+
+    const [request] = mockQuery.mock.calls[0]!;
+    expect(request).toMatchObject({
+      userToken: repToken,
+      variables: { search: '8888', skip: 25, take: 25 },
+    });
+    expect(request.queryAsString).toMatch(/\bsalesRepCompanies\s*\(/);
+    expect(request.queryAsString).not.toMatch(/channelId|languageId|marketId/);
+  });
+
+  it('sends no search when there is none', async () => {
+    await listSalesRepCompanies(eventFor('shop.example'), freshRepToken(), {
+      skip: 0,
+      take: 25,
+    });
+
+    const [request] = mockQuery.mock.calls[0]!;
+    expect(request.variables).toEqual({ skip: 0, take: 25 });
+  });
+
+  it('answers the count and the companies with district and access', async () => {
+    const answer = await listSalesRepCompanies(
+      eventFor('shop.example'),
+      freshRepToken(),
+      { skip: 0, take: 25 },
+    );
+
+    expect(answer).toEqual({
+      count: 3,
+      companies: [
+        {
+          id: '3',
+          name: 'Example Industri AB',
+          customerNumber: '777777',
+          district: { id: '1', name: 'Test district' },
+          access: 'BOTH',
+        },
+        {
+          id: '4',
+          name: 'Testkund Norr AB',
+          customerNumber: null,
+          district: null,
+          access: 'DIRECT',
+        },
+      ],
+    });
+  });
+
+  it('names no district unless Geins answers both its id and name', async () => {
+    mockQuery.mockResolvedValue({
+      salesRepCompanies: {
+        count: 2,
+        companies: [
+          { ...RAW_COMPANY, districtName: null },
+          { ...RAW_COMPANY, id: '5', districtId: null },
+        ],
+      },
+    });
+
+    const { companies } = await listSalesRepCompanies(
+      eventFor('shop.example'),
+      freshRepToken(),
+      { skip: 0, take: 25 },
+    );
+
+    expect(companies.map((c) => c.district)).toEqual([null, null]);
+  });
+
+  it('answers an empty list when Geins answers none', async () => {
+    mockQuery.mockResolvedValue({ salesRepCompanies: null });
+
+    expect(
+      await listSalesRepCompanies(eventFor('shop.example'), freshRepToken(), {
+        skip: 0,
+        take: 25,
+      }),
+    ).toEqual({ count: 0, companies: [] });
+  });
+
+  it('asks again every time: a company moved away must be gone', async () => {
+    const repToken = freshRepToken();
+    const page = { skip: 0, take: 25 };
+
+    await listSalesRepCompanies(eventFor('shop.example'), repToken, page);
+    await listSalesRepCompanies(eventFor('shop.example'), repToken, page);
+
+    expect(mockQuery).toHaveBeenCalledTimes(2);
+  });
+
+  it('names the service in a failure', async () => {
+    await listSalesRepCompanies(eventFor('shop.example'), freshRepToken(), {
+      skip: 0,
+      take: 25,
+    });
+
+    expect(wrapServiceCall).toHaveBeenCalledWith(
+      expect.any(Function),
+      'sales-rep',
+    );
+  });
+});
+
+describe('getSalesRepCompany', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('asks salesRepCompany with the id and no locale variables', async () => {
+    mockQuery.mockResolvedValue({ salesRepCompany: RAW_COMPANY });
+    const repToken = freshRepToken();
+
+    await getSalesRepCompany(eventFor('shop.example'), repToken, '3');
+
+    const [request] = mockQuery.mock.calls[0]!;
+    expect(request).toMatchObject({
+      userToken: repToken,
+      variables: { companyId: '3' },
+    });
+    expect(request.queryAsString).toMatch(/\bsalesRepCompany\s*\(/);
+    expect(request.queryAsString).not.toMatch(/channelId|languageId|marketId/);
+  });
+
+  it('answers the company', async () => {
+    mockQuery.mockResolvedValue({ salesRepCompany: RAW_NO_DISTRICT });
+
+    expect(
+      await getSalesRepCompany(eventFor('shop.example'), freshRepToken(), '4'),
+    ).toEqual({
+      id: '4',
+      name: 'Testkund Norr AB',
+      customerNumber: null,
+      district: null,
+      access: 'DIRECT',
+    });
+  });
+
+  it("answers null for a company that is not the rep's", async () => {
+    mockQuery.mockResolvedValue({ salesRepCompany: null });
+
+    expect(
+      await getSalesRepCompany(
+        eventFor('shop.example'),
+        freshRepToken(),
+        '999999',
+      ),
+    ).toBeNull();
+  });
+
+  it('names the service in a failure', async () => {
+    mockQuery.mockResolvedValue({ salesRepCompany: null });
+
+    await getSalesRepCompany(eventFor('shop.example'), freshRepToken(), '3');
+
+    expect(wrapServiceCall).toHaveBeenCalledWith(
+      expect.any(Function),
+      'sales-rep',
+    );
   });
 });

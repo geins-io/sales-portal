@@ -12,3 +12,28 @@ export interface SalesRepProfile {
   };
   buysForOwnCompany: boolean;
 }
+
+/** Why the rep reaches a company: granted directly, through a district, or both. */
+export type SalesRepAccess = 'DIRECT' | 'DISTRICT' | 'BOTH';
+
+/** A customer company the rep may work for. */
+export interface SalesRepCompany {
+  id: string;
+  name: string;
+  /** Studio's "External ID"; null when the company has none. */
+  customerNumber: string | null;
+  district: { id: string; name: string } | null;
+  access: SalesRepAccess;
+}
+
+/** One page of the rep's companies; `count` is every company that matches. */
+export interface SalesRepCompaniesResponse {
+  count: number;
+  companies: SalesRepCompany[];
+}
+
+/** The recently used companies the rep still reaches, and the ids Geins no longer answers. */
+export interface SalesRepCompaniesByIdsResponse {
+  companies: SalesRepCompany[];
+  missing: string[];
+}

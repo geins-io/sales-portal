@@ -3,13 +3,18 @@ import { stripLocaleMarketPrefix } from './locale-market';
 /** Where a rep who buys for no company chooses which customer to work for. */
 export const SALES_REP_PICKER_PATH = '/sales-rep/choose-customer';
 
+/** A direct link to one company: `?company={id}&to={path}`. */
+export const SALES_REP_OPEN_PATH = '/sales-rep/open';
+
 /**
  * The only pages a rep who buys for no company may open before a customer is
- * chosen: the picker, signing in, password reset and the login-as entry.
+ * chosen: the picker, a direct link to a company, signing in, password reset
+ * and the login-as entry.
  * Without the `/{market}/{locale}` prefix.
  */
 const REP_ONLY_PAGES: ReadonlySet<string> = new Set([
   SALES_REP_PICKER_PATH,
+  SALES_REP_OPEN_PATH,
   '/login',
   '/account/reset-password',
   '/account',
@@ -24,6 +29,8 @@ export function repOnlyMayOpen(path: string): boolean {
   return REP_ONLY_PAGES.has(barePath(path));
 }
 
-export function isSalesRepPickerPath(path: string): boolean {
-  return barePath(path) === SALES_REP_PICKER_PATH;
+/** The picker or a direct link to a company: for a rep-only login alone. */
+export function isSalesRepStepPath(path: string): boolean {
+  const bare = barePath(path);
+  return bare === SALES_REP_PICKER_PATH || bare === SALES_REP_OPEN_PATH;
 }

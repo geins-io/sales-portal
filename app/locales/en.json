@@ -1274,12 +1274,41 @@
   "sales_rep": {
     "choose_customer": {
       "title": "Choose customer company",
-      "signed_in_as": "Signed in as {name}, {organisation}.",
-      "not_available_yet": "Choosing a customer company is not available yet.",
+      "signed_in_as": "Signed in as {name}, {organisation}. Choose which company to work for.",
       "sign_out": "Sign out",
       "unavailable_title": "Your details could not be loaded",
       "unavailable_text": "We could not load your sales rep details. Please try again in a moment.",
       "retry": "Try again"
+    },
+    "customer_number": "Customer no: {number}",
+    "customers": {
+      "search": "Search company or customer number",
+      "empty_title": "You have no customer companies yet",
+      "empty_text": "The merchant assigns customer companies to you. Contact them if something is missing.",
+      "recent": "Recently used",
+      "results": "{count} result | {count} results",
+      "all": "All customer companies ({count})",
+      "no_match": "No company matches your search.",
+      "load_failed": "Your customer companies could not be loaded.",
+      "retry": "Try again",
+      "access_direct": "Direct",
+      "access_district": "Through a district",
+      "access_both": "Direct and through a district"
+    },
+    "picker": {
+      "others": "Other customer companies"
+    },
+    "unavailable": {
+      "title": "This company is not one of your customers",
+      "text": "It may have moved to another rep or district. Contact the merchant if you need to work with it."
+    },
+    "open": {
+      "title": "Opening customer company",
+      "opening": "Opening the customer company …"
+    },
+    "hand_over": {
+      "text": "Working for a customer company is not available yet.",
+      "choose_other": "Choose another customer company"
     }
   }
 }

@@ -1,11 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { computed } from 'vue';
 import type { RouteLocationNormalized } from 'vue-router';
-import { SALES_REP_PICKER_PATH } from '#shared/utils/sales-rep-routes';
+import {
+  SALES_REP_OPEN_PATH,
+  SALES_REP_PICKER_PATH,
+} from '#shared/utils/sales-rep-routes';
 
 import salesRepMiddleware from '../../app/middleware/sales-rep.global';
 
 let mockIsRepOnly = false;
+let mockIsAuthenticated = true;
 let mockIsInitialized = true;
 const mockFetchUser = vi.fn();
 
@@ -17,6 +21,9 @@ vi.mock('~/stores/auth', () => ({
   useAuthStore: () => ({
     get isRepOnly() {
       return mockIsRepOnly;
+    },
+    get isAuthenticated() {
+      return mockIsAuthenticated;
     },
     get isInitialized() {
       return mockIsInitialized;
@@ -61,6 +68,7 @@ const run = (path: string) => {
 describe('sales-rep middleware', () => {
   beforeEach(() => {
     mockIsRepOnly = false;
+    mockIsAuthenticated = true;
     mockIsInitialized = true;
     mockFetchUser.mockReset();
     mockNavigateTo.mockClear();
@@ -92,6 +100,7 @@ describe('sales-rep middleware', () => {
     `/fi/en${SALES_REP_PICKER_PATH}`,
     '/fi/en/login',
     '/fi/en/account/reset-password',
+    `/fi/en${SALES_REP_OPEN_PATH}`,
   ])('lets a rep-only login open %s', async (path) => {
     mockIsRepOnly = true;
 
@@ -123,6 +132,24 @@ describe('sales-rep middleware', () => {
 
     expect(mockNavigateTo).toHaveBeenCalledWith({ path: '/fi/en/' });
   });
+
+  it('sends anyone who is not a rep-only login from a direct company link to the start page', async () => {
+    mockIsRepOnly = false;
+
+    await run(`/fi/en${SALES_REP_OPEN_PATH}`);
+
+    expect(mockNavigateTo).toHaveBeenCalledWith({ path: '/fi/en/' });
+  });
+
+  it.each([SALES_REP_PICKER_PATH, SALES_REP_OPEN_PATH])(
+    'leaves a signed-out visitor on %s to the sign-in the page asks for',
+    async (path) => {
+      mockIsAuthenticated = false;
+
+      expect(await run(`/fi/en${path}`)).toBeUndefined();
+      expect(mockNavigateTo).not.toHaveBeenCalled();
+    },
+  );
 
   it('decides after the session is known', async () => {
     mockIsInitialized = false;

@@ -1,25 +1,30 @@
 import { describe, it, expect } from 'vitest';
 import {
+  SALES_REP_OPEN_PATH,
   SALES_REP_PICKER_PATH,
-  isSalesRepPickerPath,
+  isSalesRepStepPath,
   repOnlyMayOpen,
 } from '#shared/utils/sales-rep-routes';
 
-describe('isSalesRepPickerPath', () => {
+describe('isSalesRepStepPath', () => {
   it('recognises the picker with or without a prefix or trailing slash', () => {
-    expect(isSalesRepPickerPath(SALES_REP_PICKER_PATH)).toBe(true);
-    expect(isSalesRepPickerPath(`/se/sv${SALES_REP_PICKER_PATH}/`)).toBe(true);
-    expect(isSalesRepPickerPath(`/se/sv${SALES_REP_PICKER_PATH}?x=1`)).toBe(
-      true,
-    );
+    expect(isSalesRepStepPath(SALES_REP_PICKER_PATH)).toBe(true);
+    expect(isSalesRepStepPath(`/se/sv${SALES_REP_PICKER_PATH}/`)).toBe(true);
+    expect(isSalesRepStepPath(`/se/sv${SALES_REP_PICKER_PATH}?x=1`)).toBe(true);
+  });
+
+  it('recognises the direct link to a company', () => {
+    expect(isSalesRepStepPath(SALES_REP_OPEN_PATH)).toBe(true);
+    expect(
+      isSalesRepStepPath(`/se/sv${SALES_REP_OPEN_PATH}?company=3&to=/portal`),
+    ).toBe(true);
   });
 
   it('is false for any other page', () => {
-    expect(isSalesRepPickerPath('/se/sv/login')).toBe(false);
-    expect(isSalesRepPickerPath('/se/sv/')).toBe(false);
-    expect(isSalesRepPickerPath(`/se/sv${SALES_REP_PICKER_PATH}/x`)).toBe(
-      false,
-    );
+    expect(isSalesRepStepPath('/se/sv/login')).toBe(false);
+    expect(isSalesRepStepPath('/se/sv/')).toBe(false);
+    expect(isSalesRepStepPath(`/se/sv${SALES_REP_PICKER_PATH}/x`)).toBe(false);
+    expect(isSalesRepStepPath(`/se/sv${SALES_REP_OPEN_PATH}/3`)).toBe(false);
   });
 });
 
@@ -36,6 +41,8 @@ describe('repOnlyMayOpen', () => {
     '/login/',
     `${SALES_REP_PICKER_PATH}/`,
     '/login?redirect=/portal',
+    `/se/sv${SALES_REP_OPEN_PATH}?company=3&to=/se/sv/portal`,
+    `${SALES_REP_OPEN_PATH}/`,
   ])('lets a rep-only login open %s', (path) => {
     expect(repOnlyMayOpen(path)).toBe(true);
   });

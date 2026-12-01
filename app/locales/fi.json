@@ -1274,12 +1274,41 @@
   "sales_rep": {
     "choose_customer": {
       "title": "Valitse asiakasyritys",
-      "signed_in_as": "Kirjautuneena: {name}, {organisation}.",
-      "not_available_yet": "Asiakasyrityksen valinta ei ole vielä käytettävissä.",
+      "signed_in_as": "Kirjautuneena: {name}, {organisation}. Valitse, minkä yrityksen puolesta toimit.",
       "sign_out": "Kirjaudu ulos",
       "unavailable_title": "Tietojasi ei voitu hakea",
       "unavailable_text": "Myyjätietojasi ei voitu hakea. Yritä hetken kuluttua uudelleen.",
       "retry": "Yritä uudelleen"
+    },
+    "customer_number": "Asiakasnro: {number}",
+    "customers": {
+      "search": "Hae yritystä tai asiakasnumeroa",
+      "empty_title": "Sinulla ei ole vielä asiakasyrityksiä",
+      "empty_text": "Kauppias määrittää sinulle asiakasyritykset. Ota yhteyttä kauppiaan yhteyshenkilöön, jos jotain puuttuu.",
+      "recent": "Viimeksi käytetyt",
+      "results": "{count} osuma | {count} osumaa",
+      "all": "Kaikki asiakasyritykset ({count})",
+      "no_match": "Mikään yritys ei vastaa hakuasi.",
+      "load_failed": "Asiakasyrityksiä ei voitu hakea.",
+      "retry": "Yritä uudelleen",
+      "access_direct": "Suora",
+      "access_district": "Alueen kautta",
+      "access_both": "Suora ja alueen kautta"
+    },
+    "picker": {
+      "others": "Muut asiakasyritykset"
+    },
+    "unavailable": {
+      "title": "Tämä yritys ei ole asiakkaasi",
+      "text": "Se on ehkä siirretty toiselle myyjälle tai alueelle. Ota yhteyttä kauppiaaseen, jos sinun täytyy hoitaa sitä."
+    },
+    "open": {
+      "title": "Avataan asiakasyritystä",
+      "opening": "Avataan asiakasyritystä …"
+    },
+    "hand_over": {
+      "text": "Asiakasyrityksen puolesta toimiminen ei ole vielä käytettävissä.",
+      "choose_other": "Valitse toinen asiakasyritys"
     }
   }
 }

@@ -1,4 +1,5 @@
-import { decodeJwtPayload } from './auth';
+import type { H3Event } from 'h3';
+import { decodeJwtPayload, requireAuth } from './auth';
 
 export interface SalesRepClaims {
   salesRepId: string;
@@ -31,4 +32,13 @@ export function salesRepClaimsOf(
 export function isRepOnlyToken(token: string | undefined): boolean {
   const claims = salesRepClaimsOf(token);
   return claims !== null && !claims.buysForOwnCompany;
+}
+
+/** The signed-in rep's token; anyone else is refused. */
+export async function requireSalesRep(event: H3Event): Promise<string> {
+  const { authToken } = await requireAuth(event);
+  if (!salesRepClaimsOf(authToken)) {
+    throw createAppError(ErrorCode.FORBIDDEN, 'Sales rep only');
+  }
+  return authToken;
 }

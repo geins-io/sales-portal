@@ -1,8 +1,21 @@
-import { describe, it, expect } from 'vitest';
-import {
-  isRepOnlyToken,
-  salesRepClaimsOf,
-} from '../../../server/utils/sales-rep';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { H3Event } from 'h3';
+
+const mockRequireAuth = vi.fn();
+vi.mock('../../../server/utils/auth', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../server/utils/auth')>()),
+  requireAuth: (...args: unknown[]) => mockRequireAuth(...args),
+}));
+vi.stubGlobal(
+  'createAppError',
+  vi.fn((code: string, message: string) =>
+    Object.assign(new Error(message), { code }),
+  ),
+);
+vi.stubGlobal('ErrorCode', { FORBIDDEN: 'FORBIDDEN' });
+
+const { isRepOnlyToken, requireSalesRep, salesRepClaimsOf } =
+  await import('../../../server/utils/sales-rep');
 
 // Claim sets as measured on real Geins sign-in tokens, 1 Dec 2026.
 const NAME = 'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name';
@@ -82,5 +95,43 @@ describe('isRepOnlyToken', () => {
     expect(isRepOnlyToken(BUYER)).toBe(false);
     expect(isRepOnlyToken(FORMER_REP)).toBe(false);
     expect(isRepOnlyToken(undefined)).toBe(false);
+  });
+});
+
+describe('requireSalesRep', () => {
+  const event = {} as H3Event;
+
+  beforeEach(() => {
+    mockRequireAuth.mockReset();
+  });
+
+  it('answers the token of a rep who buys for no company', async () => {
+    mockRequireAuth.mockResolvedValue({ authToken: REP_ONLY });
+
+    expect(await requireSalesRep(event)).toBe(REP_ONLY);
+  });
+
+  it('answers the token of a rep who also buys', async () => {
+    mockRequireAuth.mockResolvedValue({ authToken: REP_BUYER });
+
+    expect(await requireSalesRep(event)).toBe(REP_BUYER);
+  });
+
+  it('refuses a buyer and a former rep', async () => {
+    for (const authToken of [BUYER, FORMER_REP]) {
+      mockRequireAuth.mockResolvedValue({ authToken });
+
+      await expect(requireSalesRep(event)).rejects.toMatchObject({
+        code: 'FORBIDDEN',
+      });
+    }
+  });
+
+  it('lets a missing sign-in fail as requireAuth does', async () => {
+    mockRequireAuth.mockRejectedValue(new Error('Authentication required'));
+
+    await expect(requireSalesRep(event)).rejects.toThrow(
+      'Authentication required',
+    );
   });
 });

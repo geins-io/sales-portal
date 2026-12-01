@@ -1274,12 +1274,41 @@
   "sales_rep": {
     "choose_customer": {
       "title": "Kundenunternehmen wählen",
-      "signed_in_as": "Angemeldet als {name}, {organisation}.",
-      "not_available_yet": "Die Auswahl eines Kundenunternehmens ist noch nicht verfügbar.",
+      "signed_in_as": "Angemeldet als {name}, {organisation}. Wählen Sie, für welches Unternehmen Sie arbeiten.",
       "sign_out": "Abmelden",
       "unavailable_title": "Ihre Daten konnten nicht geladen werden",
       "unavailable_text": "Wir konnten Ihre Daten als Vertriebsmitarbeiter nicht laden. Bitte versuchen Sie es gleich noch einmal.",
       "retry": "Erneut versuchen"
+    },
+    "customer_number": "Kundennr.: {number}",
+    "customers": {
+      "search": "Unternehmen oder Kundennummer suchen",
+      "empty_title": "Sie haben noch keine Kundenunternehmen",
+      "empty_text": "Kundenunternehmen werden Ihnen vom Händler zugewiesen. Wenden Sie sich an Ihren Kontakt dort, wenn etwas fehlt.",
+      "recent": "Zuletzt verwendet",
+      "results": "{count} Treffer | {count} Treffer",
+      "all": "Alle Kundenunternehmen ({count})",
+      "no_match": "Kein Unternehmen entspricht Ihrer Suche.",
+      "load_failed": "Die Kundenunternehmen konnten nicht geladen werden.",
+      "retry": "Erneut versuchen",
+      "access_direct": "Direkt",
+      "access_district": "Über Bezirk",
+      "access_both": "Direkt und über Bezirk"
+    },
+    "picker": {
+      "others": "Weitere Kundenunternehmen"
+    },
+    "unavailable": {
+      "title": "Dieses Unternehmen gehört nicht zu Ihren Kunden",
+      "text": "Es wurde möglicherweise einem anderen Vertriebsmitarbeiter oder Bezirk zugeordnet. Wenden Sie sich an den Händler, wenn Sie damit arbeiten müssen."
+    },
+    "open": {
+      "title": "Kundenunternehmen wird geöffnet",
+      "opening": "Das Kundenunternehmen wird geöffnet …"
+    },
+    "hand_over": {
+      "text": "Die Arbeit für ein Kundenunternehmen ist noch nicht verfügbar.",
+      "choose_other": "Anderes Kundenunternehmen wählen"
     }
   }
 }

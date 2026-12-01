@@ -34,10 +34,10 @@ vi.mock('~/stores/auth', () => ({
   }),
 }));
 
-const mockNavigateTo = vi.fn((opts: { path: string }) => opts);
+const mockNavigateTo = vi.fn((to: string) => to);
 
 vi.mock('#app/composables/router', () => ({
-  navigateTo: (opts: { path: string }) => mockNavigateTo(opts),
+  navigateTo: (to: string) => mockNavigateTo(to),
   defineNuxtRouteMiddleware: (fn: (to: RouteLocationNormalized) => unknown) =>
     fn,
 }));
@@ -94,7 +94,7 @@ describe('guest middleware', () => {
   it('redirects authenticated users to locale-prefixed home', async () => {
     mockIsAuthenticated = true;
     const result = await run(createRoute());
-    expect(result).toEqual({ path: '/se/en/' });
+    expect(result).toBe('/se/en/');
   });
 
   it('redirects authenticated users to redirect query param when it has locale prefix', async () => {
@@ -105,7 +105,7 @@ describe('guest middleware', () => {
         query: { redirect: '/se/en/portal' },
       }),
     );
-    expect(result).toEqual({ path: '/se/en/portal' });
+    expect(result).toBe('/se/en/portal');
   });
 
   it('falls back to the tenant config default locale when the cookie is absent', async () => {
@@ -113,7 +113,7 @@ describe('guest middleware', () => {
     mockLocaleCookie = null;
     mockTenantLocale = 'nb-NO';
     const result = await run(createRoute());
-    expect(result).toEqual({ path: '/se/nb/' });
+    expect(result).toBe('/se/nb/');
   });
 
   it('falls back to "sv" when both the cookie and the config default are absent', async () => {
@@ -121,7 +121,7 @@ describe('guest middleware', () => {
     mockLocaleCookie = null;
     mockTenantLocale = undefined;
     const result = await run(createRoute());
-    expect(result).toEqual({ path: '/se/sv/' });
+    expect(result).toBe('/se/sv/');
   });
 
   it('falls back to the tenant config default market when the cookie is absent', async () => {
@@ -129,7 +129,7 @@ describe('guest middleware', () => {
     mockMarketCookie = null;
     mockTenantMarket = 'dk';
     const result = await run(createRoute());
-    expect(result).toEqual({ path: '/dk/en/' });
+    expect(result).toBe('/dk/en/');
   });
 
   it('falls back to "se" when both the market cookie and the config default are absent', async () => {
@@ -137,7 +137,7 @@ describe('guest middleware', () => {
     mockMarketCookie = null;
     mockTenantMarket = undefined;
     const result = await run(createRoute());
-    expect(result).toEqual({ path: '/se/en/' });
+    expect(result).toBe('/se/en/');
   });
 
   it('prefers the market cookie over the tenant config default market', async () => {
@@ -145,7 +145,7 @@ describe('guest middleware', () => {
     mockMarketCookie = 'no';
     mockTenantMarket = 'dk';
     const result = await run(createRoute());
-    expect(result).toEqual({ path: '/no/en/' });
+    expect(result).toBe('/no/en/');
   });
 
   it('takes the locale from the URL, not the cookie, when they disagree', async () => {
@@ -158,7 +158,7 @@ describe('guest middleware', () => {
         params: { market: 'se', locale: 'nb' },
       }),
     );
-    expect(result).toEqual({ path: '/se/nb/' });
+    expect(result).toBe('/se/nb/');
   });
 
   it('keeps the URL language on a cookieless deep link', async () => {
@@ -174,7 +174,7 @@ describe('guest middleware', () => {
         params: { market: 'se', locale: 'nb' },
       }),
     );
-    expect(result).toEqual({ path: '/se/nb/' });
+    expect(result).toBe('/se/nb/');
   });
 
   it('recovers the pair from the path when the route carries no params', async () => {
@@ -184,7 +184,7 @@ describe('guest middleware', () => {
     const result = await run(
       createRoute({ path: '/fi/da/login', fullPath: '/fi/da/login' }),
     );
-    expect(result).toEqual({ path: '/fi/da/' });
+    expect(result).toBe('/fi/da/');
   });
 
   it('honours a redirect query already on the URL market', async () => {
@@ -201,7 +201,7 @@ describe('guest middleware', () => {
         params: { market: 'fi', locale: 'da' },
       }),
     );
-    expect(result).toEqual({ path: '/fi/da/portal' });
+    expect(result).toBe('/fi/da/portal');
   });
 
   it('calls fetchUser when not initialized', async () => {
@@ -216,12 +216,25 @@ describe('guest middleware', () => {
     expect(mockFetchUser).not.toHaveBeenCalled();
   });
 
+  it.each([
+    '/se/en/sales-rep/open?company=3&to=/se/en/portal',
+    '/se/en/portal/orders?a=1#frag',
+    '/se/en/search?f=1&f=2',
+  ])(
+    'hands %s to the router whole, query and hash included',
+    async (redirect) => {
+      mockIsAuthenticated = true;
+      const result = await run(createRoute({ query: { redirect } }));
+      expect(result).toBe(redirect);
+    },
+  );
+
   it('blocks open redirect to external URLs', async () => {
     mockIsAuthenticated = true;
     const result = await run(
       createRoute({ query: { redirect: '//evil.com' } }),
     );
-    expect(result).toEqual({ path: '/se/en/' });
+    expect(result).toBe('/se/en/');
   });
 
   it('blocks open redirect with protocol', async () => {
@@ -229,6 +242,6 @@ describe('guest middleware', () => {
     const result = await run(
       createRoute({ query: { redirect: 'https://evil.com' } }),
     );
-    expect(result).toEqual({ path: '/se/en/' });
+    expect(result).toBe('/se/en/');
   });
 });

@@ -1274,12 +1274,41 @@
   "sales_rep": {
     "choose_customer": {
       "title": "Velg kundebedrift",
-      "signed_in_as": "Logget inn som {name}, {organisation}.",
-      "not_available_yet": "Valg av kundebedrift er ikke tilgjengelig ennå.",
+      "signed_in_as": "Logget inn som {name}, {organisation}. Velg hvilken bedrift du skal jobbe for.",
       "sign_out": "Logg ut",
       "unavailable_title": "Vi kunne ikke hente opplysningene dine",
       "unavailable_text": "Vi kunne ikke hente opplysningene dine som selger. Prøv igjen om litt.",
       "retry": "Prøv igjen"
+    },
+    "customer_number": "Kundenr.: {number}",
+    "customers": {
+      "search": "Søk etter bedrift eller kundenummer",
+      "empty_title": "Du har ingen kundebedrifter ennå",
+      "empty_text": "Kundebedrifter tildeles deg av forhandleren. Ta kontakt med kontaktpersonen din der hvis noe mangler.",
+      "recent": "Sist brukt",
+      "results": "{count} treff | {count} treff",
+      "all": "Alle kundebedrifter ({count})",
+      "no_match": "Ingen bedrift samsvarer med søket ditt.",
+      "load_failed": "Kundebedriftene kunne ikke hentes.",
+      "retry": "Prøv igjen",
+      "access_direct": "Direkte",
+      "access_district": "Via distrikt",
+      "access_both": "Direkte og via distrikt"
+    },
+    "picker": {
+      "others": "Andre kundebedrifter"
+    },
+    "unavailable": {
+      "title": "Denne bedriften er ikke blant kundene dine",
+      "text": "Den kan ha blitt flyttet til en annen selger eller et annet distrikt. Kontakt forhandleren hvis du trenger å jobbe med den."
+    },
+    "open": {
+      "title": "Åpner kundebedrift",
+      "opening": "Åpner kundebedriften …"
+    },
+    "hand_over": {
+      "text": "Å jobbe for en kundebedrift er ikke tilgjengelig ennå.",
+      "choose_other": "Velg en annen kundebedrift"
     }
   }
 }

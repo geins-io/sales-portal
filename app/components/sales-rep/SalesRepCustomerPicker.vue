@@ -1,0 +1,323 @@
+<script setup lang="ts">
+import {
+  refDebounced,
+  useElementVisibility,
+  useLocalStorage,
+} from '@vueuse/core';
+import { LoaderCircle } from 'lucide-vue-next';
+import type {
+  SalesRepAccess,
+  SalesRepCompaniesByIdsResponse,
+  SalesRepCompaniesResponse,
+  SalesRepCompany,
+} from '#shared/types/sales-rep';
+import { Badge, type BadgeVariant } from '~/components/ui/badge';
+import { Input } from '~/components/ui/input';
+import { useAuthStore } from '~/stores/auth';
+import { handOverToCustomer } from '~/utils/sales-rep-hand-over';
+import { recentKey, withRecent } from '~/utils/sales-rep-recent';
+
+const props = defineProps<{
+  /** Open the only company straight away: at sign-in there is nothing to choose. */
+  autoOpenSingle?: boolean;
+}>();
+
+const emit = defineEmits<{
+  /** The rep picked a company and the hand-over did not take them on. */
+  chosen: [company: SalesRepCompany];
+}>();
+
+const { t } = useI18n();
+const authStore = useAuthStore();
+
+const ACCESS: Record<SalesRepAccess, { label: string; variant: BadgeVariant }> =
+  {
+    DIRECT: { label: 'sales_rep.customers.access_direct', variant: 'info' },
+    DISTRICT: {
+      label: 'sales_rep.customers.access_district',
+      variant: 'secondary',
+    },
+    BOTH: { label: 'sales_rep.customers.access_both', variant: 'info' },
+  };
+
+const searchInput = ref('');
+/** The search the rows were read with, once the typing has paused. */
+const search = refDebounced(
+  computed(() => searchInput.value.trim()),
+  300,
+);
+const page = ref(0);
+// Before the query recomputes, so a new search reads its first page.
+watch(search, () => (page.value = 0), { flush: 'sync' });
+
+const listQuery = computed(() => ({
+  ...(search.value ? { search: search.value } : {}),
+  page: page.value,
+}));
+
+// Search and page both change the query: the newest read wins. In the
+// browser only, so a single company is handed over once, not on SSR as well.
+const {
+  data: listData,
+  error: listError,
+  status: listStatus,
+  refresh: retryList,
+} = useFetch<SalesRepCompaniesResponse>('/api/sales-rep/companies', {
+  query: listQuery,
+  server: false,
+  dedupe: 'cancel',
+});
+
+const rows = ref<SalesRepCompany[]>([]);
+/** Kept from the last answer: a failed read leaves no data. */
+const count = ref(0);
+watch(
+  listData,
+  (answer) => {
+    if (!answer) return;
+    count.value = answer.count;
+    rows.value =
+      page.value === 0
+        ? answer.companies
+        : [...rows.value, ...answer.companies];
+  },
+  { immediate: true },
+);
+
+const searching = computed(() => search.value !== '');
+const loadingMore = computed(
+  () => page.value > 0 && listStatus.value === 'pending',
+);
+/** A failed first page, also of a new search: no rows of an earlier read. */
+const failedFirst = computed(() => !!listError.value && page.value === 0);
+/** A failed later page: the rows so far stay, with a retry below them. */
+const failedMore = computed(() => !!listError.value && page.value > 0);
+const firstLoad = computed(
+  () => listStatus.value === 'pending' && page.value === 0 && !listData.value,
+);
+
+const scroller = ref<HTMLElement | null>(null);
+const end = ref<HTMLElement | null>(null);
+const endInView = useElementVisibility(end, {
+  scrollTarget: scroller,
+  rootMargin: '0px 0px 200px 0px',
+});
+// Also re-checked after each page: the end can still be in view once it lands.
+watch([endInView, listStatus, () => rows.value.length], () => {
+  if (
+    endInView.value &&
+    listStatus.value === 'success' &&
+    rows.value.length < count.value
+  ) {
+    page.value += 1;
+  }
+});
+
+const recentIds = useLocalStorage<string[]>(
+  recentKey(authStore.salesRep?.id ?? ''),
+  [],
+);
+// localStorage exists only in the browser; read once, when the picker opens.
+const { data: recentData } = useFetch<SalesRepCompaniesByIdsResponse>(
+  '/api/sales-rep/companies/by-ids',
+  {
+    query: computed(() => ({ ids: recentIds.value.join(',') })),
+    server: false,
+    immediate: recentIds.value.length > 0,
+    watch: false,
+    dedupe: 'defer',
+  },
+);
+watch(recentData, (answer) => {
+  if (!answer?.missing.length) return;
+  recentIds.value = recentIds.value.filter(
+    (id) => !answer.missing.includes(id),
+  );
+});
+
+const recent = computed(() => recentData.value?.companies ?? []);
+
+const groups = computed(() => {
+  const recentSet = new Set(recent.value.map((c) => c.id));
+  const shown = searching.value
+    ? [
+        {
+          key: 'results',
+          title: t('sales_rep.customers.results', { count: count.value }),
+          rows: rows.value,
+        },
+      ]
+    : [
+        {
+          key: 'recent',
+          title: t('sales_rep.customers.recent'),
+          rows: recent.value,
+        },
+        {
+          key: 'all',
+          title: recent.value.length
+            ? t('sales_rep.picker.others')
+            : t('sales_rep.customers.all', { count: count.value }),
+          rows: rows.value.filter((c) => !recentSet.has(c.id)),
+        },
+      ];
+  return shown.filter((g) => g.rows.length);
+});
+
+const opening = ref<string | null>(null);
+
+async function open(company: SalesRepCompany) {
+  if (opening.value) return;
+  opening.value = company.id;
+  recentIds.value = withRecent(recentIds.value, company.id);
+  const handedOver = await handOverToCustomer(company);
+  opening.value = null;
+  if (!handedOver) emit('chosen', company);
+}
+
+// A rep with a single company has nothing to choose: once, at the first answer.
+let autoOpened = false;
+watch(
+  listData,
+  (answer) => {
+    if (autoOpened || !props.autoOpenSingle || !answer) return;
+    autoOpened = true;
+    if (!searching.value && answer.count === 1 && answer.companies[0]) {
+      open(answer.companies[0]);
+    }
+  },
+  { immediate: true },
+);
+</script>
+
+<template>
+  <div data-testid="sales-rep-picker" class="flex min-h-0 flex-col gap-4">
+    <Input
+      v-model="searchInput"
+      type="search"
+      data-testid="sales-rep-picker-search"
+      :placeholder="t('sales_rep.customers.search')"
+      :aria-label="t('sales_rep.customers.search')"
+    />
+
+    <p
+      v-if="firstLoad"
+      class="text-muted-foreground py-8 text-center text-sm"
+      data-testid="sales-rep-picker-loading"
+    >
+      {{ t('common.loading') }}
+    </p>
+    <div
+      v-else-if="failedFirst"
+      class="py-8 text-center text-sm"
+      data-testid="sales-rep-picker-failed"
+    >
+      <p class="text-muted-foreground">
+        {{ t('sales_rep.customers.load_failed') }}
+      </p>
+      <button
+        type="button"
+        class="text-primary mt-2 font-medium hover:underline"
+        @click="retryList()"
+      >
+        {{ t('sales_rep.customers.retry') }}
+      </button>
+    </div>
+    <div
+      v-else-if="!count && !searching"
+      class="py-8 text-center"
+      data-testid="sales-rep-picker-empty"
+    >
+      <p class="font-medium">{{ t('sales_rep.customers.empty_title') }}</p>
+      <p class="text-muted-foreground mt-1 text-sm">
+        {{ t('sales_rep.customers.empty_text') }}
+      </p>
+    </div>
+    <p
+      v-else-if="!groups.length"
+      class="text-muted-foreground py-8 text-center text-sm"
+    >
+      {{ t('sales_rep.customers.no_match') }}
+    </p>
+
+    <div v-else ref="scroller" class="min-h-0 space-y-5 overflow-y-auto">
+      <section
+        v-for="g in groups"
+        :key="g.key"
+        :data-testid="`sales-rep-picker-${g.key}`"
+      >
+        <h3
+          class="text-muted-foreground mb-1 text-xs font-medium tracking-wide uppercase"
+        >
+          {{ g.title }}
+        </h3>
+        <ul class="space-y-1">
+          <li v-for="c in g.rows" :key="c.id">
+            <button
+              type="button"
+              class="hover:bg-muted focus-visible:ring-ring/50 flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left outline-none focus-visible:ring-[3px] disabled:opacity-60"
+              :disabled="!!opening"
+              :data-company-id="c.id"
+              @click="open(c)"
+            >
+              <span class="min-w-0 flex-1">
+                <span class="block truncate font-medium">{{ c.name }}</span>
+                <span
+                  v-if="c.customerNumber || c.district"
+                  class="text-muted-foreground block truncate text-xs"
+                >
+                  <template v-if="c.customerNumber">
+                    {{
+                      t('sales_rep.customer_number', {
+                        number: c.customerNumber,
+                      })
+                    }}
+                  </template>
+                  <template v-if="c.customerNumber && c.district"> · </template>
+                  <template v-if="c.district">{{ c.district.name }}</template>
+                </span>
+              </span>
+              <LoaderCircle
+                v-if="opening === c.id"
+                class="text-muted-foreground size-4 animate-spin"
+                aria-hidden="true"
+              />
+              <Badge
+                v-else
+                :variant="ACCESS[c.access].variant"
+                class="shrink-0"
+              >
+                {{ t(ACCESS[c.access].label) }}
+              </Badge>
+            </button>
+          </li>
+        </ul>
+      </section>
+      <div ref="end" aria-hidden="true" />
+      <div
+        v-if="failedMore"
+        class="pb-2 text-center text-sm"
+        data-testid="sales-rep-picker-failed"
+      >
+        <p class="text-muted-foreground">
+          {{ t('sales_rep.customers.load_failed') }}
+        </p>
+        <button
+          type="button"
+          class="text-primary mt-1 font-medium hover:underline"
+          @click="retryList()"
+        >
+          {{ t('sales_rep.customers.retry') }}
+        </button>
+      </div>
+      <p
+        v-else-if="loadingMore"
+        class="text-muted-foreground flex justify-center py-2"
+        data-testid="sales-rep-picker-more"
+      >
+        <LoaderCircle class="size-4 animate-spin" aria-hidden="true" />
+        <span class="sr-only">{{ t('common.loading') }}</span>
+      </p>
+    </div>
+  </div>
+</template>

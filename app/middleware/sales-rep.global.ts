@@ -2,15 +2,20 @@ import { useAuthStore } from '~/stores/auth';
 import { resolveLocalePrefix } from '~/utils/locale-prefix';
 import {
   SALES_REP_PICKER_PATH,
-  isSalesRepPickerPath,
+  isSalesRepStepPath,
   repOnlyMayOpen,
 } from '#shared/utils/sales-rep-routes';
 
 /** Where to send this visitor instead, without the prefix; null to stay. */
-function redirectTarget(isRepOnly: boolean, path: string): string | null {
+function redirectTarget(
+  isRepOnly: boolean,
+  isAuthenticated: boolean,
+  path: string,
+): string | null {
   if (isRepOnly) return repOnlyMayOpen(path) ? null : SALES_REP_PICKER_PATH;
-  // The picker is for a rep who buys for no company only.
-  return isSalesRepPickerPath(path) ? '/' : null;
+  // The picker and the direct link are for a rep who buys for no company only.
+  // Signed out, the page's `auth` middleware sends to sign-in and back here.
+  return isAuthenticated && isSalesRepStepPath(path) ? '/' : null;
 }
 
 /**
@@ -25,7 +30,11 @@ export default defineNuxtRouteMiddleware(async (to) => {
     await authStore.fetchUser();
   }
 
-  const target = redirectTarget(authStore.isRepOnly, to.path);
+  const target = redirectTarget(
+    authStore.isRepOnly,
+    authStore.isAuthenticated,
+    to.path,
+  );
   if (!target) return;
 
   const { tenant } = useTenant();

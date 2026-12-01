@@ -1274,12 +1274,41 @@
   "sales_rep": {
     "choose_customer": {
       "title": "Vælg kundevirksomhed",
-      "signed_in_as": "Logget ind som {name}, {organisation}.",
-      "not_available_yet": "Valg af kundevirksomhed er ikke tilgængeligt endnu.",
+      "signed_in_as": "Logget ind som {name}, {organisation}. Vælg hvilken virksomhed du skal arbejde for.",
       "sign_out": "Log ud",
       "unavailable_title": "Dine oplysninger kunne ikke hentes",
       "unavailable_text": "Vi kunne ikke hente dine oplysninger som sælger. Prøv igen om lidt.",
       "retry": "Prøv igen"
+    },
+    "customer_number": "Kundenr.: {number}",
+    "customers": {
+      "search": "Søg virksomhed eller kundenummer",
+      "empty_title": "Du har ingen kundevirksomheder endnu",
+      "empty_text": "Kundevirksomheder tildeles dig af forhandleren. Kontakt din kontaktperson der, hvis noget mangler.",
+      "recent": "Senest brugte",
+      "results": "{count} resultat | {count} resultater",
+      "all": "Alle kundevirksomheder ({count})",
+      "no_match": "Ingen virksomhed matcher din søgning.",
+      "load_failed": "Kundevirksomhederne kunne ikke hentes.",
+      "retry": "Prøv igen",
+      "access_direct": "Direkte",
+      "access_district": "Via distrikt",
+      "access_both": "Direkte og via distrikt"
+    },
+    "picker": {
+      "others": "Øvrige kundevirksomheder"
+    },
+    "unavailable": {
+      "title": "Denne virksomhed er ikke blandt dine kunder",
+      "text": "Den kan være flyttet til en anden sælger eller et andet distrikt. Kontakt forhandleren, hvis du skal arbejde med den."
+    },
+    "open": {
+      "title": "Åbner kundevirksomhed",
+      "opening": "Åbner kundevirksomheden …"
+    },
+    "hand_over": {
+      "text": "Det er endnu ikke muligt at arbejde for en kundevirksomhed.",
+      "choose_other": "Vælg en anden kundevirksomhed"
     }
   }
 }
