@@ -5,6 +5,7 @@ import PortalShell from '../../../app/components/portal/PortalShell.vue';
 import { createPinia, setActivePinia } from 'pinia';
 import { useTenant } from '../../../app/composables/useTenant';
 import { useFavoritesStore } from '../../../app/stores/favorites';
+import { useAuthStore } from '../../../app/stores/auth';
 
 // Per-query mock data refs — routes Hero vs profile fetches
 const mockProfileData = ref({
@@ -212,6 +213,43 @@ describe('PortalShell', () => {
       expect(wrapper.text()).not.toContain('portal.tabs.orders');
       expect(wrapper.text()).not.toContain('portal.tabs.quotations');
       expect(wrapper.text()).not.toContain('portal.tabs.lists');
+    });
+  });
+
+  describe('a sales rep', () => {
+    const REP = {
+      id: '2',
+      name: 'Test Rep',
+      email: 'rep@example.com',
+      organization: { id: '2', name: 'Test Agent AB', type: 'AGENT' },
+      buysForOwnCompany: false,
+      sessionCompany: null,
+    };
+    const mountShell = () =>
+      mountComponent(PortalShell, {
+        slots: { default: '<div>content</div>' },
+        global: { stubs },
+      });
+
+    it('sees no organisation tab while working for a customer', () => {
+      mockCanAccess.mockReturnValue(true);
+      useAuthStore().salesRep = {
+        ...REP,
+        sessionCompany: { id: '3', name: 'Example AB', customerNumber: null },
+      };
+
+      const text = mountShell().text();
+
+      expect(text).not.toContain('portal.tabs.organisation');
+      expect(text).toContain('portal.tabs.overview');
+      expect(text).toContain('portal.tabs.orders');
+      expect(text).toContain('portal.tabs.products');
+    });
+
+    it('keeps the organisation tab when buying for its own company', () => {
+      useAuthStore().salesRep = { ...REP, buysForOwnCompany: true };
+
+      expect(mountShell().text()).toContain('portal.tabs.organisation');
     });
   });
 
