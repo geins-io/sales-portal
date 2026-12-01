@@ -32,7 +32,8 @@ describe('LayoutHeader root', () => {
     const wrapper = shallowMountComponent(LayoutHeader);
     const header = wrapper.find('header');
     expect(header.classes()).toContain('sticky');
-    expect(header.classes()).toContain('top-0');
+    // At the top, unless a staff bar above it sets how far down it sits.
+    expect(header.classes()).toContain('top-(--header-sticky-top,0px)');
     expect(header.classes()).toContain('z-50');
   });
 });

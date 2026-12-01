@@ -565,6 +565,120 @@ describe('SalesRepCustomerPicker', () => {
     });
   });
 
+  describe('working for a customer already', () => {
+    const SESSION = {
+      id: '3',
+      name: 'Example Industri AB',
+      customerNumber: '777777',
+    };
+    const IN_DISTRICT = company('3', {
+      name: 'Example Industri AB',
+      customerNumber: '777777',
+      district: { id: '1', name: 'Test district' },
+      access: 'BOTH',
+    });
+
+    const currentRow = (wrapper: ReturnType<typeof mountPicker>) =>
+      wrapper.find('[data-testid="sales-rep-picker-current"] li');
+
+    beforeEach(() => {
+      useAuthStore().salesRep = { ...REP, sessionCompany: SESSION };
+    });
+
+    it('reads that company, not the recently used ones', () => {
+      storedRecent(['4', '2']);
+      mountPicker();
+
+      expect(recentOptions.query.value).toEqual({ ids: '3' });
+      expect(recentOptions.immediate).toBe(true);
+    });
+
+    it('shows it first, marked active, and the others below it', async () => {
+      storedRecent(['4', '2']);
+      const wrapper = mountPicker();
+      await answerRecent({ companies: [IN_DISTRICT], missing: [] });
+      await answerList({ count: 3, companies: companies(2, 3) });
+
+      expect(
+        wrapper.find('[data-testid="sales-rep-picker-current"] h3').text(),
+      ).toBe('sales_rep.picker.current_title');
+      expect(rowIds(wrapper, 'current')).toEqual(['3']);
+      expect(currentRow(wrapper).text()).toContain('Example Industri AB');
+      expect(currentRow(wrapper).text()).toContain('Test district');
+      expect(currentRow(wrapper).text()).toContain(
+        'sales_rep.customers.current',
+      );
+      expect(
+        wrapper.find('[data-testid="sales-rep-picker-recent"]').exists(),
+      ).toBe(false);
+      expect(
+        wrapper.find('[data-testid="sales-rep-picker-all"] h3').text(),
+      ).toBe('sales_rep.picker.others');
+      expect(rowIds(wrapper, 'all')).toEqual(['2', '4']);
+    });
+
+    it('does not offer it again', async () => {
+      const wrapper = mountPicker();
+      await answerRecent({ companies: [IN_DISTRICT], missing: [] });
+      await answerList({ count: 3, companies: companies(2, 3) });
+
+      expect(currentRow(wrapper).find('button').exists()).toBe(false);
+      await currentRow(wrapper).find('[data-company-id]').trigger('click');
+      expect(mockHandOver).not.toHaveBeenCalled();
+    });
+
+    it('shows it from the session while it is being read', async () => {
+      const wrapper = mountPicker();
+      await answerList({ count: 3, companies: companies(2, 3) });
+
+      expect(rowIds(wrapper, 'current')).toEqual(['3']);
+      expect(currentRow(wrapper).text()).toContain(
+        'sales_rep.customer_number 777777',
+      );
+      expect(currentRow(wrapper).text()).not.toContain('·');
+    });
+
+    it('shows it from the session when it could not be read', async () => {
+      const wrapper = mountPicker();
+      recent.error.value = new Error('502');
+      recent.status.value = 'error';
+      await answerList({ count: 3, companies: companies(2, 3) });
+
+      expect(rowIds(wrapper, 'current')).toEqual(['3']);
+      expect(rowIds(wrapper, 'all')).toEqual(['2', '4']);
+    });
+
+    it("leaves it out once it is no longer the rep's", async () => {
+      storedRecent(['3', '2']);
+      const wrapper = mountPicker();
+      await answerRecent({ companies: [], missing: ['3'] });
+      await answerList({ count: 2, companies: [company('2'), company('4')] });
+
+      expect(
+        wrapper.find('[data-testid="sales-rep-picker-current"]').exists(),
+      ).toBe(false);
+      expect(
+        wrapper.find('[data-testid="sales-rep-picker-all"] h3').text(),
+      ).toBe('sales_rep.customers.all 2');
+      expect(readRecent()).toEqual(['2']);
+    });
+
+    it('marks it among the search hits too, without offering it', async () => {
+      vi.useFakeTimers();
+      const wrapper = mountPicker();
+      await answerRecent({ companies: [IN_DISTRICT], missing: [] });
+      await wrapper
+        .find('[data-testid="sales-rep-picker-search"]')
+        .setValue('Example');
+      vi.advanceTimersByTime(300);
+      await answerList({ count: 1, companies: [IN_DISTRICT] });
+
+      const hit = wrapper.find('[data-testid="sales-rep-picker-results"] li');
+      expect(hit.find('button').exists()).toBe(false);
+      expect(hit.text()).toContain('sales_rep.customers.current');
+    });
+  });
+
   describe('picking a company', () => {
     it('remembers it and hands over', async () => {
       storedRecent(['2']);

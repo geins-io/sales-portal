@@ -112,13 +112,18 @@ const recentIds = useLocalStorage<string[]>(
   recentKey(authStore.salesRep?.id ?? ''),
   [],
 );
-// localStorage exists only in the browser; read once, when the picker opens.
+/** The company the rep works for now; null at sign-in. */
+const current = computed(() => authStore.sessionCompany);
+// Working for a company, that company is read instead: recently used ones
+// are not shown then. localStorage exists only in the browser; read once,
+// when the picker opens.
+const byIds = current.value ? [current.value.id] : recentIds.value;
 const { data: recentData } = useFetch<SalesRepCompaniesByIdsResponse>(
   '/api/sales-rep/companies/by-ids',
   {
-    query: computed(() => ({ ids: recentIds.value.join(',') })),
+    query: computed(() => ({ ids: byIds.join(',') })),
     server: false,
-    immediate: recentIds.value.length > 0,
+    immediate: byIds.length > 0,
     watch: false,
     dedupe: 'defer',
   },
@@ -132,13 +137,58 @@ watch(recentData, (answer) => {
 
 // A company refused on opening leaves the stored ids at once.
 const recent = computed(() =>
-  (recentData.value?.companies ?? []).filter((c) =>
-    recentIds.value.includes(c.id),
-  ),
+  current.value
+    ? []
+    : (recentData.value?.companies ?? []).filter((c) =>
+        recentIds.value.includes(c.id),
+      ),
 );
 
+type CurrentCompany = Omit<SalesRepCompany, 'access'>;
+
+/** Read with its district; from the session until then, or if the read failed. */
+const currentRow = computed((): CurrentCompany | null => {
+  const company = current.value;
+  if (!company) return null;
+  const answer = recentData.value;
+  if (answer?.missing.includes(company.id)) return null;
+  return (
+    answer?.companies.find((c) => c.id === company.id) ?? {
+      ...company,
+      district: null,
+    }
+  );
+});
+
+/** "Customer no: 777777 · Test district", or whichever of the two is there. */
+function details(c: CurrentCompany): string {
+  return [
+    c.customerNumber &&
+      t('sales_rep.customer_number', { number: c.customerNumber }),
+    c.district?.name,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** Every row but the company the rep already works for. */
+function pickable(c: SalesRepCompany | CurrentCompany): c is SalesRepCompany {
+  return 'access' in c && c.id !== current.value?.id;
+}
+
 const groups = computed(() => {
-  const recentSet = new Set(recent.value.map((c) => c.id));
+  const top = currentRow.value
+    ? {
+        key: 'current',
+        title: t('sales_rep.picker.current_title'),
+        rows: [currentRow.value],
+      }
+    : {
+        key: 'recent',
+        title: t('sales_rep.customers.recent'),
+        rows: recent.value,
+      };
+  const topIds = new Set(top.rows.map((c) => c.id));
   const shown = searching.value
     ? [
         {
@@ -148,17 +198,13 @@ const groups = computed(() => {
         },
       ]
     : [
-        {
-          key: 'recent',
-          title: t('sales_rep.customers.recent'),
-          rows: recent.value,
-        },
+        top,
         {
           key: 'all',
-          title: recent.value.length
+          title: top.rows.length
             ? t('sales_rep.picker.others')
             : t('sales_rep.customers.all', { count: count.value }),
-          rows: rows.value.filter((c) => !recentSet.has(c.id)),
+          rows: rows.value.filter((c) => !topIds.has(c.id)),
         },
       ];
   return shown.filter((g) => g.rows.length);
@@ -285,7 +331,26 @@ watch(
         </h3>
         <ul class="space-y-1">
           <li v-for="c in g.rows" :key="c.id">
+            <!-- The company the rep works for: shown, not offered again. -->
+            <div
+              v-if="!pickable(c)"
+              class="flex items-center gap-3 rounded-md px-3 py-2.5"
+              :data-company-id="c.id"
+            >
+              <span class="min-w-0 flex-1">
+                <span class="block truncate font-medium">{{ c.name }}</span>
+                <span
+                  v-if="details(c)"
+                  class="text-muted-foreground block truncate text-xs"
+                  >{{ details(c) }}</span
+                >
+              </span>
+              <Badge variant="success" class="shrink-0">
+                {{ t('sales_rep.customers.current') }}
+              </Badge>
+            </div>
             <button
+              v-else
               type="button"
               class="hover:bg-muted focus-visible:ring-ring/50 flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left outline-none focus-visible:ring-[3px] disabled:opacity-60"
               :disabled="!!opening"
@@ -295,19 +360,10 @@ watch(
               <span class="min-w-0 flex-1">
                 <span class="block truncate font-medium">{{ c.name }}</span>
                 <span
-                  v-if="c.customerNumber || c.district"
+                  v-if="details(c)"
                   class="text-muted-foreground block truncate text-xs"
+                  >{{ details(c) }}</span
                 >
-                  <template v-if="c.customerNumber">
-                    {{
-                      t('sales_rep.customer_number', {
-                        number: c.customerNumber,
-                      })
-                    }}
-                  </template>
-                  <template v-if="c.customerNumber && c.district"> · </template>
-                  <template v-if="c.district">{{ c.district.name }}</template>
-                </span>
               </span>
               <LoaderCircle
                 v-if="opening === c.id"

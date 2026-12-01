@@ -1295,10 +1295,12 @@
       "open_failed": "Kundebedriften kunne ikke åpnes. Prøv igjen.",
       "access_direct": "Direkte",
       "access_district": "Via distrikt",
-      "access_both": "Direkte og via distrikt"
+      "access_both": "Direkte og via distrikt",
+      "current": "Aktiv"
     },
     "picker": {
-      "others": "Andre kundebedrifter"
+      "others": "Andre kundebedrifter",
+      "current_title": "Gjeldende kundebedrift"
     },
     "unavailable": {
       "title": "Denne bedriften er ikke blant kundene dine",
@@ -1307,6 +1309,14 @@
     "open": {
       "title": "Åpner kundebedrift",
       "opening": "Åpner kundebedriften …"
+    },
+    "banner": {
+      "working_for": "Du jobber for",
+      "switch": "Bytt bedrift"
+    },
+    "panel": {
+      "title": "Bytt bedrift",
+      "description": "Du jobber for {name} nå. Velg en annen kundebedrift."
     }
   }
 }
