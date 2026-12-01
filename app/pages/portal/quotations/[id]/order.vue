@@ -1,10 +1,5 @@
 <script setup lang="ts">
-import {
-  ArrowLeft,
-  CreditCard,
-  FileText,
-  MessageSquare,
-} from 'lucide-vue-next';
+import { CreditCard, FileText, MessageSquare } from 'lucide-vue-next';
 import { Card, CardContent } from '~/components/ui/card';
 import CheckoutCardHeader from '~/components/checkout/CheckoutCardHeader.vue';
 import { useAuthStore } from '~/stores/auth';
@@ -131,172 +126,145 @@ function formatDate(iso: string): string {
 </script>
 
 <template>
-  <div class="min-h-full bg-neutral-50">
-    <div
-      v-if="orderable"
-      class="content-column py-8"
-      data-testid="quote-order-page"
-    >
-      <NuxtLink
-        :to="quotationPath"
-        data-testid="quote-order-back"
-        class="text-muted-foreground hover:text-foreground mb-4 inline-flex items-center gap-1 text-sm"
-      >
-        <ArrowLeft class="size-4" />
-        {{ t('portal.quotations.order.back') }}
-      </NuxtLink>
-
-      <div
-        class="border-info/40 bg-info/10 mb-6 flex flex-wrap items-start gap-3 rounded-lg border p-4"
+  <CheckoutPageFrame
+    v-if="orderable"
+    data-testid="quote-order-page"
+    :back-to="quotationPath"
+    :back-label="t('portal.quotations.order.back')"
+    back-testid="quote-order-back"
+    :title="title"
+    title-testid="quote-order-title"
+  >
+    <template #notices>
+      <CheckoutNotice
         data-testid="quote-order-banner"
+        :icon="FileText"
+        :title="
+          quote.quoteNumber
+            ? t('portal.quotations.order.banner_title', {
+                number: quote.quoteNumber,
+              })
+            : t('portal.quotations.order.banner_title_unnumbered')
+        "
+        :body="t('portal.quotations.order.banner_body')"
+      />
+    </template>
+
+    <template #default>
+      <PortalQuoteArticles
+        :items="quote.lineItems"
+        :link-configured="quoteLinksConfiguredLines(quote)"
+      />
+
+      <CheckoutCompanyInfo
+        v-if="company"
+        :company="company"
+        :buyer-email="authStore.user?.username ?? undefined"
+        :customer-order-number="details.customerOrderNumber ?? ''"
+        locked
+      />
+
+      <CheckoutDeliveryInfo
+        v-if="company && showDelivery"
+        :company="company"
+        :desired-delivery-date="details.desiredDeliveryDate ?? ''"
+        :goods-label="details.goodsLabel ?? ''"
+        :today-iso="todayIso"
+        locked
       >
-        <div
-          class="bg-info flex size-9 shrink-0 items-center justify-center rounded-md"
-        >
-          <FileText class="size-4 text-white" />
-        </div>
-        <div class="min-w-0 flex-1">
-          <p class="text-sm font-semibold">
+        <template #footer>
+          <p
+            data-testid="quote-order-addresses-locked"
+            class="text-muted-foreground text-xs"
+          >
+            {{ t('portal.quotations.order.addresses_locked') }}
+          </p>
+        </template>
+      </CheckoutDeliveryInfo>
+
+      <Card
+        v-if="paymentOptions.length || quote.paymentTerms"
+        data-testid="quote-order-payment"
+      >
+        <CheckoutCardHeader
+          :icon="CreditCard"
+          :title="t('checkout.payment_method')"
+        />
+        <CardContent class="space-y-3 px-6">
+          <CheckoutPaymentOptions
+            v-if="paymentOptions.length"
+            :options="paymentOptions"
+            :model-value="selectedPaymentId"
+            disabled
+          />
+          <p
+            v-if="quote.paymentTerms"
+            data-testid="quote-order-payment-terms"
+            class="text-muted-foreground text-sm"
+          >
+            {{ t('portal.quotations.payment_terms') }}:
+            {{ quote.paymentTerms }}
+          </p>
+        </CardContent>
+      </Card>
+
+      <Card data-testid="quote-order-message-card">
+        <CheckoutCardHeader
+          :icon="MessageSquare"
+          :title="t('checkout.order_message')"
+        />
+        <CardContent class="px-6">
+          <textarea
+            id="quote-order-message"
+            v-model="message"
+            :aria-label="t('checkout.order_message')"
+            :placeholder="t('checkout.order_message_placeholder')"
+            :maxlength="MESSAGE_MAX_LENGTH"
+            :disabled="placing"
+            class="border-input bg-background placeholder:text-muted-foreground focus-visible:ring-ring flex min-h-20 w-full rounded-md border px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+            data-testid="quote-order-message"
+          />
+        </CardContent>
+      </Card>
+    </template>
+
+    <template #summary>
+      <CheckoutOrderSummary
+        :item-count="itemCount"
+        :subtotal="amounts.subtotal ?? ''"
+        :shipping-fee="amounts.shipping ?? null"
+        :tax="amounts.tax || null"
+        :total="amounts.total ?? ''"
+        :discount="amounts.discount"
+        :to-pay-inc-vat="amounts.totalIncVat"
+        :can-place-order="true"
+        :terms-accepted="acceptedTerms"
+        :is-placing-order="placing"
+        @place-order="placeOrder"
+        @update:terms-accepted="acceptedTerms = $event"
+      >
+        <template #footer>
+          <p
+            v-if="store.error"
+            role="alert"
+            data-testid="quote-order-error"
+            class="bg-danger/10 text-danger border-danger/20 rounded-md border px-3 py-2 text-sm"
+          >
+            {{ t(store.error) }}
+          </p>
+          <p
+            v-if="quote.expiresAt"
+            data-testid="quote-order-valid-until"
+            class="text-muted-foreground text-xs"
+          >
             {{
-              quote.quoteNumber
-                ? t('portal.quotations.order.banner_title', {
-                    number: quote.quoteNumber,
-                  })
-                : t('portal.quotations.order.banner_title_unnumbered')
+              t('portal.quotations.order.valid_until', {
+                date: formatDate(quote.expiresAt),
+              })
             }}
           </p>
-          <p class="text-foreground/58 mt-0.5 text-sm">
-            {{ t('portal.quotations.order.banner_body') }}
-          </p>
-        </div>
-      </div>
-
-      <h1
-        class="mb-6 text-2xl font-semibold wrap-break-word"
-        data-testid="quote-order-title"
-      >
-        {{ title }}
-      </h1>
-
-      <div class="flex flex-col gap-8 lg:flex-row lg:items-start">
-        <div class="min-w-0 flex-1 space-y-6">
-          <PortalQuoteArticles
-            :items="quote.lineItems"
-            :link-configured="quoteLinksConfiguredLines(quote)"
-          />
-
-          <CheckoutCompanyInfo
-            v-if="company"
-            :company="company"
-            :buyer-email="authStore.user?.username ?? undefined"
-            :customer-order-number="details.customerOrderNumber ?? ''"
-            locked
-          />
-
-          <CheckoutDeliveryInfo
-            v-if="company && showDelivery"
-            :company="company"
-            :desired-delivery-date="details.desiredDeliveryDate ?? ''"
-            :goods-label="details.goodsLabel ?? ''"
-            :today-iso="todayIso"
-            locked
-          >
-            <template #footer>
-              <p
-                data-testid="quote-order-addresses-locked"
-                class="text-muted-foreground text-xs"
-              >
-                {{ t('portal.quotations.order.addresses_locked') }}
-              </p>
-            </template>
-          </CheckoutDeliveryInfo>
-
-          <Card
-            v-if="paymentOptions.length || quote.paymentTerms"
-            data-testid="quote-order-payment"
-          >
-            <CheckoutCardHeader
-              :icon="CreditCard"
-              :title="t('checkout.payment_method')"
-            />
-            <CardContent class="space-y-3 px-6">
-              <CheckoutPaymentOptions
-                v-if="paymentOptions.length"
-                :options="paymentOptions"
-                :model-value="selectedPaymentId"
-                disabled
-              />
-              <p
-                v-if="quote.paymentTerms"
-                data-testid="quote-order-payment-terms"
-                class="text-muted-foreground text-sm"
-              >
-                {{ t('portal.quotations.payment_terms') }}:
-                {{ quote.paymentTerms }}
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card data-testid="quote-order-message-card">
-            <CheckoutCardHeader
-              :icon="MessageSquare"
-              :title="t('checkout.order_message')"
-            />
-            <CardContent class="px-6">
-              <textarea
-                id="quote-order-message"
-                v-model="message"
-                :aria-label="t('checkout.order_message')"
-                :placeholder="t('checkout.order_message_placeholder')"
-                :maxlength="MESSAGE_MAX_LENGTH"
-                :disabled="placing"
-                class="border-input bg-background placeholder:text-muted-foreground focus-visible:ring-ring flex min-h-20 w-full rounded-md border px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
-                data-testid="quote-order-message"
-              />
-            </CardContent>
-          </Card>
-        </div>
-
-        <!-- self-stretch gives the sticky summary room, as on the checkout. -->
-        <div class="w-full lg:w-80 lg:shrink-0 lg:self-stretch">
-          <CheckoutOrderSummary
-            :item-count="itemCount"
-            :subtotal="amounts.subtotal ?? ''"
-            :shipping-fee="amounts.shipping ?? null"
-            :tax="amounts.tax || null"
-            :total="amounts.total ?? ''"
-            :discount="amounts.discount"
-            :to-pay-inc-vat="amounts.totalIncVat"
-            :can-place-order="true"
-            :terms-accepted="acceptedTerms"
-            :is-placing-order="placing"
-            @place-order="placeOrder"
-            @update:terms-accepted="acceptedTerms = $event"
-          >
-            <template #footer>
-              <p
-                v-if="store.error"
-                role="alert"
-                data-testid="quote-order-error"
-                class="bg-danger/10 text-danger border-danger/20 rounded-md border px-3 py-2 text-sm"
-              >
-                {{ t(store.error) }}
-              </p>
-              <p
-                v-if="quote.expiresAt"
-                data-testid="quote-order-valid-until"
-                class="text-muted-foreground text-xs"
-              >
-                {{
-                  t('portal.quotations.order.valid_until', {
-                    date: formatDate(quote.expiresAt),
-                  })
-                }}
-              </p>
-            </template>
-          </CheckoutOrderSummary>
-        </div>
-      </div>
-    </div>
-  </div>
+        </template>
+      </CheckoutOrderSummary>
+    </template>
+  </CheckoutPageFrame>
 </template>
