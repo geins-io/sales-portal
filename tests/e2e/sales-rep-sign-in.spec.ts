@@ -18,6 +18,16 @@ const PICKER = '/se/sv/sales-rep/choose-customer';
 // Every test signs its rep in itself, in one fresh browser.
 test.use({ storageState: { cookies: [], origins: [] } });
 
+/**
+ * Waits until the page is `path` and done hydrating. A goto that leaves a Nuxt
+ * page mid-hydration cancels its lazy chunks, and Nuxt then reloads that page,
+ * which interrupts the goto.
+ */
+async function settledOn(page: Page, path: string, message?: string) {
+  await expect(page, message).toHaveURL(new RegExp(`${path}$`));
+  await waitForHydration(page);
+}
+
 /** `/api/auth/me` after sign-in; it must answer 200 with a user. */
 async function signedInAs(page: Page) {
   const response = await apiGet(page.request, '/api/auth/me');
@@ -35,7 +45,7 @@ test.describe('Sales rep sign-in: a rep-only login', () => {
   }) => {
     await login(page, repCredentials.H);
 
-    await expect(page).toHaveURL(new RegExp(`${PICKER}$`));
+    await settledOn(page, PICKER);
     const me = await signedInAs(page);
     expect(me.salesRep?.buysForOwnCompany).toBe(false);
     expect(me.salesRep?.organization?.name).toBeTruthy();
@@ -47,6 +57,7 @@ test.describe('Sales rep sign-in: a rep-only login', () => {
 
   test('reaches no store, cart, checkout or portal page', async ({ page }) => {
     await login(page, repCredentials.H);
+    await settledOn(page, PICKER);
 
     for (const path of [
       '/se/sv/',
@@ -57,15 +68,13 @@ test.describe('Sales rep sign-in: a rep-only login', () => {
       '/se/sv/portal/orders',
     ]) {
       await page.goto(path);
-      await expect(page, `${path} was not refused`).toHaveURL(
-        new RegExp(`${PICKER}$`),
-      );
+      await settledOn(page, PICKER, `${path} was not refused`);
     }
   });
 
   test('signs out from choosing a customer', async ({ page }) => {
     await login(page, repCredentials.H);
-    await waitForHydration(page);
+    await settledOn(page, PICKER);
 
     await page.locator('[data-testid="sales-rep-sign-out"]').first().click();
 
@@ -82,13 +91,14 @@ test.describe('Sales rep sign-in: a rep who also buys', () => {
     page,
   }) => {
     await login(page, repCredentials.I);
+    await settledOn(page, '/se/sv/');
 
     const me = await signedInAs(page);
     expect(me.salesRep?.buysForOwnCompany).toBe(true);
 
     for (const path of ['/se/sv/portal', '/se/sv/cart']) {
       await page.goto(path);
-      await expect(page).toHaveURL(new RegExp(`${path}$`));
+      await settledOn(page, path);
     }
   });
 });
