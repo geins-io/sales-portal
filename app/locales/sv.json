@@ -1270,5 +1270,16 @@
     "country_placeholder": "Välj land",
     "select_placeholder": "Välj...",
     "checkbox_checked": "Ja"
+  },
+  "sales_rep": {
+    "choose_customer": {
+      "title": "Välj kundföretag",
+      "signed_in_as": "Inloggad som {name}, {organisation}.",
+      "not_available_yet": "Val av kundföretag är inte tillgängligt än.",
+      "sign_out": "Logga ut",
+      "unavailable_title": "Det gick inte att hämta dina uppgifter",
+      "unavailable_text": "Vi kunde inte hämta dina uppgifter som säljare. Försök igen om en stund.",
+      "retry": "Försök igen"
+    }
   }
 }

@@ -22,6 +22,21 @@ vi.mock('../../../../server/services/channels', () => ({
   getChannel: (...args: unknown[]) => mockGetChannel(...args),
 }));
 
+const mockGetSalesRep = vi.fn();
+vi.mock('../../../../server/services/sales-rep', () => ({
+  getSalesRep: (...args: unknown[]) => mockGetSalesRep(...args),
+}));
+
+const mockWarn = vi.fn();
+vi.mock('../../../../server/utils/logger', () => ({
+  logger: {
+    warn: (...args: unknown[]) => mockWarn(...args),
+    info: vi.fn(),
+    error: vi.fn(),
+    debug: vi.fn(),
+  },
+}));
+
 const mockSetMarketCookie = vi.fn();
 const mockGetMarketCookie = vi.fn();
 vi.mock('../../../../server/utils/cookies', () => ({
@@ -236,6 +251,192 @@ describe('GET /api/auth/me', () => {
 
     expect(await handler(mockEvent)).toEqual({ user: null });
     expect(mockClearAuthCookies).toHaveBeenCalled();
+  });
+
+  // -----------------------------------------------------------------------
+  // Sales reps: recognised from the token's SalesRepId claim
+  // -----------------------------------------------------------------------
+  describe('a sales rep', () => {
+    const PROFILE = {
+      id: '2',
+      name: 'Test Rep',
+      email: 'rep@example.com',
+      organization: { id: '2', name: 'Test Agent AB', type: 'AGENT' },
+      buysForOwnCompany: false,
+    };
+
+    beforeEach(() => {
+      // clearAllMocks keeps implementations; an earlier test answers a company.
+      mockGetCompany.mockResolvedValue(null);
+      mockGetChannel.mockResolvedValue(null);
+      mockGetMarketCookie.mockReturnValue(undefined);
+    });
+
+    function signedInWith(claims: Record<string, unknown>) {
+      const token = fakeJwt({
+        exp: Math.floor(Date.now() / 1000) + 900,
+        ...claims,
+      });
+      mockOptionalAuth.mockResolvedValue({
+        authToken: token,
+        refreshToken: 'refresh-token',
+      });
+      mockGetUser.mockResolvedValue({
+        succeeded: true,
+        tokens: { expiresIn: 900 },
+        user: { userId: 'u-1', username: 'rep@example.com' },
+      });
+      return token;
+    }
+
+    it('asks nothing new for a buyer and answers as before', async () => {
+      signedInWith({ MemberId: '2' });
+
+      const result = await handler(mockEvent);
+
+      expect(mockGetSalesRep).not.toHaveBeenCalled();
+      expect(result).toEqual({
+        user: { userId: 'u-1', username: 'rep@example.com' },
+        expiresAt: expect.any(String),
+        market: null,
+      });
+    });
+
+    it('answers when the session ends, from the token lifetime', async () => {
+      signedInWith({ SalesRepId: '2' });
+      mockGetSalesRep.mockResolvedValue(PROFILE);
+
+      const result = (await handler(mockEvent)) as { expiresAt: string };
+      const msLeft = Date.parse(result.expiresAt) - Date.now();
+
+      expect(msLeft).toBeGreaterThan(890_000);
+      expect(msLeft).toBeLessThanOrEqual(900_000);
+    });
+
+    it('answers no end time when Geins gives no token lifetime', async () => {
+      signedInWith({ SalesRepId: '2' });
+      mockGetUser.mockResolvedValue({
+        succeeded: true,
+        user: { userId: 'u-1', username: 'rep@example.com' },
+      });
+      mockGetSalesRep.mockResolvedValue(PROFILE);
+
+      expect(await handler(mockEvent)).toMatchObject({
+        expiresAt: null,
+        salesRep: PROFILE,
+      });
+    });
+
+    it('asks nothing new for an empty SalesRepId', async () => {
+      signedInWith({ SalesRepId: '', MemberId: '2' });
+
+      const result = await handler(mockEvent);
+
+      expect(mockGetSalesRep).not.toHaveBeenCalled();
+      expect(result).not.toHaveProperty('salesRep');
+    });
+
+    it('answers the rep of a rep-only login and asks for no company', async () => {
+      const token = signedInWith({ SalesRepId: '2' });
+      mockGetSalesRep.mockResolvedValue(PROFILE);
+
+      const result = await handler(mockEvent);
+
+      expect(mockGetSalesRep).toHaveBeenCalledWith(mockEvent, token);
+      expect(mockGetCompany).not.toHaveBeenCalled();
+      expect(result).toEqual({
+        user: { userId: 'u-1', username: 'rep@example.com' },
+        expiresAt: expect.any(String),
+        market: null,
+        salesRep: PROFILE,
+      });
+      expect(mockClearAuthCookies).not.toHaveBeenCalled();
+    });
+
+    it('marks the rep unavailable when salesRep fails for a rep-only login, and keeps the session', async () => {
+      signedInWith({ SalesRepId: '2' });
+      mockGetSalesRep.mockRejectedValue(new Error('Geins down'));
+
+      const result = await handler(mockEvent);
+
+      expect(result).toEqual({
+        user: { userId: 'u-1', username: 'rep@example.com' },
+        expiresAt: expect.any(String),
+        market: null,
+        salesRepUnavailable: true,
+      });
+      expect(mockClearAuthCookies).not.toHaveBeenCalled();
+      expect(mockWarn).toHaveBeenCalledTimes(1);
+    });
+
+    it('logs which storefront failed and why', async () => {
+      signedInWith({ SalesRepId: '2' });
+      mockGetSalesRep.mockRejectedValue(new Error('Geins down'));
+      const event = {
+        context: { tenant: { hostname: 'shop.example' } },
+      } as unknown as import('h3').H3Event;
+
+      await handler(event);
+
+      expect(mockWarn).toHaveBeenCalledWith(
+        expect.stringContaining('salesRep read failed'),
+        { hostname: 'shop.example', error: 'Geins down' },
+      );
+    });
+
+    it('marks the rep unavailable when Geins answers no rep for a rep-only login', async () => {
+      signedInWith({ SalesRepId: '2' });
+      mockGetSalesRep.mockResolvedValue(null);
+      const event = {
+        context: { tenant: { hostname: 'shop.example' } },
+      } as unknown as import('h3').H3Event;
+
+      const result = await handler(event);
+
+      expect(result).toMatchObject({ salesRepUnavailable: true });
+      expect(result).not.toHaveProperty('salesRep');
+      expect(mockWarn).toHaveBeenCalledTimes(1);
+      expect(mockWarn).toHaveBeenCalledWith(expect.stringContaining('no rep'), {
+        hostname: 'shop.example',
+      });
+    });
+
+    it('logs once when Geins answers no rep on a request without a tenant', async () => {
+      signedInWith({ SalesRepId: '2' });
+      mockGetSalesRep.mockResolvedValue(null);
+
+      await handler(mockEvent);
+
+      expect(mockWarn).toHaveBeenCalledTimes(1);
+      expect(mockWarn).toHaveBeenCalledWith(expect.stringContaining('no rep'), {
+        hostname: undefined,
+      });
+    });
+
+    it('answers the rep and the market for a rep who also buys for their own company', async () => {
+      signedInWith({ SalesRepId: '3', MemberId: '4' });
+      const repBuyer = { ...PROFILE, id: '3', buysForOwnCompany: true };
+      mockGetSalesRep.mockResolvedValue(repBuyer);
+
+      const result = await handler(mockEvent);
+
+      expect(mockGetCompany).toHaveBeenCalled();
+      expect(result).toMatchObject({ salesRep: repBuyer, market: null });
+    });
+
+    it('answers a plain buyer when salesRep fails for a rep who also buys', async () => {
+      signedInWith({ SalesRepId: '3', MemberId: '4' });
+      mockGetSalesRep.mockRejectedValue(new Error('Geins down'));
+
+      const result = await handler(mockEvent);
+
+      expect(result).toEqual({
+        user: { userId: 'u-1', username: 'rep@example.com' },
+        expiresAt: expect.any(String),
+        market: null,
+      });
+      expect(mockWarn).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('returns null user when optionalAuth returns null', async () => {

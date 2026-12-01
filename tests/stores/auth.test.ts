@@ -451,6 +451,95 @@ describe('useAuthStore', () => {
    * populated. The single-instance dedup test above cannot catch it — that is
    * the case the bug handled correctly.
    */
+  describe('sales rep', () => {
+    const REP = {
+      id: '2',
+      name: 'Test Rep',
+      email: 'rep@example.com',
+      organization: { id: '2', name: 'Test Agent AB', type: 'AGENT' },
+      buysForOwnCompany: false,
+    };
+
+    it('is no rep for a buyer', async () => {
+      mockFetchImpl.mockResolvedValue({ user: mockUser });
+      const store = useAuthStore();
+
+      await store.fetchUser();
+
+      expect(store.salesRep).toBeNull();
+      expect(store.isSalesRep).toBe(false);
+      expect(store.isRepOnly).toBe(false);
+    });
+
+    it('keeps the rep of a rep-only login', async () => {
+      mockFetchImpl.mockResolvedValue({ user: mockUser, salesRep: REP });
+      const store = useAuthStore();
+
+      await store.fetchUser();
+
+      expect(store.salesRep).toEqual(REP);
+      expect(store.isSalesRep).toBe(true);
+      expect(store.isRepOnly).toBe(true);
+      expect(store.salesRepUnavailable).toBe(false);
+    });
+
+    it('does not gate a rep who also buys for their own company', async () => {
+      mockFetchImpl.mockResolvedValue({
+        user: mockUser,
+        salesRep: { ...REP, buysForOwnCompany: true },
+      });
+      const store = useAuthStore();
+
+      await store.fetchUser();
+
+      expect(store.isSalesRep).toBe(true);
+      expect(store.isRepOnly).toBe(false);
+    });
+
+    it('treats an unavailable rep as rep-only', async () => {
+      mockFetchImpl.mockResolvedValue({
+        user: mockUser,
+        salesRepUnavailable: true,
+      });
+      const store = useAuthStore();
+
+      await store.fetchUser();
+
+      expect(store.salesRep).toBeNull();
+      expect(store.salesRepUnavailable).toBe(true);
+      expect(store.isSalesRep).toBe(true);
+      expect(store.isRepOnly).toBe(true);
+    });
+
+    it('forgets the rep when the session restore fails', async () => {
+      mockFetchImpl.mockResolvedValueOnce({ user: mockUser, salesRep: REP });
+      const store = useAuthStore();
+      await store.fetchUser();
+
+      mockFetchImpl.mockRejectedValueOnce(new Error('down'));
+      await store.fetchUser();
+
+      expect(store.salesRep).toBeNull();
+      expect(store.isRepOnly).toBe(false);
+    });
+
+    it('forgets the rep on logout', async () => {
+      mockFetchImpl.mockResolvedValueOnce({
+        user: mockUser,
+        salesRepUnavailable: true,
+      });
+      const store = useAuthStore();
+      await store.fetchUser();
+
+      mockFetchImpl.mockResolvedValueOnce({});
+      await store.logout();
+
+      expect(store.salesRep).toBeNull();
+      expect(store.salesRepUnavailable).toBe(false);
+      expect(store.isRepOnly).toBe(false);
+    });
+  });
+
   describe('SSR request isolation', () => {
     it('populates each Pinia instance independently under concurrency', async () => {
       const alice = { ...mockUser, userId: 'a', username: 'alice@example.com' };

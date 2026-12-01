@@ -1270,5 +1270,16 @@
     "country_placeholder": "Land auswählen",
     "select_placeholder": "Auswählen...",
     "checkbox_checked": "Ja"
+  },
+  "sales_rep": {
+    "choose_customer": {
+      "title": "Kundenunternehmen wählen",
+      "signed_in_as": "Angemeldet als {name}, {organisation}.",
+      "not_available_yet": "Die Auswahl eines Kundenunternehmens ist noch nicht verfügbar.",
+      "sign_out": "Abmelden",
+      "unavailable_title": "Ihre Daten konnten nicht geladen werden",
+      "unavailable_text": "Wir konnten Ihre Daten als Vertriebsmitarbeiter nicht laden. Bitte versuchen Sie es gleich noch einmal.",
+      "retry": "Erneut versuchen"
+    }
   }
 }

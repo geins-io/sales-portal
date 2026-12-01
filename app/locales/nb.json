@@ -1270,5 +1270,16 @@
     "country_placeholder": "Velg land",
     "select_placeholder": "Velg...",
     "checkbox_checked": "Ja"
+  },
+  "sales_rep": {
+    "choose_customer": {
+      "title": "Velg kundebedrift",
+      "signed_in_as": "Logget inn som {name}, {organisation}.",
+      "not_available_yet": "Valg av kundebedrift er ikke tilgjengelig ennå.",
+      "sign_out": "Logg ut",
+      "unavailable_title": "Vi kunne ikke hente opplysningene dine",
+      "unavailable_text": "Vi kunne ikke hente opplysningene dine som selger. Prøv igjen om litt.",
+      "retry": "Prøv igjen"
+    }
   }
 }

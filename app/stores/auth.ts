@@ -2,11 +2,15 @@ import { defineStore } from 'pinia';
 import type { AuthUser } from '@geins/types';
 import { logger } from '~/utils/logger';
 import { swapMarketInPath } from '#shared/utils/locale-market';
+import type { SalesRepProfile } from '#shared/types/sales-rep';
 
 export type AuthSheetView = 'login' | 'forgot';
 
 export const useAuthStore = defineStore('auth', () => {
   const user = ref<AuthUser | null>(null);
+  const salesRep = ref<SalesRepProfile | null>(null);
+  /** Signed in as a rep who buys for no company, whose profile could not be read. */
+  const salesRepUnavailable = ref(false);
   const isLoading = ref(false);
   const isInitialized = ref(false);
   const error = ref<string | null>(null);
@@ -31,6 +35,15 @@ export const useAuthStore = defineStore('auth', () => {
   // Getters
   const isAuthenticated = computed(() => !!user.value);
   const displayName = computed(() => user.value?.username ?? null);
+  const isSalesRep = computed(
+    () => salesRep.value !== null || salesRepUnavailable.value,
+  );
+  /** A rep who buys for no company: no store page until a customer is chosen. */
+  const isRepOnly = computed(
+    () =>
+      salesRepUnavailable.value ||
+      (salesRep.value !== null && !salesRep.value.buysForOwnCompany),
+  );
 
   // Actions
   async function login(credentials: {
@@ -117,6 +130,8 @@ export const useAuthStore = defineStore('auth', () => {
       // Ignore logout API errors — server cleared cookies regardless
     } finally {
       user.value = null;
+      salesRep.value = null;
+      salesRepUnavailable.value = false;
       error.value = null;
       isLoading.value = false;
     }
@@ -130,8 +145,12 @@ export const useAuthStore = defineStore('auth', () => {
         const response = await internalFetch<{
           user: AuthUser | null;
           market?: string | null;
+          salesRep?: SalesRepProfile;
+          salesRepUnavailable?: boolean;
         }>('/api/auth/me');
         user.value = response.user ?? null;
+        salesRep.value = response.salesRep ?? null;
+        salesRepUnavailable.value = response.salesRepUnavailable === true;
         // Session restore detected a market mismatch: full reload to the
         // market the buyer is allowed on. Skip on SSR (no window). Guard
         // against loops by short-circuiting when the swapped target equals
@@ -145,6 +164,8 @@ export const useAuthStore = defineStore('auth', () => {
         }
       } catch {
         user.value = null;
+        salesRep.value = null;
+        salesRepUnavailable.value = false;
         logger.warn('Failed to fetch current user');
       } finally {
         isInitialized.value = true;
@@ -201,6 +222,8 @@ export const useAuthStore = defineStore('auth', () => {
   return {
     // State
     user,
+    salesRep,
+    salesRepUnavailable,
     isLoading,
     isInitialized,
     error,
@@ -209,6 +232,8 @@ export const useAuthStore = defineStore('auth', () => {
     // Getters
     isAuthenticated,
     displayName,
+    isSalesRep,
+    isRepOnly,
     // Actions
     login,
     register,

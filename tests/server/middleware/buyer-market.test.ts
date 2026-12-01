@@ -112,6 +112,26 @@ describe('server/middleware/01.buyer-market', () => {
     vi.useRealTimers();
   });
 
+  it('skips a rep-only login, whose user read Geins refuses', async () => {
+    const part = (value: object) =>
+      Buffer.from(JSON.stringify(value)).toString('base64url');
+    const repOnly = `${part({ alg: 'HS256' })}.${part({ SalesRepId: '2' })}.sig`;
+    const handler = await importHandler();
+    await handler(makeEvent({ authCookie: repOnly }));
+    expect(loadUserMock).not.toHaveBeenCalled();
+    expect(sendRedirectMock).not.toHaveBeenCalled();
+  });
+
+  it('still checks a rep who also buys for their own company', async () => {
+    const part = (value: object) =>
+      Buffer.from(JSON.stringify(value)).toString('base64url');
+    const repBuyer = `${part({ alg: 'HS256' })}.${part({ SalesRepId: '3', MemberId: '4' })}.sig`;
+    loadUserMock.mockResolvedValue(makeUser(['se']));
+    const handler = await importHandler();
+    await handler(makeEvent({ authCookie: repBuyer }));
+    expect(loadUserMock).toHaveBeenCalledTimes(1);
+  });
+
   it('a) skips when no auth cookie', async () => {
     const handler = await importHandler();
     const event = makeEvent({ authCookie: null });

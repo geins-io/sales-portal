@@ -1,0 +1,11 @@
+query GetSalesRep {
+  salesRep {
+    id
+    name
+    organization {
+      id
+      name
+      type
+    }
+  }
+}
