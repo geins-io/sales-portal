@@ -1,6 +1,11 @@
 import type { H3Event } from 'h3';
 import { LRUCache } from 'lru-cache';
-import type { SalesRepProfile } from '#shared/types/sales-rep';
+import type {
+  SalesRepAccess,
+  SalesRepCompaniesResponse,
+  SalesRepCompany,
+  SalesRepProfile,
+} from '#shared/types/sales-rep';
 import { getTenantSDK } from './_sdk';
 import { loadQuery } from './graphql/loader';
 import { unwrapGraphQL } from './graphql/unwrap';
@@ -69,4 +74,75 @@ export async function getSalesRep(
   };
   profiles.set(key, { profile, expires: Date.now() + SALES_REP_CACHE_TTL_MS });
   return profile;
+}
+
+interface RawSalesRepCompany {
+  id: string;
+  name: string;
+  customerNumber: string | null;
+  districtId: string | null;
+  districtName: string | null;
+  access: SalesRepAccess;
+}
+
+function toCompany(raw: RawSalesRepCompany): SalesRepCompany {
+  return {
+    id: raw.id,
+    name: raw.name,
+    // The merchant API answers an unset field as an empty string.
+    customerNumber: raw.customerNumber || null,
+    district:
+      raw.districtId && raw.districtName
+        ? { id: raw.districtId, name: raw.districtName }
+        : null,
+    access: raw.access,
+  };
+}
+
+/**
+ * One page of the companies the rep reaches, matched on name and customer
+ * number by Geins. `skip` must be a multiple of `take`. Read fresh every
+ * time, so a company that moved away is gone.
+ */
+export async function listSalesRepCompanies(
+  event: H3Event,
+  token: string,
+  page: { search?: string; skip: number; take: number },
+): Promise<SalesRepCompaniesResponse> {
+  const sdk = await getTenantSDK(event);
+  const raw = await wrapServiceCall(
+    () =>
+      sdk.core.graphql.query({
+        queryAsString: loadQuery('sales-rep/sales-rep-companies.graphql'),
+        variables: page.search ? page : { skip: page.skip, take: page.take },
+        userToken: token,
+      }),
+    'sales-rep',
+  );
+  const result = unwrapGraphQL(raw) as {
+    count: number;
+    companies: RawSalesRepCompany[];
+  } | null;
+  if (!result) return { count: 0, companies: [] };
+  return { count: result.count, companies: result.companies.map(toCompany) };
+}
+
+/** One of the rep's companies, or null when it is not the rep's or does not exist. */
+export async function getSalesRepCompany(
+  event: H3Event,
+  token: string,
+  companyId: string,
+): Promise<SalesRepCompany | null> {
+  const sdk = await getTenantSDK(event);
+  const raw = await wrapServiceCall(
+    () =>
+      sdk.core.graphql.query({
+        queryAsString: loadQuery('sales-rep/sales-rep-company.graphql'),
+        variables: { companyId },
+        userToken: token,
+      }),
+    'sales-rep',
+  );
+  const company = unwrapGraphQL(raw) as RawSalesRepCompany | null;
+  return company ? toCompany(company) : null;
 }

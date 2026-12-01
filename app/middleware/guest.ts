@@ -36,6 +36,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
     const raw = (to.query.redirect as string) || '';
     // If redirect already has locale prefix, use as-is; otherwise go to prefixed home
     const redirect = raw.startsWith(`/${market}/`) ? raw : `${prefix}/`;
-    return navigateTo({ path: redirect });
+    // A string, so the router keeps the redirect's query and hash.
+    return navigateTo(redirect);
   }
 });

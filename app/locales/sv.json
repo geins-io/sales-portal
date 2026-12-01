@@ -1274,12 +1274,41 @@
   "sales_rep": {
     "choose_customer": {
       "title": "Välj kundföretag",
-      "signed_in_as": "Inloggad som {name}, {organisation}.",
-      "not_available_yet": "Val av kundföretag är inte tillgängligt än.",
+      "signed_in_as": "Inloggad som {name}, {organisation}. Välj vilket företag du ska arbeta för.",
       "sign_out": "Logga ut",
       "unavailable_title": "Det gick inte att hämta dina uppgifter",
       "unavailable_text": "Vi kunde inte hämta dina uppgifter som säljare. Försök igen om en stund.",
       "retry": "Försök igen"
+    },
+    "customer_number": "Kundnr: {number}",
+    "customers": {
+      "search": "Sök företag eller kundnummer",
+      "empty_title": "Du har inga kundföretag ännu",
+      "empty_text": "Kundföretag tilldelas dig av handlaren. Hör av dig till din kontakt där om något saknas.",
+      "recent": "Senast använda",
+      "results": "{count} träff | {count} träffar",
+      "all": "Alla kundföretag ({count})",
+      "no_match": "Inget företag matchar din sökning.",
+      "load_failed": "Kundföretagen kunde inte hämtas.",
+      "retry": "Försök igen",
+      "access_direct": "Direkt",
+      "access_district": "Via distrikt",
+      "access_both": "Direkt och via distrikt"
+    },
+    "picker": {
+      "others": "Övriga kundföretag"
+    },
+    "unavailable": {
+      "title": "Det här företaget finns inte bland dina kunder",
+      "text": "Det kan ha flyttats till en annan säljare eller ett annat distrikt. Kontakta handlaren om du behöver arbeta med det."
+    },
+    "open": {
+      "title": "Öppnar kundföretag",
+      "opening": "Öppnar kundföretaget …"
+    },
+    "hand_over": {
+      "text": "Att arbeta för ett kundföretag är inte tillgängligt än.",
+      "choose_other": "Välj ett annat kundföretag"
     }
   }
 }

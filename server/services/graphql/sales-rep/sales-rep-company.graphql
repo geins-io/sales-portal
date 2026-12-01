@@ -1,0 +1,10 @@
+query SalesRepCompany($companyId: ID!) {
+  salesRepCompany(companyId: $companyId) {
+    id
+    name
+    customerNumber
+    districtId
+    districtName
+    access
+  }
+}
