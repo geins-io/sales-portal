@@ -42,6 +42,8 @@ vi.mock('../../../../server/utils/rate-limiter', () => ({
 }));
 
 const mockSetAuthCookies = vi.fn();
+const mockClearSalesRepSessionCookie = vi.fn();
+vi.stubGlobal('clearSalesRepSessionCookie', mockClearSalesRepSessionCookie);
 vi.stubGlobal('clearSpoofedByCookie', vi.fn());
 vi.stubGlobal('expirePartitionedAuthToken', vi.fn());
 vi.stubGlobal('setAuthCookies', mockSetAuthCookies);
@@ -501,6 +503,18 @@ describe('POST /api/auth/login', () => {
       expect(mockSetCartCookie).not.toHaveBeenCalled();
       expect(result.market).toBeNull();
       expect(mockSetAuthCookies).toHaveBeenCalled();
+    });
+
+    it("ends a rep's customer session left in this browser by an earlier sign-in", async () => {
+      signInWith(repToken({ SalesRepId: '2' }));
+
+      const handler = (await import('../../../../server/api/auth/login.post'))
+        .default;
+      await handler(
+        eventWithChannelSettings({ channelId: '1|se', defaultMarket: 'se' }),
+      );
+
+      expect(mockClearSalesRepSessionCookie).toHaveBeenCalledTimes(1);
     });
 
     it('settles the cart of a rep who also buys for their own company, as for a buyer', async () => {

@@ -1291,6 +1291,8 @@
       "no_match": "Kein Unternehmen entspricht Ihrer Suche.",
       "load_failed": "Die Kundenunternehmen konnten nicht geladen werden.",
       "retry": "Erneut versuchen",
+      "moved": "{name} gehört nicht mehr zu Ihren Kunden. Die Liste wurde aktualisiert.",
+      "open_failed": "Das Kundenunternehmen konnte nicht geöffnet werden. Bitte versuchen Sie es erneut.",
       "access_direct": "Direkt",
       "access_district": "Über Bezirk",
       "access_both": "Direkt und über Bezirk"
@@ -1305,10 +1307,6 @@
     "open": {
       "title": "Kundenunternehmen wird geöffnet",
       "opening": "Das Kundenunternehmen wird geöffnet …"
-    },
-    "hand_over": {
-      "text": "Die Arbeit für ein Kundenunternehmen ist noch nicht verfügbar.",
-      "choose_other": "Anderes Kundenunternehmen wählen"
     }
   }
 }

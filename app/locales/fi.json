@@ -1291,6 +1291,8 @@
       "no_match": "Mikään yritys ei vastaa hakuasi.",
       "load_failed": "Asiakasyrityksiä ei voitu hakea.",
       "retry": "Yritä uudelleen",
+      "moved": "{name} ei ole enää asiakkaasi. Luettelo on päivitetty.",
+      "open_failed": "Asiakasyritystä ei voitu avata. Yritä uudelleen.",
       "access_direct": "Suora",
       "access_district": "Alueen kautta",
       "access_both": "Suora ja alueen kautta"
@@ -1305,10 +1307,6 @@
     "open": {
       "title": "Avataan asiakasyritystä",
       "opening": "Avataan asiakasyritystä …"
-    },
-    "hand_over": {
-      "text": "Asiakasyrityksen puolesta toimiminen ei ole vielä käytettävissä.",
-      "choose_other": "Valitse toinen asiakasyritys"
     }
   }
 }

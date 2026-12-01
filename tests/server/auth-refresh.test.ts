@@ -8,6 +8,8 @@ const clearAuthCookiesMock = vi.fn();
 const getPreviewCookieMock = vi.fn().mockReturnValue(false);
 
 vi.stubGlobal('getAuthCookies', getAuthCookiesMock);
+// No rep customer session in this browser.
+vi.stubGlobal('getCookie', () => undefined);
 vi.stubGlobal('setAuthCookies', setAuthCookiesMock);
 vi.stubGlobal('clearAuthCookies', clearAuthCookiesMock);
 vi.stubGlobal('getPreviewCookie', getPreviewCookieMock);

@@ -46,6 +46,7 @@ vi.stubGlobal(
   }),
 );
 vi.stubGlobal('setResponseHeader', vi.fn());
+vi.stubGlobal('getResponseHeader', vi.fn());
 
 const mockedGetRouterParam = vi.mocked(getRouterParam);
 
@@ -143,5 +144,7 @@ describe('GET /api/orders/by-number/[number]', () => {
       'Cache-Control',
       'private, max-age=30, must-revalidate',
     );
+    // The URL names no buyer: kept only for this browser's same cookies.
+    expect(setResponseHeader).toHaveBeenCalledWith(event, 'Vary', 'Cookie');
   });
 });

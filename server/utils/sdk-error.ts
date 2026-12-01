@@ -119,6 +119,11 @@ export function isSdkLoginRequired(error: unknown): boolean {
   return carriesCodeOrCause(error, 'LoginRequired');
 }
 
+/** True when Geins refused a rep a customer session for a company that is not theirs. */
+export function isSdkSalesRepOutOfScope(error: unknown): boolean {
+  return carriesCodeOrCause(error, 'SalesRepCompanyOutOfScope');
+}
+
 /**
  * True when Geins refused a cart because another buyer owns it: a buyer in
  * another company, or a colleague in the same one.

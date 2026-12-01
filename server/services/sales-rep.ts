@@ -5,6 +5,7 @@ import type {
   SalesRepCompaniesResponse,
   SalesRepCompany,
   SalesRepProfile,
+  SalesRepSessionCompany,
 } from '#shared/types/sales-rep';
 import { getTenantSDK } from './_sdk';
 import { loadQuery } from './graphql/loader';
@@ -12,6 +13,7 @@ import { unwrapGraphQL } from './graphql/unwrap';
 import { decodeJwtPayload } from '../utils/auth';
 import { hashToken } from '../utils/request-identity';
 import { salesRepClaimsOf } from '../utils/sales-rep';
+import { isSdkSalesRepOutOfScope } from '../utils/sdk-error';
 
 const NAME_CLAIM = 'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name';
 
@@ -25,10 +27,26 @@ interface CacheEntry {
 
 const profiles = new LRUCache<string, CacheEntry>({ max: 5000 });
 
+interface RawCompany {
+  id: string;
+  name: string;
+  customerNumber?: string | null;
+}
+
 interface RawSalesRep {
   id: string;
   name: string;
   organization: { id: string; name: string; type: string };
+  sessionCompany?: RawCompany | null;
+}
+
+/** The merchant API sends an empty string for an unset customer number. */
+function companyOf(raw: RawCompany): SalesRepSessionCompany {
+  return {
+    id: raw.id,
+    name: raw.name,
+    customerNumber: raw.customerNumber || null,
+  };
 }
 
 /**
@@ -71,6 +89,7 @@ export async function getSalesRep(
       type: rep.organization.type,
     },
     buysForOwnCompany: claims.buysForOwnCompany,
+    sessionCompany: rep.sessionCompany ? companyOf(rep.sessionCompany) : null,
   };
   profiles.set(key, { profile, expires: Date.now() + SALES_REP_CACHE_TTL_MS });
   return profile;
@@ -145,4 +164,52 @@ export async function getSalesRepCompany(
   );
   const company = unwrapGraphQL(raw) as RawSalesRepCompany | null;
   return company ? toCompany(company) : null;
+}
+
+export interface StartedSalesRepSession {
+  token: string;
+  expiresAt: string;
+  company: SalesRepSessionCompany;
+}
+
+/**
+ * Starts a customer session for `companyId` with the rep's own token: a
+ * one-hour token that speaks as the company, with no refresh token.
+ *
+ * @throws 404 NOT_FOUND for a company that is not the rep's
+ */
+export async function startSalesRepSession(
+  event: H3Event,
+  ownToken: string,
+  companyId: string,
+): Promise<StartedSalesRepSession> {
+  const sdk = await getTenantSDK(event);
+  // The field takes no channel, language or market arguments.
+  const raw = await wrapServiceCall(async () => {
+    try {
+      return await sdk.core.graphql.mutation({
+        queryAsString: loadQuery('sales-rep/start-sales-rep-session.graphql'),
+        variables: { companyId },
+        userToken: ownToken,
+      });
+    } catch (error) {
+      if (isSdkSalesRepOutOfScope(error)) {
+        throw createAppError(ErrorCode.NOT_FOUND, 'Not one of your customers');
+      }
+      throw error;
+    }
+  }, 'sales-rep');
+  const started = unwrapGraphQL(raw) as {
+    token: string;
+    expiresAt: string;
+    company: RawCompany;
+  } | null;
+  if (!started?.token) {
+    throw new Error('startSalesRepSession answered no session');
+  }
+  return {
+    token: started.token,
+    expiresAt: started.expiresAt,
+    company: companyOf(started.company),
+  };
 }

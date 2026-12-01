@@ -1291,6 +1291,8 @@
       "no_match": "Inget företag matchar din sökning.",
       "load_failed": "Kundföretagen kunde inte hämtas.",
       "retry": "Försök igen",
+      "moved": "{name} finns inte längre bland dina kunder. Listan är uppdaterad.",
+      "open_failed": "Kundföretaget kunde inte öppnas. Försök igen.",
       "access_direct": "Direkt",
       "access_district": "Via distrikt",
       "access_both": "Direkt och via distrikt"
@@ -1305,10 +1307,6 @@
     "open": {
       "title": "Öppnar kundföretag",
       "opening": "Öppnar kundföretaget …"
-    },
-    "hand_over": {
-      "text": "Att arbeta för ett kundföretag är inte tillgängligt än.",
-      "choose_other": "Välj ett annat kundföretag"
     }
   }
 }

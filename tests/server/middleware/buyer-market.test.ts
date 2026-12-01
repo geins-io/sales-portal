@@ -132,6 +132,18 @@ describe('server/middleware/01.buyer-market', () => {
     expect(loadUserMock).toHaveBeenCalledTimes(1);
   });
 
+  it("checks a rep's customer session as a buyer, and stays put when Geins lists no markets", async () => {
+    const part = (value: object) =>
+      Buffer.from(JSON.stringify(value)).toString('base64url');
+    const session = `${part({ alg: 'HS256' })}.${part({ SalesRepId: '2', MemberId: '3', SalesRepSession: 'True' })}.sig`;
+    // Measured on prod: getUser in a session answers availableChannels [].
+    loadUserMock.mockResolvedValue({ availableChannels: [] });
+    const handler = await importHandler();
+    await handler(makeEvent({ authCookie: session }));
+    expect(loadUserMock).toHaveBeenCalledTimes(1);
+    expect(sendRedirectMock).not.toHaveBeenCalled();
+  });
+
   it('a) skips when no auth cookie', async () => {
     const handler = await importHandler();
     const event = makeEvent({ authCookie: null });

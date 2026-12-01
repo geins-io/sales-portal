@@ -2,11 +2,21 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { H3Event } from 'h3';
 
 const mockQuery = vi.fn();
+const mockMutation = vi.fn();
 vi.mock('../../../server/services/_sdk', () => ({
   getTenantSDK: vi.fn().mockResolvedValue({
-    core: { graphql: { query: (...args: unknown[]) => mockQuery(...args) } },
+    core: {
+      graphql: {
+        query: (...args: unknown[]) => mockQuery(...args),
+        mutation: (...args: unknown[]) => mockMutation(...args),
+      },
+    },
   }),
 }));
+
+const errors = await import('../../../server/utils/errors');
+vi.stubGlobal('createAppError', errors.createAppError);
+vi.stubGlobal('ErrorCode', errors.ErrorCode);
 
 vi.stubGlobal(
   'wrapServiceCall',
@@ -17,6 +27,7 @@ const {
   getSalesRep,
   getSalesRepCompany,
   listSalesRepCompanies,
+  startSalesRepSession,
   SALES_REP_CACHE_TTL_MS,
 } = await import('../../../server/services/sales-rep');
 
@@ -84,7 +95,61 @@ describe('getSalesRep', () => {
       email: 'rep@example.com',
       organization: { id: '2', name: 'Test Agent AB', type: 'AGENT' },
       buysForOwnCompany: false,
+      sessionCompany: null,
     });
+  });
+
+  it('asks for the company of a customer session', async () => {
+    await getSalesRep(eventFor('shop.example'), freshRepToken());
+
+    const [request] = mockQuery.mock.calls[0]!;
+    expect(request.queryAsString).toMatch(
+      /sessionCompany\s*\{\s*id\s+name\s+customerNumber\s*\}/,
+    );
+  });
+
+  it('answers the company a session is for', async () => {
+    mockQuery.mockResolvedValue({
+      salesRep: {
+        ...ANSWER.salesRep,
+        sessionCompany: {
+          id: '3',
+          name: 'Example Industri AB',
+          customerNumber: '777777',
+        },
+      },
+    });
+
+    const profile = await getSalesRep(
+      eventFor('shop.example'),
+      freshRepToken(),
+    );
+
+    expect(profile?.sessionCompany).toEqual({
+      id: '3',
+      name: 'Example Industri AB',
+      customerNumber: '777777',
+    });
+  });
+
+  it('answers no customer number for a session company with an empty one', async () => {
+    mockQuery.mockResolvedValue({
+      salesRep: {
+        ...ANSWER.salesRep,
+        sessionCompany: {
+          id: '3',
+          name: 'Example Industri AB',
+          customerNumber: '',
+        },
+      },
+    });
+
+    const profile = await getSalesRep(
+      eventFor('shop.example'),
+      freshRepToken(),
+    );
+
+    expect(profile?.sessionCompany?.customerNumber).toBeNull();
   });
 
   it('answers an empty email for a token without a name claim', async () => {
@@ -402,5 +467,113 @@ describe('getSalesRepCompany', () => {
       expect.any(Function),
       'sales-rep',
     );
+  });
+});
+
+describe('startSalesRepSession', () => {
+  const STARTED = {
+    startSalesRepSession: {
+      token: 'session-token',
+      expiresAt: '2026-12-01T12:38:15+00:00',
+      company: {
+        id: '3',
+        name: 'Example Industri AB',
+        customerNumber: '777777',
+      },
+    },
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockMutation.mockResolvedValue(STARTED);
+  });
+
+  it('starts the session with the rep token, the company id and no locale variables', async () => {
+    await startSalesRepSession(eventFor('shop.example'), 'own-token', '3');
+
+    expect(mockMutation).toHaveBeenCalledTimes(1);
+    const [request] = mockMutation.mock.calls[0]!;
+    expect(request).toMatchObject({
+      userToken: 'own-token',
+      variables: { companyId: '3' },
+    });
+    expect(request.queryAsString).toMatch(
+      /startSalesRepSession\(companyId: \$companyId\)/,
+    );
+    expect(request.queryAsString).not.toMatch(/channelId|languageId|marketId/);
+  });
+
+  it('answers the token, its end and the company', async () => {
+    expect(
+      await startSalesRepSession(eventFor('shop.example'), 'own-token', '3'),
+    ).toEqual({
+      token: 'session-token',
+      expiresAt: '2026-12-01T12:38:15+00:00',
+      company: {
+        id: '3',
+        name: 'Example Industri AB',
+        customerNumber: '777777',
+      },
+    });
+  });
+
+  it('answers no customer number for an empty one', async () => {
+    mockMutation.mockResolvedValue({
+      startSalesRepSession: {
+        ...STARTED.startSalesRepSession,
+        company: { id: '3', name: 'Example Industri AB', customerNumber: '' },
+      },
+    });
+
+    const started = await startSalesRepSession(
+      eventFor('shop.example'),
+      'own-token',
+      '3',
+    );
+
+    expect(started.company.customerNumber).toBeNull();
+  });
+
+  it("answers NOT_FOUND for a company that is not the rep's", async () => {
+    mockMutation.mockRejectedValue(
+      Object.assign(new Error('The sales rep cannot act for the company.'), {
+        graphQLErrors: [{ extensions: { code: 'SalesRepCompanyOutOfScope' } }],
+      }),
+    );
+
+    await expect(
+      startSalesRepSession(eventFor('shop.example'), 'own-token', '1'),
+    ).rejects.toMatchObject({ statusCode: 404, data: { code: 'NOT_FOUND' } });
+  });
+
+  it('passes any other failure on as the service failure', async () => {
+    const failure = new Error('Geins down');
+    mockMutation.mockRejectedValue(failure);
+
+    await expect(
+      startSalesRepSession(eventFor('shop.example'), 'own-token', '3'),
+    ).rejects.toBe(failure);
+    expect(wrapServiceCall).toHaveBeenCalledWith(
+      expect.any(Function),
+      'sales-rep',
+    );
+  });
+
+  it('fails when Geins answers no session', async () => {
+    mockMutation.mockResolvedValue({ startSalesRepSession: null });
+
+    await expect(
+      startSalesRepSession(eventFor('shop.example'), 'own-token', '3'),
+    ).rejects.toThrow('startSalesRepSession answered no session');
+  });
+
+  it('fails when Geins answers a session with no token', async () => {
+    mockMutation.mockResolvedValue({
+      startSalesRepSession: { ...STARTED.startSalesRepSession, token: '' },
+    });
+
+    await expect(
+      startSalesRepSession(eventFor('shop.example'), 'own-token', '3'),
+    ).rejects.toThrow('startSalesRepSession answered no session');
   });
 });

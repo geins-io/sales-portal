@@ -3,6 +3,12 @@ import type { AuthResponse } from '@geins/types';
 import { GeinsCustomerType } from '@geins/types';
 import { logger } from './logger';
 import { rotateOnce } from './refresh-rotation';
+import {
+  clearSalesRepSessionCookie,
+  getSalesRepSessionCookie,
+} from './cookies';
+import { customerSessionFor } from './sales-rep';
+import { withCustomerSession } from './session';
 import type { AuthTokens, SessionState } from './session';
 
 /**
@@ -85,6 +91,20 @@ async function decideSession(
 }
 
 /**
+ * Puts a rep's customer session on top of an active own pair, and deletes a
+ * session cookie that can never count for it.
+ */
+function onTopOfOwnPair(event: H3Event, state: SessionState): SessionState {
+  if (state.status !== 'active') return state;
+  const verdict = customerSessionFor(
+    state.tokens.authToken,
+    getSalesRepSessionCookie(event),
+  );
+  if (verdict === 'drop') clearSalesRepSessionCookie(event);
+  return { ...state, ...withCustomerSession(event, state.tokens) };
+}
+
+/**
  * Decides the session once per request and leaves it on `event.context`.
  * Rotates when the auth cookie is gone or about to expire; never throws.
  * `undefined` means not decided, and the request cookie stays the source.
@@ -93,8 +113,10 @@ export async function resolveSession(
   event: H3Event,
 ): Promise<SessionState | undefined> {
   if (event.context.session) return event.context.session;
-  const session = await decideSession(event);
-  if (session) event.context.session = session;
+  const decided = await decideSession(event);
+  if (!decided) return undefined;
+  const session = onTopOfOwnPair(event, decided);
+  event.context.session = session;
   return session;
 }
 
@@ -104,7 +126,11 @@ function tokensOf(
 ): AuthTokens | null {
   if (session) return session.status === 'active' ? session.tokens : null;
   const { authToken, refreshToken } = getAuthCookies(event);
-  return authToken ? { authToken, refreshToken: refreshToken ?? '' } : null;
+  if (!authToken) return null;
+  return withCustomerSession(event, {
+    authToken,
+    refreshToken: refreshToken ?? '',
+  }).tokens;
 }
 
 /**

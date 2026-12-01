@@ -1,5 +1,6 @@
 import * as purchasedProductsService from '../../../services/purchased-products';
 import { requireAuth } from '../../../utils/auth';
+import { setPrivateCache } from '../../../utils/private-cache';
 
 export default defineEventHandler(async (event) => {
   await requireAuth(event);
@@ -8,11 +9,7 @@ export default defineEventHandler(async (event) => {
       const result =
         await purchasedProductsService.getPurchasedProductsOverview(event);
       // Only on success: a cached error would come back to the page's retry.
-      setResponseHeader(
-        event,
-        'Cache-Control',
-        'private, max-age=300, must-revalidate',
-      );
+      setPrivateCache(event, 300);
       return result;
     },
     { operation: 'orders.products.overview' },

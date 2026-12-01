@@ -7,5 +7,10 @@ query GetSalesRep {
       name
       type
     }
+    sessionCompany {
+      id
+      name
+      customerNumber
+    }
   }
 }

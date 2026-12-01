@@ -1,0 +1,11 @@
+mutation StartSalesRepSession($companyId: ID!) {
+  startSalesRepSession(companyId: $companyId) {
+    token
+    expiresAt
+    company {
+      id
+      name
+      customerNumber
+    }
+  }
+}

@@ -4,17 +4,14 @@
 import { useLocalStorage } from '@vueuse/core';
 import { Card, CardContent } from '~/components/ui/card';
 import { useAuthStore } from '~/stores/auth';
-import { handOverToCustomer } from '~/utils/sales-rep-hand-over';
+import { handOverToCustomer, type HandOver } from '~/utils/sales-rep-hand-over';
 import { recentKey, withRecent } from '~/utils/sales-rep-recent';
 import type { SalesRepCompany } from '#shared/types/sales-rep';
 import { isSafeInternalPath } from '#shared/utils/redirect';
-import { SALES_REP_PICKER_PATH } from '#shared/utils/sales-rep-routes';
 import SalesRepCustomerUnavailable from './SalesRepCustomerUnavailable.vue';
-import SalesRepHandOverPlaceholder from './SalesRepHandOverPlaceholder.vue';
 
 const { t } = useI18n();
 const route = useRoute();
-const { localePath } = useLocaleMarket();
 const authStore = useAuthStore();
 
 const companyId =
@@ -27,8 +24,12 @@ const { data, error, refresh } = useFetch<{ company: SalesRepCompany }>(
   { immediate: companyId !== '', server: false, dedupe: 'defer' },
 );
 
+const handOver = ref<HandOver | null>(null);
 const unavailable = computed(
-  () => companyId === '' || error.value?.statusCode === 404,
+  () =>
+    companyId === '' ||
+    error.value?.statusCode === 404 ||
+    handOver.value === 'not-yours',
 );
 const failed = computed(() => !!error.value && !unavailable.value);
 
@@ -36,24 +37,20 @@ const recentIds = useLocalStorage<string[]>(
   recentKey(authStore.salesRep?.id ?? ''),
   [],
 );
-/** Until a session can start, the company shows here instead. */
-const chosen = ref<SalesRepCompany | null>(null);
+async function open(company: SalesRepCompany) {
+  handOver.value = null;
+  handOver.value = await handOverToCustomer(company, to);
+}
 
 watch(
   data,
-  async (answer) => {
+  (answer) => {
     if (!answer) return;
     recentIds.value = withRecent(recentIds.value, answer.company.id);
-    if (!(await handOverToCustomer(answer.company, to))) {
-      chosen.value = answer.company;
-    }
+    open(answer.company);
   },
   { immediate: true },
 );
-
-function toPicker() {
-  return navigateTo(localePath(SALES_REP_PICKER_PATH));
-}
 </script>
 
 <template>
@@ -79,11 +76,22 @@ function toPicker() {
             {{ t('sales_rep.customers.retry') }}
           </button>
         </div>
-        <SalesRepHandOverPlaceholder
-          v-else-if="chosen"
-          :company="chosen"
-          @back="toPicker"
-        />
+        <div
+          v-else-if="handOver === 'failed' && data"
+          class="py-8 text-center text-sm"
+          data-testid="sales-rep-open-failed"
+        >
+          <p class="text-muted-foreground">
+            {{ t('sales_rep.customers.open_failed') }}
+          </p>
+          <button
+            type="button"
+            class="text-primary mt-2 font-medium hover:underline"
+            @click="open(data.company)"
+          >
+            {{ t('sales_rep.customers.retry') }}
+          </button>
+        </div>
         <p
           v-else
           class="text-muted-foreground py-8 text-center text-sm"

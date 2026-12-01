@@ -30,6 +30,7 @@ vi.stubGlobal(
   }),
 );
 vi.stubGlobal('setResponseHeader', vi.fn());
+vi.stubGlobal('getResponseHeader', vi.fn());
 
 let handler: (event: H3Event) => Promise<unknown>;
 
@@ -74,6 +75,8 @@ describe('GET /api/orders/products/by-id/[productId]', () => {
       'Cache-Control',
       'private, max-age=300, must-revalidate',
     );
+    // The URL names no buyer: kept only for this browser's same cookies.
+    expect(setResponseHeader).toHaveBeenCalledWith(mockEvent, 'Vary', 'Cookie');
   });
 
   it('names the operation for the error log', async () => {

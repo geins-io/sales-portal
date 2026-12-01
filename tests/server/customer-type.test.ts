@@ -16,6 +16,8 @@ const getPreviewCookieMock = vi.fn().mockReturnValue(false);
 const clearAuthCookiesMock = vi.fn();
 
 vi.stubGlobal('getAuthCookies', getAuthCookiesMock);
+// No rep customer session in this browser.
+vi.stubGlobal('getCookie', () => undefined);
 vi.stubGlobal('getPreviewCookie', getPreviewCookieMock);
 vi.stubGlobal('clearAuthCookies', clearAuthCookiesMock);
 vi.stubGlobal(

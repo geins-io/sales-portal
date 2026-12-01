@@ -212,6 +212,7 @@ describe('remember me', () => {
       auth_token: '/',
       refresh_token: '/',
       session_only: '/',
+      sales_rep_session: '/',
     });
   });
 });
@@ -338,6 +339,7 @@ describe('resolveSession', () => {
       auth_token: null,
       refresh_token: null,
       session_only: null,
+      sales_rep_session: null,
     });
     // The request cookie still holds the old token; an expired session must not read it.
     expect(getSessionToken(event)).toBeUndefined();
@@ -517,5 +519,213 @@ describe('a request carrying a CMS preview token', () => {
     await resolveSession(event);
 
     expect(buildRequestContext(event)?.userToken).toBe(buyer);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// A rep's customer session sits on top of the rep's own pair
+// ---------------------------------------------------------------------------
+
+describe("a rep's customer session", () => {
+  const SID = 'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/sid';
+  const now = () => Math.floor(Date.now() / 1000);
+
+  function claimsJwt(claims: Record<string, unknown>): string {
+    const body = btoa(JSON.stringify(claims)).replace(/=+$/, '');
+    return `eyJhbGciOiJIUzI1NiJ9.${body}.sig`;
+  }
+  /** The rep's own token: 15 minutes, no MemberId. */
+  const own = (secondsLeft = 900) =>
+    claimsJwt({ [SID]: 'rep-sid', SalesRepId: '2', exp: now() + secondsLeft });
+  /** A session for company 3, as measured on prod. */
+  const customer = (secondsLeft = 3600, claims: Record<string, unknown> = {}) =>
+    claimsJwt({
+      [SID]: 'rep-sid',
+      SalesRepId: '2',
+      MemberId: '3',
+      SalesRepSession: 'True',
+      exp: now() + secondsLeft,
+      ...claims,
+    });
+
+  it('speaks with the session token and keeps the own pair beside it', async () => {
+    const ownToken = own();
+    const sessionToken = customer();
+    const refresh = nextRefresh();
+    const event = makeEvent({
+      auth_token: ownToken,
+      refresh_token: refresh,
+      sales_rep_session: sessionToken,
+    });
+
+    const session = await resolveSession(event);
+
+    expect(session).toEqual({
+      status: 'active',
+      tokens: { authToken: sessionToken, refreshToken: '' },
+      own: { authToken: ownToken, refreshToken: refresh },
+    });
+    expect(getSessionToken(event)).toBe(sessionToken);
+    expect(await requireAuth(event)).toEqual({
+      authToken: sessionToken,
+      refreshToken: '',
+    });
+    expect(buildRequestContext(event)?.userToken).toBe(sessionToken);
+    expect(getRequestIdentity(event)).toBe(hashToken(sessionToken));
+    expect(event.response).toEqual({});
+  });
+
+  it("renews the rep's own pair as today and keeps the session on top", async () => {
+    const refresh = nextRefresh();
+    const sessionToken = customer();
+    const rotatedOwn = own(900);
+    refreshMock.mockResolvedValue({
+      succeeded: true,
+      user: { username: 'rep@example.com' },
+      tokens: {
+        token: rotatedOwn,
+        refreshToken: 'own-rotated',
+        expiresIn: 900,
+      },
+    });
+    const event = makeEvent({
+      auth_token: own(30),
+      refresh_token: refresh,
+      sales_rep_session: sessionToken,
+    });
+
+    const session = await resolveSession(event);
+
+    expect(refreshMock).toHaveBeenCalledTimes(1);
+    expect(refreshMock.mock.calls[0]![0]).toBe(refresh);
+    expect(event.response).toEqual({
+      auth_token: rotatedOwn,
+      refresh_token: 'own-rotated',
+    });
+    expect(session).toMatchObject({
+      status: 'active',
+      tokens: { authToken: sessionToken, refreshToken: '' },
+      own: { authToken: rotatedOwn, refreshToken: 'own-rotated' },
+    });
+  });
+
+  it('never renews a session close to its end', async () => {
+    const sessionToken = customer(30);
+    const event = makeEvent({
+      auth_token: own(),
+      refresh_token: nextRefresh(),
+      sales_rep_session: sessionToken,
+    });
+
+    await resolveSession(event);
+
+    expect(refreshMock).not.toHaveBeenCalled();
+    expect(getSessionToken(event)).toBe(sessionToken);
+    expect(event.response).toEqual({});
+  });
+
+  it('drops a session another login started and speaks with the own token', async () => {
+    const ownToken = own();
+    const event = makeEvent({
+      auth_token: ownToken,
+      refresh_token: nextRefresh(),
+      sales_rep_session: customer(3600, { [SID]: 'another-rep' }),
+    });
+
+    const session = await resolveSession(event);
+
+    expect(session).toMatchObject({ tokens: { authToken: ownToken } });
+    expect(session).not.toHaveProperty('own');
+    expect(event.response).toEqual({ sales_rep_session: null });
+  });
+
+  it("gives a buyer with a stray session cookie the buyer's own token", async () => {
+    const buyerToken = claimsJwt({
+      [SID]: 'rep-sid',
+      MemberId: '2',
+      exp: now() + 900,
+    });
+    const event = makeEvent({
+      auth_token: buyerToken,
+      refresh_token: nextRefresh(),
+      sales_rep_session: customer(),
+    });
+
+    await resolveSession(event);
+
+    expect(getSessionToken(event)).toBe(buyerToken);
+    expect(event.response).toEqual({ sales_rep_session: null });
+  });
+
+  it('drops a session whose hour is over', async () => {
+    const ownToken = own();
+    const event = makeEvent({
+      auth_token: ownToken,
+      refresh_token: nextRefresh(),
+      sales_rep_session: customer(-1),
+    });
+
+    await resolveSession(event);
+
+    expect(getSessionToken(event)).toBe(ownToken);
+    expect(event.response).toEqual({ sales_rep_session: null });
+  });
+
+  it('ends with the own login when its refresh is refused', async () => {
+    refreshMock.mockResolvedValue({ succeeded: false });
+    const event = makeEvent({
+      auth_token: own(-1),
+      refresh_token: nextRefresh(),
+      sales_rep_session: customer(),
+    });
+
+    expect(await resolveSession(event)).toEqual({ status: 'expired' });
+    expect(event.response.sales_rep_session).toBeNull();
+  });
+
+  it('is not decided on an internal error: the session cookie stays and is read', async () => {
+    refreshMock.mockRejectedValue(new Error('boom'));
+    const sessionToken = customer();
+    const event = makeEvent({
+      auth_token: own(30),
+      refresh_token: nextRefresh(),
+      sales_rep_session: sessionToken,
+    });
+
+    expect(await resolveSession(event)).toBeUndefined();
+    expect(getSessionToken(event)).toBe(sessionToken);
+    expect(await optionalAuth(event)).toEqual({
+      authToken: sessionToken,
+      refreshToken: '',
+    });
+    expect(event.response).toEqual({});
+  });
+
+  it('keeps the session cookie when the browser has dropped the own token', async () => {
+    refreshMock.mockRejectedValue(new Error('boom'));
+    const event = makeEvent({
+      refresh_token: nextRefresh(),
+      sales_rep_session: customer(),
+    });
+
+    expect(await resolveSession(event)).toBeUndefined();
+    expect(getSessionToken(event)).toBeUndefined();
+    expect(event.response).toEqual({});
+  });
+
+  it('reads the session from the cookies without setting any, when nothing decided', () => {
+    const sessionToken = customer();
+    const event = makeEvent({
+      auth_token: own(),
+      sales_rep_session: sessionToken,
+    });
+    expect(getSessionToken(event)).toBe(sessionToken);
+
+    const stray = makeEvent({
+      auth_token: own(),
+      sales_rep_session: customer(-1),
+    });
+    expect(getSessionToken(stray)).not.toBe(customer(-1));
+    expect(stray.response).toEqual({});
   });
 });

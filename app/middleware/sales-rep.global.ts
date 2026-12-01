@@ -10,11 +10,15 @@ import {
 function redirectTarget(
   isRepOnly: boolean,
   isAuthenticated: boolean,
+  inCustomerSession: boolean,
   path: string,
 ): string | null {
   if (isRepOnly) return repOnlyMayOpen(path) ? null : SALES_REP_PICKER_PATH;
-  // The picker and the direct link are for a rep who buys for no company only.
-  // Signed out, the page's `auth` middleware sends to sign-in and back here.
+  // A rep working for a customer switches company on the picker.
+  if (inCustomerSession) return null;
+  // Otherwise the picker and the direct link are for a rep who buys for no
+  // company only. Signed out, the page's `auth` middleware sends to sign-in
+  // and back here.
   return isAuthenticated && isSalesRepStepPath(path) ? '/' : null;
 }
 
@@ -33,6 +37,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
   const target = redirectTarget(
     authStore.isRepOnly,
     authStore.isAuthenticated,
+    authStore.inCustomerSession,
     to.path,
   );
   if (!target) return;

@@ -1291,6 +1291,8 @@
       "no_match": "Ingen virksomhed matcher din søgning.",
       "load_failed": "Kundevirksomhederne kunne ikke hentes.",
       "retry": "Prøv igen",
+      "moved": "{name} er ikke længere en af dine kunder. Listen er opdateret.",
+      "open_failed": "Kundevirksomheden kunne ikke åbnes. Prøv igen.",
       "access_direct": "Direkte",
       "access_district": "Via distrikt",
       "access_both": "Direkte og via distrikt"
@@ -1305,10 +1307,6 @@
     "open": {
       "title": "Åbner kundevirksomhed",
       "opening": "Åbner kundevirksomheden …"
-    },
-    "hand_over": {
-      "text": "Det er endnu ikke muligt at arbejde for en kundevirksomhed.",
-      "choose_other": "Vælg en anden kundevirksomhed"
     }
   }
 }

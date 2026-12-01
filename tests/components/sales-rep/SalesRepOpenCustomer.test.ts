@@ -48,6 +48,7 @@ const REP = {
   email: 'rep@example.com',
   organization: { id: '2', name: 'Test Agent AB', type: 'AGENT' },
   buysForOwnCompany: false,
+  sessionCompany: null,
 };
 const COMPANY: SalesRepCompany = {
   id: '3',
@@ -60,12 +61,6 @@ const COMPANY: SalesRepCompany = {
 const stubs = {
   SalesRepCustomerUnavailable: {
     template: '<div data-testid="unavailable-stub" />',
-  },
-  SalesRepHandOverPlaceholder: {
-    name: 'SalesRepHandOverPlaceholder',
-    props: ['company'],
-    emits: ['back'],
-    template: '<div data-testid="placeholder-stub">{{ company.name }}</div>',
   },
 };
 
@@ -89,7 +84,7 @@ describe('SalesRepOpenCustomer', () => {
     status = ref('pending');
     refresh.mockReset();
     mockQuery = { company: '3' };
-    mockHandOver.mockReset().mockResolvedValue(false);
+    mockHandOver.mockReset().mockResolvedValue('handed-over');
     mockNavigateTo.mockReset();
   });
 
@@ -122,9 +117,7 @@ describe('SalesRepOpenCustomer', () => {
     expect(JSON.parse(localStorage.getItem('sales-rep-recent:2')!)).toEqual([
       '3',
     ]);
-    expect(wrapper.find('[data-testid="placeholder-stub"]').text()).toBe(
-      'Example Industri AB',
-    );
+    expect(wrapper.text()).toContain('sales_rep.open.opening');
   });
 
   it('drops a link target that leaves the store', async () => {
@@ -136,15 +129,34 @@ describe('SalesRepOpenCustomer', () => {
     expect(mockHandOver).toHaveBeenCalledWith(COMPANY, undefined);
   });
 
-  it('shows no placeholder once the hand-over took the rep on', async () => {
-    mockHandOver.mockResolvedValue(true);
+  it("says the company is not one of the rep's when the session is refused", async () => {
+    mockHandOver.mockResolvedValue('not-yours');
     data.value = { company: COMPANY };
     status.value = 'success';
     const wrapper = await mountOpen();
 
-    expect(wrapper.find('[data-testid="placeholder-stub"]').exists()).toBe(
-      false,
+    expect(wrapper.find('[data-testid="unavailable-stub"]').exists()).toBe(
+      true,
     );
+    expect(wrapper.text()).not.toContain('Example Industri AB');
+  });
+
+  it('says the company could not be opened, and tries again', async () => {
+    mockHandOver.mockResolvedValueOnce('failed');
+    mockQuery = { company: '3', to: '/se/sv/portal' };
+    data.value = { company: COMPANY };
+    status.value = 'success';
+    const wrapper = await mountOpen();
+
+    const failed = wrapper.find('[data-testid="sales-rep-open-failed"]');
+    expect(failed.text()).toContain('sales_rep.customers.open_failed');
+    await failed.find('button').trigger('click');
+    await flushPromises();
+
+    expect(mockHandOver).toHaveBeenCalledTimes(2);
+    expect(mockHandOver).toHaveBeenLastCalledWith(COMPANY, '/se/sv/portal');
+    expect(refresh).not.toHaveBeenCalled();
+    expect(wrapper.text()).toContain('sales_rep.open.opening');
   });
 
   it("says the company is not one of the rep's on a 404", async () => {
@@ -181,19 +193,5 @@ describe('SalesRepOpenCustomer', () => {
     expect(failed.text()).toContain('sales_rep.customers.load_failed');
     await failed.find('button').trigger('click');
     expect(refresh).toHaveBeenCalledTimes(1);
-  });
-
-  it('goes to the picker from the placeholder', async () => {
-    data.value = { company: COMPANY };
-    status.value = 'success';
-    const wrapper = await mountOpen();
-
-    await wrapper
-      .findComponent({ name: 'SalesRepHandOverPlaceholder' })
-      .vm.$emit('back');
-
-    expect(mockNavigateTo).toHaveBeenCalledWith(
-      '/se/en/sales-rep/choose-customer',
-    );
   });
 });

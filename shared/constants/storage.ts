@@ -49,6 +49,8 @@ export const COOKIE_NAMES = {
   CART_ID: 'cart_id',
   /** Server-only: which signed-in buyer in this browser had which cart. */
   CART_OWNER: 'cart_owner',
+  /** Server-only: a rep's customer session token, on top of the rep's own pair. */
+  SALES_REP_SESSION: 'sales_rep_session',
   PREVIEW_MODE: 'preview_mode',
   /** Server-only: the Merchant Center preview token, a key to CMS drafts. */
   CMS_PREVIEW_TOKEN: 'cms_preview_token',
