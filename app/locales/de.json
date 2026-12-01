@@ -1295,10 +1295,12 @@
       "open_failed": "Das Kundenunternehmen konnte nicht geöffnet werden. Bitte versuchen Sie es erneut.",
       "access_direct": "Direkt",
       "access_district": "Über Bezirk",
-      "access_both": "Direkt und über Bezirk"
+      "access_both": "Direkt und über Bezirk",
+      "current": "Aktiv"
     },
     "picker": {
-      "others": "Weitere Kundenunternehmen"
+      "others": "Weitere Kundenunternehmen",
+      "current_title": "Aktuelles Kundenunternehmen"
     },
     "unavailable": {
       "title": "Dieses Unternehmen gehört nicht zu Ihren Kunden",
@@ -1307,6 +1309,14 @@
     "open": {
       "title": "Kundenunternehmen wird geöffnet",
       "opening": "Das Kundenunternehmen wird geöffnet …"
+    },
+    "banner": {
+      "working_for": "Sie arbeiten für",
+      "switch": "Unternehmen wechseln"
+    },
+    "panel": {
+      "title": "Unternehmen wechseln",
+      "description": "Sie arbeiten gerade für {name}. Wählen Sie ein anderes Kundenunternehmen."
     }
   }
 }

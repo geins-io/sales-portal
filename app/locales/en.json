@@ -1295,10 +1295,12 @@
       "open_failed": "The customer company could not be opened. Please try again.",
       "access_direct": "Direct",
       "access_district": "Through a district",
-      "access_both": "Direct and through a district"
+      "access_both": "Direct and through a district",
+      "current": "Active"
     },
     "picker": {
-      "others": "Other customer companies"
+      "others": "Other customer companies",
+      "current_title": "Current customer company"
     },
     "unavailable": {
       "title": "This company is not one of your customers",
@@ -1307,6 +1309,14 @@
     "open": {
       "title": "Opening customer company",
       "opening": "Opening the customer company …"
+    },
+    "banner": {
+      "working_for": "You are working for",
+      "switch": "Switch company"
+    },
+    "panel": {
+      "title": "Switch company",
+      "description": "You are working for {name}. Choose another customer company."
     }
   }
 }

@@ -6,6 +6,7 @@ const { localePath } = useLocaleMarket();
 
 <template>
   <div class="flex min-h-screen flex-col">
+    <SalesRepBanner />
     <!-- Minimal checkout header -->
     <header class="bg-top-bar-background text-primary-foreground">
       <!-- Equal outer columns keep the title centred whatever the left holds. -->

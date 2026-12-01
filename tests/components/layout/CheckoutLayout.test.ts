@@ -17,6 +17,19 @@ describe('checkout layout', () => {
     );
   });
 
+  it("shows a rep's banner above the header, and no login-as banner", () => {
+    const wrapper = shallowMountComponent(CheckoutLayout);
+    const banner = wrapper.findComponent({ name: 'SalesRepBanner' });
+
+    expect(banner.exists()).toBe(true);
+    expect(banner.element.nextElementSibling).toBe(
+      wrapper.find('header').element,
+    );
+    expect(
+      wrapper.findComponent({ name: 'ImpersonationBanner' }).exists(),
+    ).toBe(false);
+  });
+
   it('shows the back link as the arrow alone below desktop, named by its aria-label', () => {
     const backLink = shallowMountComponent(CheckoutLayout).find(
       '[data-testid="checkout-back-link"]',

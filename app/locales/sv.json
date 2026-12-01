@@ -1295,10 +1295,12 @@
       "open_failed": "Kundföretaget kunde inte öppnas. Försök igen.",
       "access_direct": "Direkt",
       "access_district": "Via distrikt",
-      "access_both": "Direkt och via distrikt"
+      "access_both": "Direkt och via distrikt",
+      "current": "Aktiv"
     },
     "picker": {
-      "others": "Övriga kundföretag"
+      "others": "Övriga kundföretag",
+      "current_title": "Aktuellt kundföretag"
     },
     "unavailable": {
       "title": "Det här företaget finns inte bland dina kunder",
@@ -1307,6 +1309,14 @@
     "open": {
       "title": "Öppnar kundföretag",
       "opening": "Öppnar kundföretaget …"
+    },
+    "banner": {
+      "working_for": "Du arbetar för",
+      "switch": "Byt företag"
+    },
+    "panel": {
+      "title": "Byt företag",
+      "description": "Du arbetar för {name} nu. Välj ett annat kundföretag."
     }
   }
 }

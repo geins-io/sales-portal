@@ -24,6 +24,7 @@
   /* Hide preview and impersonation banners */
   [data-testid='preview-banner'],
   [data-testid='impersonation-banner'],
+  [data-testid='sales-rep-banner'],
   .preview-banner,
   .impersonation-banner {
     display: none !important;
