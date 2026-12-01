@@ -84,7 +84,33 @@ export function clearAuthCookies(event: H3Event) {
   deleteCookie(event, COOKIE_NAMES.AUTH_TOKEN, { path: '/' });
   deleteCookie(event, COOKIE_NAMES.REFRESH_TOKEN, { path: '/' });
   deleteCookie(event, COOKIE_NAMES.SESSION_ONLY, { path: '/' });
+  clearSalesRepSessionCookie(event);
   expirePartitionedAuthToken(event);
+}
+
+// --- Sales rep customer session ---
+
+/**
+ * A customer session has no refresh token. Kept apart from the rep's own pair,
+ * so renewing that pair can never replace it; it lives until `maxAge` runs out.
+ */
+export function setSalesRepSessionCookie(
+  event: H3Event,
+  token: string,
+  maxAge: number,
+) {
+  setCookie(event, COOKIE_NAMES.SALES_REP_SESSION, token, {
+    ...cookieDefaults(),
+    maxAge,
+  });
+}
+
+export function getSalesRepSessionCookie(event: H3Event) {
+  return getCookie(event, COOKIE_NAMES.SALES_REP_SESSION);
+}
+
+export function clearSalesRepSessionCookie(event: H3Event) {
+  deleteCookie(event, COOKIE_NAMES.SALES_REP_SESSION, { path: '/' });
 }
 
 /**

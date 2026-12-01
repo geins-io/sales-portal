@@ -1,6 +1,7 @@
 import * as ordersService from '../../services/orders';
 import { sessionForFeature } from '../../utils/feature-access';
 import { OrderIdSchema } from '../../schemas/api-input';
+import { setPrivateCache } from '../../utils/private-cache';
 
 export default defineEventHandler(async (event) => {
   await sessionForFeature(event, 'orderPlacement');
@@ -16,11 +17,7 @@ export default defineEventHandler(async (event) => {
         throw createAppError(ErrorCode.NOT_FOUND, 'Order not found');
       }
       // Only on success: a cached error would come back on the next read.
-      setResponseHeader(
-        event,
-        'Cache-Control',
-        'private, max-age=30, must-revalidate',
-      );
+      setPrivateCache(event, 30);
       return { order };
     },
     { operation: 'orders.get' },

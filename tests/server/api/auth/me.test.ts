@@ -439,6 +439,153 @@ describe('GET /api/auth/me', () => {
     });
   });
 
+  describe('a rep working for a customer', () => {
+    const NAME_CLAIM =
+      'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name';
+    const SESSION_COMPANY = {
+      id: '3',
+      name: 'Example Industri AB',
+      customerNumber: '777777',
+    };
+    const PROFILE = {
+      id: '2',
+      name: 'Test Rep',
+      email: 'rep@example.com',
+      organization: { id: '2', name: 'Test Agent AB', type: 'AGENT' },
+      buysForOwnCompany: false,
+      sessionCompany: SESSION_COMPANY,
+    };
+
+    beforeEach(() => {
+      mockGetCompany.mockResolvedValue(null);
+      mockGetChannel.mockResolvedValue(null);
+      mockGetMarketCookie.mockReturnValue(undefined);
+      mockGetSalesRep.mockResolvedValue(PROFILE);
+    });
+
+    function inSession(secondsLeft: number) {
+      const exp = Math.floor(Date.now() / 1000) + secondsLeft;
+      const token = fakeJwt({
+        [NAME_CLAIM]: 'rep@example.com',
+        SalesRepId: '2',
+        MemberId: '3',
+        CustomerType: '2',
+        SalesRepSession: 'True',
+        exp,
+      });
+      mockOptionalAuth.mockResolvedValue({
+        authToken: token,
+        refreshToken: '',
+      });
+      return { token, exp };
+    }
+
+    it('answers the session from its claims and never calls getUser', async () => {
+      const { token, exp } = inSession(3600);
+
+      const result = await handler(mockEvent);
+
+      expect(mockGetUser).not.toHaveBeenCalled();
+      expect(mockGetSalesRep).toHaveBeenCalledWith(mockEvent, token);
+      expect(result).toEqual({
+        user: {
+          username: 'rep@example.com',
+          customerType: '2',
+          memberId: '3',
+        },
+        expiresAt: new Date(exp * 1000).toISOString(),
+        market: null,
+        salesRep: PROFILE,
+      });
+      expect(mockClearAuthCookies).not.toHaveBeenCalled();
+    });
+
+    it(`still answers the session in its last ${EXPIRES_SOON_SECONDS} s`, async () => {
+      inSession(30);
+
+      const result = await handler(mockEvent);
+
+      expect(mockGetUser).not.toHaveBeenCalled();
+      expect(result).toMatchObject({
+        user: { memberId: '3' },
+        salesRep: PROFILE,
+      });
+    });
+
+    it("answers the session, not the rep's own login, when the own pair rotated", async () => {
+      inSession(3600);
+      mockEvent.context.session = {
+        status: 'active',
+        tokens: { authToken: 'session', refreshToken: '' },
+        rotation: {
+          succeeded: true,
+          user: { username: 'rep@example.com' },
+          tokens: { token: 'own', refreshToken: 'own-refresh', expiresIn: 900 },
+        },
+      } as never;
+
+      const result = await handler(mockEvent);
+
+      expect(result).toMatchObject({ user: { memberId: '3' } });
+    });
+
+    it("takes the market from the session's company", async () => {
+      const { token } = inSession(3600);
+      mockGetMarketCookie.mockReturnValue('se');
+      mockGetCompany.mockResolvedValue({
+        addresses: [{ addressId: '1', country: 'FI', addressType: 'shipping' }],
+      });
+      mockGetChannel.mockResolvedValue({
+        markets: [
+          {
+            id: 'SE|SEK',
+            alias: 'se',
+            country: { code: 'SE' },
+            currency: { code: 'SEK' },
+          },
+          {
+            id: 'FI|EUR',
+            alias: 'fi',
+            country: { code: 'FI' },
+            currency: { code: 'EUR' },
+          },
+        ],
+      });
+      const event = eventWithChannelSettings({
+        channelId: '1|se',
+        defaultMarket: 'se',
+      });
+
+      const result = await handler(event);
+
+      expect(mockGetCompany).toHaveBeenCalledWith(event, token);
+      expect(result).toMatchObject({ market: 'fi' });
+    });
+
+    it('answers no market when the market read throws', async () => {
+      inSession(3600);
+      mockGetMarketCookie.mockImplementation(() => {
+        throw new Error('cookie jar broken');
+      });
+
+      const result = await handler(mockEvent);
+
+      expect(result).toMatchObject({ market: null, salesRep: PROFILE });
+      mockGetMarketCookie.mockReset();
+    });
+
+    it('answers a plain buyer when the rep read fails, never unavailable', async () => {
+      inSession(3600);
+      mockGetSalesRep.mockRejectedValue(new Error('Geins down'));
+
+      const result = await handler(mockEvent);
+
+      expect(result).toMatchObject({ user: { memberId: '3' }, market: null });
+      expect(result).not.toHaveProperty('salesRep');
+      expect(result).not.toHaveProperty('salesRepUnavailable');
+    });
+  });
+
   it('returns null user when optionalAuth returns null', async () => {
     mockOptionalAuth.mockResolvedValue(null);
 

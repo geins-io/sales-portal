@@ -3,23 +3,11 @@ import { Card, CardContent } from '~/components/ui/card';
 import { Button } from '~/components/ui/button';
 import { useLogout } from '~/composables/useLogout';
 import { useAuthStore } from '~/stores/auth';
-import type { SalesRepCompany } from '#shared/types/sales-rep';
 import SalesRepCustomerPicker from './SalesRepCustomerPicker.vue';
-import SalesRepHandOverPlaceholder from './SalesRepHandOverPlaceholder.vue';
 
 const { t } = useI18n();
 const authStore = useAuthStore();
 const { logout } = useLogout();
-
-/** Until a session can start, the chosen company shows in place of the list. */
-const chosen = ref<SalesRepCompany | null>(null);
-/** Back from a choice: a single company is not opened again. */
-const cameBack = ref(false);
-
-function chooseAnother() {
-  chosen.value = null;
-  cameBack.value = true;
-}
 
 function retry() {
   reloadNuxtApp({ force: true });
@@ -76,16 +64,10 @@ function retry() {
             }}
           </p>
         </div>
-        <SalesRepHandOverPlaceholder
-          v-if="chosen"
-          :company="chosen"
-          @back="chooseAnother"
-        />
+        <!-- A rep already working for a company came here to switch. -->
         <SalesRepCustomerPicker
-          v-else
-          :auto-open-single="!cameBack"
+          :auto-open-single="!authStore.inCustomerSession"
           class="min-h-0 flex-1"
-          @chosen="chosen = $event"
         />
         <div class="border-border mt-6 border-t pt-4 text-center">
           <button

@@ -22,11 +22,6 @@ const props = defineProps<{
   autoOpenSingle?: boolean;
 }>();
 
-const emit = defineEmits<{
-  /** The rep picked a company and the hand-over did not take them on. */
-  chosen: [company: SalesRepCompany];
-}>();
-
 const { t } = useI18n();
 const authStore = useAuthStore();
 
@@ -135,7 +130,12 @@ watch(recentData, (answer) => {
   );
 });
 
-const recent = computed(() => recentData.value?.companies ?? []);
+// A company refused on opening leaves the stored ids at once.
+const recent = computed(() =>
+  (recentData.value?.companies ?? []).filter((c) =>
+    recentIds.value.includes(c.id),
+  ),
+);
 
 const groups = computed(() => {
   const recentSet = new Set(recent.value.map((c) => c.id));
@@ -165,14 +165,29 @@ const groups = computed(() => {
 });
 
 const opening = ref<string | null>(null);
+/** The company that moved away between reading the list and opening it. */
+const moved = ref<string | null>(null);
+const openFailed = ref(false);
 
 async function open(company: SalesRepCompany) {
   if (opening.value) return;
   opening.value = company.id;
+  moved.value = null;
+  openFailed.value = false;
   recentIds.value = withRecent(recentIds.value, company.id);
-  const handedOver = await handOverToCustomer(company);
+  const handOver = await handOverToCustomer(company);
+  // Handed over, the page is on its way to the store: the rows stay busy.
+  if (handOver === 'handed-over') return;
   opening.value = null;
-  if (!handedOver) emit('chosen', company);
+  if (handOver === 'failed') {
+    openFailed.value = true;
+    return;
+  }
+  moved.value = company.name;
+  recentIds.value = recentIds.value.filter((id) => id !== company.id);
+  // The first page again; on it already, the query does not change.
+  if (page.value === 0) retryList();
+  else page.value = 0;
 }
 
 // A rep with a single company has nothing to choose: once, at the first answer.
@@ -199,6 +214,23 @@ watch(
       :placeholder="t('sales_rep.customers.search')"
       :aria-label="t('sales_rep.customers.search')"
     />
+
+    <p
+      v-if="moved"
+      role="alert"
+      class="text-destructive text-sm"
+      data-testid="sales-rep-picker-moved"
+    >
+      {{ t('sales_rep.customers.moved', { name: moved }) }}
+    </p>
+    <p
+      v-else-if="openFailed"
+      role="alert"
+      class="text-destructive text-sm"
+      data-testid="sales-rep-picker-open-failed"
+    >
+      {{ t('sales_rep.customers.open_failed') }}
+    </p>
 
     <p
       v-if="firstLoad"

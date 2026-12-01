@@ -38,11 +38,16 @@ export const useAuthStore = defineStore('auth', () => {
   const isSalesRep = computed(
     () => salesRep.value !== null || salesRepUnavailable.value,
   );
+  /** The company a rep works for in a customer session; null outside one. */
+  const sessionCompany = computed(() => salesRep.value?.sessionCompany ?? null);
+  const inCustomerSession = computed(() => sessionCompany.value !== null);
   /** A rep who buys for no company: no store page until a customer is chosen. */
   const isRepOnly = computed(
     () =>
       salesRepUnavailable.value ||
-      (salesRep.value !== null && !salesRep.value.buysForOwnCompany),
+      (salesRep.value !== null &&
+        !salesRep.value.buysForOwnCompany &&
+        !inCustomerSession.value),
   );
 
   // Actions
@@ -234,6 +239,8 @@ export const useAuthStore = defineStore('auth', () => {
     displayName,
     isSalesRep,
     isRepOnly,
+    sessionCompany,
+    inCustomerSession,
     // Actions
     login,
     register,

@@ -1,6 +1,7 @@
 import * as purchasedProductsService from '../../../../services/purchased-products';
 import { requireAuth } from '../../../../utils/auth';
 import { ProductIdSchema } from '../../../../schemas/api-input';
+import { setPrivateCache } from '../../../../utils/private-cache';
 
 /**
  * The company's newest order holding the product, or `{ order: null }` when
@@ -24,11 +25,7 @@ export default defineEventHandler(async (event) => {
         productId,
       );
       // Only on success: a cached error would come back on the next visit.
-      setResponseHeader(
-        event,
-        'Cache-Control',
-        'private, max-age=300, must-revalidate',
-      );
+      setPrivateCache(event, 300);
       return { order };
     },
     { operation: 'orders.products.byId' },

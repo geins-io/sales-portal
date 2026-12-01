@@ -1,6 +1,7 @@
 import * as ordersService from '../../../services/orders';
 import { sessionForFeature } from '../../../utils/feature-access';
 import { OrderNumberSchema } from '../../../schemas/api-input';
+import { setPrivateCache } from '../../../utils/private-cache';
 
 /** The order a quotation became, by the number the quotation carries. */
 export default defineEventHandler(async (event) => {
@@ -16,11 +17,7 @@ export default defineEventHandler(async (event) => {
         throw createAppError(ErrorCode.NOT_FOUND, 'Order not found');
       }
       // Only on success: a cached 404 would come back on the page's next poll.
-      setResponseHeader(
-        event,
-        'Cache-Control',
-        'private, max-age=30, must-revalidate',
-      );
+      setPrivateCache(event, 30);
       return { order };
     },
     { operation: 'orders.getByNumber' },

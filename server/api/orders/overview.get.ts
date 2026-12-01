@@ -1,5 +1,6 @@
 import { getOrderOverview } from '../../services/orders';
 import { requireAuth } from '../../utils/auth';
+import { setPrivateCache } from '../../utils/private-cache';
 
 /** The start page's newest orders and the company's order count. */
 export default defineEventHandler(async (event) => {
@@ -8,11 +9,7 @@ export default defineEventHandler(async (event) => {
     async () => {
       const result = await getOrderOverview(event);
       // Only on success: a cached error would come back to the page's retry.
-      setResponseHeader(
-        event,
-        'Cache-Control',
-        'private, max-age=30, must-revalidate',
-      );
+      setPrivateCache(event, 30);
       return result;
     },
     { operation: 'orders.overview' },

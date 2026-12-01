@@ -1,3 +1,11 @@
+/** The company a rep's customer session is for. */
+export interface SalesRepSessionCompany {
+  id: string;
+  name: string;
+  /** Studio's "External ID"; null when the company has none. */
+  customerNumber: string | null;
+}
+
 /** The signed-in sales rep, as `/api/auth/me` answers it. */
 export interface SalesRepProfile {
   id: string;
@@ -11,6 +19,15 @@ export interface SalesRepProfile {
     type: string;
   };
   buysForOwnCompany: boolean;
+  /** The company the rep works for in a customer session; null outside one. */
+  sessionCompany: SalesRepSessionCompany | null;
+}
+
+/** `POST /api/sales-rep/session`: the session started, and the market it lands on. */
+export interface SalesRepSessionStarted {
+  company: SalesRepSessionCompany;
+  /** The market alias to switch to, or null to stay. */
+  market: string | null;
 }
 
 /** Why the rep reaches a company: granted directly, through a district, or both. */

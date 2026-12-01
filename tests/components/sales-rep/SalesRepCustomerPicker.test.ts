@@ -80,6 +80,7 @@ const REP = {
   email: 'rep@example.com',
   organization: { id: '2', name: 'Test Agent AB', type: 'AGENT' },
   buysForOwnCompany: false,
+  sessionCompany: null,
 };
 const RECENT_KEY = 'sales-rep-recent:2';
 
@@ -141,7 +142,7 @@ describe('SalesRepCustomerPicker', () => {
     list = fetchState();
     recent = fetchState();
     mockSentinelVisible.value = false;
-    mockHandOver.mockReset().mockResolvedValue(false);
+    mockHandOver.mockReset().mockResolvedValue('handed-over');
     mockUseFetch.mockClear();
   });
 
@@ -373,12 +374,11 @@ describe('SalesRepCustomerPicker', () => {
 
   describe('a rep with one company', () => {
     it('opens it straight away, once', async () => {
-      const wrapper = mountPicker({ autoOpenSingle: true });
+      mountPicker({ autoOpenSingle: true });
       await answerList({ count: 1, companies: [company('4')] });
 
       expect(mockHandOver).toHaveBeenCalledTimes(1);
       expect(mockHandOver).toHaveBeenCalledWith(company('4'));
-      expect(wrapper.emitted('chosen')).toEqual([[company('4')]]);
       expect(readRecent()).toEqual(['4']);
 
       await answerList({ count: 1, companies: [company('4')] });
@@ -566,7 +566,7 @@ describe('SalesRepCustomerPicker', () => {
   });
 
   describe('picking a company', () => {
-    it('remembers it, hands over and tells the page', async () => {
+    it('remembers it and hands over', async () => {
       storedRecent(['2']);
       const wrapper = mountPicker();
       await answerList({ count: 3, companies: companies(2, 3) });
@@ -576,34 +576,121 @@ describe('SalesRepCustomerPicker', () => {
 
       expect(readRecent()).toEqual(['4', '2']);
       expect(mockHandOver).toHaveBeenCalledWith(company('4'));
-      expect(wrapper.emitted('chosen')).toEqual([[company('4')]]);
     });
 
-    it('tells the page nothing once the hand-over took the rep on', async () => {
-      mockHandOver.mockResolvedValue(true);
+    it('keeps every row busy while the store opens for the company', async () => {
       const wrapper = mountPicker();
       await answerList({ count: 3, companies: companies(2, 3) });
 
       await wrapper.find('[data-company-id="4"]').trigger('click');
       await flushPromises();
 
-      expect(wrapper.emitted('chosen')).toBeUndefined();
+      expect(
+        wrapper.find('[data-company-id="3"]').attributes('disabled'),
+      ).toBeDefined();
     });
 
     it('opens one company at a time', async () => {
-      let finish: (value: boolean) => void = () => {};
+      let finish: (value: string) => void = () => {};
       mockHandOver.mockReturnValue(
-        new Promise<boolean>((resolve) => (finish = resolve)),
+        new Promise<string>((resolve) => (finish = resolve)),
       );
       const wrapper = mountPicker();
       await answerList({ count: 3, companies: companies(2, 3) });
 
       await wrapper.find('[data-company-id="4"]').trigger('click');
       await wrapper.find('[data-company-id="3"]').trigger('click');
-      finish(false);
+      finish('failed');
       await flushPromises();
 
       expect(mockHandOver).toHaveBeenCalledTimes(1);
+    });
+
+    describe("that is no longer one of the rep's", () => {
+      it('says so by name and reads the list again', async () => {
+        mockHandOver.mockResolvedValue('not-yours');
+        const wrapper = mountPicker();
+        await answerList({ count: 3, companies: companies(2, 3) });
+
+        await wrapper.find('[data-company-id="4"]').trigger('click');
+        await flushPromises();
+
+        const moved = wrapper.find('[data-testid="sales-rep-picker-moved"]');
+        expect(moved.attributes('role')).toBe('alert');
+        expect(moved.text()).toBe('sales_rep.customers.moved Company 4');
+        expect(list.refresh).toHaveBeenCalledTimes(1);
+        expect(
+          wrapper.find('[data-company-id="3"]').attributes('disabled'),
+        ).toBeUndefined();
+      });
+
+      it('reads the list again from its first page', async () => {
+        mockHandOver.mockResolvedValue('not-yours');
+        const wrapper = mountPicker();
+        await answerList({ count: 30, companies: companies(1, 25) });
+        mockSentinelVisible.value = true;
+        await flushPromises();
+        await answerList({ count: 30, companies: companies(26, 5) });
+
+        await wrapper.find('[data-company-id="27"]').trigger('click');
+        await flushPromises();
+
+        expect(listOptions.query.value).toEqual({ page: 0 });
+      });
+
+      it('drops it from recently used', async () => {
+        mockHandOver.mockResolvedValue('not-yours');
+        storedRecent(['4', '2']);
+        const wrapper = mountPicker();
+        await answerRecent({
+          companies: [company('4'), company('2')],
+          missing: [],
+        });
+        await answerList({ count: 3, companies: companies(2, 3) });
+
+        await wrapper
+          .find('[data-testid="sales-rep-picker-recent"] [data-company-id="4"]')
+          .trigger('click');
+        await flushPromises();
+
+        expect(readRecent()).toEqual(['2']);
+        expect(rowIds(wrapper, 'recent')).toEqual(['2']);
+      });
+
+      it('clears the line on the next pick', async () => {
+        mockHandOver.mockResolvedValueOnce('not-yours');
+        const wrapper = mountPicker();
+        await answerList({ count: 3, companies: companies(2, 3) });
+        await wrapper.find('[data-company-id="4"]').trigger('click');
+        await flushPromises();
+
+        await wrapper.find('[data-company-id="3"]').trigger('click');
+        await flushPromises();
+
+        expect(
+          wrapper.find('[data-testid="sales-rep-picker-moved"]').exists(),
+        ).toBe(false);
+      });
+    });
+
+    it('says the company could not be opened, and lets the rep pick again', async () => {
+      mockHandOver.mockResolvedValueOnce('failed');
+      const wrapper = mountPicker();
+      await answerList({ count: 3, companies: companies(2, 3) });
+
+      await wrapper.find('[data-company-id="4"]').trigger('click');
+      await flushPromises();
+
+      expect(
+        wrapper.find('[data-testid="sales-rep-picker-open-failed"]').text(),
+      ).toBe('sales_rep.customers.open_failed');
+      expect(list.refresh).not.toHaveBeenCalled();
+      await wrapper.find('[data-company-id="4"]').trigger('click');
+      await flushPromises();
+      expect(mockHandOver).toHaveBeenCalledTimes(2);
+      expect(
+        wrapper.find('[data-testid="sales-rep-picker-open-failed"]').exists(),
+      ).toBe(false);
     });
   });
 });

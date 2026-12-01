@@ -1291,6 +1291,8 @@
       "no_match": "No company matches your search.",
       "load_failed": "Your customer companies could not be loaded.",
       "retry": "Try again",
+      "moved": "{name} is no longer one of your customers. The list has been updated.",
+      "open_failed": "The customer company could not be opened. Please try again.",
       "access_direct": "Direct",
       "access_district": "Through a district",
       "access_both": "Direct and through a district"
@@ -1305,10 +1307,6 @@
     "open": {
       "title": "Opening customer company",
       "opening": "Opening the customer company …"
-    },
-    "hand_over": {
-      "text": "Working for a customer company is not available yet.",
-      "choose_other": "Choose another customer company"
     }
   }
 }

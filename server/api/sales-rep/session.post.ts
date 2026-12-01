@@ -1,0 +1,59 @@
+import type { SalesRepSessionStarted } from '#shared/types/sales-rep';
+import { SalesRepSessionSchema } from '../../schemas/api-input';
+import { startSalesRepSession } from '../../services/sales-rep';
+import { decodeJwtPayload } from '../../utils/auth';
+import { resolveBuyerMarket } from '../../utils/buyer-market-resolver';
+import { switchCartOwner } from '../../utils/cart-owner';
+import { ownSignInToken, salesRepClaimsOf } from '../../utils/sales-rep';
+
+function secondsUntil(token: string): number {
+  const exp = Number(decodeJwtPayload(token)?.exp);
+  if (!Number.isFinite(exp)) return 0;
+  return Math.max(0, exp - Math.floor(Date.now() / 1000));
+}
+
+/**
+ * Starts, or switches, the customer session a rep works in. The session
+ * token gets its own cookie next to the rep's own pair; the browser's cart is
+ * the company's, never carried over from the previous one.
+ */
+export default defineEventHandler(
+  async (event): Promise<SalesRepSessionStarted> => {
+    const current = await requireAuth(event);
+    const own = ownSignInToken(event, current.authToken);
+    const claims = salesRepClaimsOf(own);
+    if (!own || claims?.sessionCompanyId) {
+      throw createAppError(
+        ErrorCode.SERVICE_UNAVAILABLE,
+        "The rep's own sign-in is not readable",
+      );
+    }
+    if (!claims) {
+      throw createAppError(ErrorCode.FORBIDDEN, 'Not a sales rep');
+    }
+    const { companyId } = await readValidatedBody(
+      event,
+      SalesRepSessionSchema.parse,
+    );
+    setResponseHeader(event, 'cache-control', 'no-store');
+
+    return withErrorHandling(
+      async () => {
+        const started = await startSalesRepSession(event, own, companyId);
+        setSalesRepSessionCookie(
+          event,
+          started.token,
+          secondsUntil(started.token),
+        );
+        const cartId = switchCartOwner(event, current.authToken, started.token);
+        if (cartId) setCartCookie(event, cartId);
+        else clearCartCookie(event);
+        const market = await resolveBuyerMarket(event, started.token).catch(
+          () => null,
+        );
+        return { company: started.company, market };
+      },
+      { operation: 'salesRep.startSession' },
+    );
+  },
+);

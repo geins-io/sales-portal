@@ -28,6 +28,31 @@ async function salesRepFor(
 
 const NAME_CLAIM = 'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name';
 
+/**
+ * A rep's customer session, answered from its claims: the SDK's getUser would
+ * swap a session near its end for the rep's own login, or sign the rep out
+ * without a refresh token.
+ */
+async function customerSession(event: H3Event, token: string) {
+  const payload = decodeJwtPayload(token) ?? {};
+  const exp = Number(payload.exp);
+  const [market, salesRep] = await Promise.all([
+    resolveBuyerMarket(event, token).catch(() => null),
+    salesRepFor(event, token),
+  ]);
+  const answer = {
+    user: {
+      username: payload[NAME_CLAIM] as string | undefined,
+      customerType: payload.CustomerType as string | undefined,
+      memberId: payload.MemberId as string | undefined,
+    },
+    expiresAt: Number.isFinite(exp) ? new Date(exp * 1000).toISOString() : null,
+    market,
+  };
+  // Without the rep read, the rep still shops for the company this load.
+  return salesRep ? { ...answer, salesRep } : answer;
+}
+
 export default defineEventHandler(async (event) => {
   // Impersonation (login-as): decode the JWT directly, no CRM call. The token
   // has no refresh token, so optionalAuth would fall through to getUser(),
@@ -60,6 +85,10 @@ export default defineEventHandler(async (event) => {
 
   if (!tokens) {
     return { user: null };
+  }
+
+  if (salesRepClaimsOf(tokens.authToken)?.sessionCompanyId) {
+    return customerSession(event, tokens.authToken);
   }
 
   // crm.auth.getUser renews on its own below EXPIRES_SOON_SECONDS and the new

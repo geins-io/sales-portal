@@ -23,6 +23,7 @@ const {
   rememberCart,
   forgetCart,
   cartAtSignIn,
+  switchCartOwner,
   CART_OWNER_LIMIT,
 } = await import('../../../server/utils/cart-owner');
 
@@ -49,6 +50,22 @@ function buyer(sid: string): string {
 
 const A = '42cff023-d059-9054-2acd-80b95c6716dd';
 const B = '9f253dea-00ac-c9ff-0bc2-aa1dba9e2a43';
+const REP = '35c175e4-0a66-c045-848f-0f0fef9e2b69';
+
+/**
+ * A rep's customer session, as measured on prod: every session carries the
+ * rep's own sid, whatever the company.
+ */
+function session(companyId: string, claims: Record<string, unknown> = {}) {
+  return token({
+    [SID_CLAIM]: REP,
+    SalesRepId: '2',
+    MemberId: companyId,
+    CustomerType: '2',
+    SalesRepSession: 'True',
+    ...claims,
+  });
+}
 
 beforeEach(() => {
   jar.clear();
@@ -72,8 +89,58 @@ describe('buyerIdOf', () => {
     ['a sid under the short claim name', token({ sid: A })],
     ['a token that is not a JWT', 'not-a-token'],
     ['no token', undefined],
+    [
+      'a rep who buys for no company',
+      token({ [SID_CLAIM]: REP, SalesRepId: '2' }),
+    ],
   ])('has no buyer for %s', (_case, value) => {
     expect(buyerIdOf(value)).toBeUndefined();
+  });
+
+  it("keys a customer session by the rep's sid and the company", () => {
+    expect(buyerIdOf(session('2'))).toBe(`${REP}_2`);
+  });
+
+  it('gives each company a rep works for its own key', () => {
+    expect(buyerIdOf(session('2'))).not.toBe(buyerIdOf(session('3')));
+  });
+
+  it('keys a rep who also buys, outside a session, by the sid as any buyer', () => {
+    const own = token({ [SID_CLAIM]: REP, SalesRepId: '3', MemberId: '4' });
+    expect(buyerIdOf(own)).toBe(REP);
+  });
+
+  it('keys a buyer whose token carries a stray SalesRepSession claim by the sid', () => {
+    expect(
+      buyerIdOf(
+        token({ [SID_CLAIM]: A, MemberId: '2', SalesRepSession: 'True' }),
+      ),
+    ).toBe(A);
+  });
+
+  it('has no buyer for a session with no sid', () => {
+    expect(buyerIdOf(session('2', { [SID_CLAIM]: undefined }))).toBeUndefined();
+  });
+
+  it('reads a session key back from the cookie', () => {
+    rememberCart(EVENT, session('2'), 'cart-2');
+    rememberCart(EVENT, session('3'), 'cart-3');
+    expect(readCartOwners(EVENT)).toEqual([
+      { buyerId: `${REP}_3`, cartId: 'cart-3' },
+      { buyerId: `${REP}_2`, cartId: 'cart-2' },
+    ]);
+  });
+
+  it("gives a session its company's cart, never another company's", () => {
+    rememberCart(EVENT, session('2'), 'cart-2');
+    const owners = readCartOwners(EVENT);
+    expect(cartAtSignIn('cart-2', buyerIdOf(session('2')), owners)).toEqual({
+      kind: 'keep',
+      cartId: 'cart-2',
+    });
+    expect(cartAtSignIn('cart-2', buyerIdOf(session('3')), owners)).toEqual({
+      kind: 'none',
+    });
   });
 });
 
@@ -139,10 +206,27 @@ describe('rememberCart', () => {
     for (const id of buyers) rememberCart(EVENT, buyer(id), `cart-${id}`);
 
     const owners = readCartOwners(EVENT).map((owner) => owner.buyerId);
-    expect(CART_OWNER_LIMIT).toBe(5);
+    expect(CART_OWNER_LIMIT).toBe(20);
     expect(owners).toHaveLength(CART_OWNER_LIMIT);
     expect(owners).not.toContain('buyer-0');
     expect(owners[0]).toBe(`buyer-${CART_OWNER_LIMIT}`);
+  });
+
+  it("keeps a rep's carts for 20 companies and lets the 21st drop the oldest, in a cookie under 4 kB", () => {
+    for (let company = 1; company <= 21; company++) {
+      rememberCart(
+        EVENT,
+        session(String(100000 + company)),
+        crypto.randomUUID(),
+      );
+    }
+
+    const owners = readCartOwners(EVENT).map((owner) => owner.buyerId);
+    expect(owners).toHaveLength(20);
+    expect(owners).not.toContain(`${REP}_100001`);
+    expect(owners[0]).toBe(`${REP}_100021`);
+    expect(owners).toContain(`${REP}_100002`);
+    expect(jar.get(NOTE)!.length).toBeLessThan(4096);
   });
 });
 
@@ -261,5 +345,85 @@ describe('cartAtSignIn', () => {
     expect(cartAtSignIn(undefined, 'buyer-c', owners)).toEqual({
       kind: 'none',
     });
+  });
+});
+
+describe('switchCartOwner', () => {
+  const CART = 'cart_id';
+  const repOnly = token({ [SID_CLAIM]: REP, SalesRepId: '2' });
+
+  it('gives the first company an empty cart and notes nothing for a rep-only login', () => {
+    jar.set(CART, 'stray');
+
+    expect(switchCartOwner(EVENT, repOnly, session('2'))).toBeUndefined();
+    expect(readCartOwners(EVENT)).toEqual([]);
+  });
+
+  it('gives the company its own noted cart', () => {
+    rememberCart(EVENT, session('2'), 'cart-2');
+
+    expect(switchCartOwner(EVENT, repOnly, session('2'))).toBe('cart-2');
+  });
+
+  it("notes the old company's cart and never carries it to the new one", () => {
+    jar.set(CART, 'cart-2');
+
+    expect(switchCartOwner(EVENT, session('2'), session('3'))).toBeUndefined();
+    expect(readCartOwners(EVENT)).toEqual([
+      { buyerId: `${REP}_2`, cartId: 'cart-2' },
+    ]);
+  });
+
+  it("finds the first company's cart again on switching back, in one write", () => {
+    jar.set(NOTE, `${REP}_2|cart-2`);
+    jar.set(CART, 'cart-3');
+    setCookie.mockClear();
+
+    expect(switchCartOwner(EVENT, session('3'), session('2'))).toBe('cart-2');
+    expect(setCookie).toHaveBeenCalledTimes(1);
+    expect(readCartOwners(EVENT)).toEqual([
+      { buyerId: `${REP}_2`, cartId: 'cart-2' },
+      { buyerId: `${REP}_3`, cartId: 'cart-3' },
+    ]);
+  });
+
+  it('never takes over a cart noted for someone else', () => {
+    jar.set(NOTE, `${A}|cart-a`);
+    jar.set(CART, 'cart-a');
+
+    expect(switchCartOwner(EVENT, session('2'), session('3'))).toBeUndefined();
+    expect(readCartOwners(EVENT)).toEqual([{ buyerId: A, cartId: 'cart-a' }]);
+  });
+
+  it("notes a rep-buyer's own cart under the rep's own key before the session", () => {
+    const repBuyer = token({
+      [SID_CLAIM]: REP,
+      SalesRepId: '3',
+      MemberId: '4',
+    });
+    jar.set(CART, 'own-cart');
+
+    expect(switchCartOwner(EVENT, repBuyer, session('2'))).toBeUndefined();
+    expect(readCartOwners(EVENT)).toEqual([
+      { buyerId: REP, cartId: 'own-cart' },
+    ]);
+  });
+
+  it("moves the old company's noted cart to the front, so it is the last to go", () => {
+    jar.set(NOTE, `${A}|cart-a,${REP}_2|cart-2`);
+    jar.set(CART, 'cart-2');
+
+    switchCartOwner(EVENT, session('2'), session('3'));
+
+    expect(readCartOwners(EVENT)).toEqual([
+      { buyerId: `${REP}_2`, cartId: 'cart-2' },
+      { buyerId: A, cartId: 'cart-a' },
+    ]);
+  });
+
+  it('writes nothing when there is neither a cart nor a note', () => {
+    expect(switchCartOwner(EVENT, session('2'), session('3'))).toBeUndefined();
+    expect(setCookie).not.toHaveBeenCalled();
+    expect(deleteCookie).not.toHaveBeenCalled();
   });
 });

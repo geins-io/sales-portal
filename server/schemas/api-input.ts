@@ -22,6 +22,11 @@ import type {
   RestoreConfigurationInput,
 } from '#shared/types/configurator';
 
+/** `POST /api/sales-rep/session`: the company a rep starts working for. */
+export const SalesRepSessionSchema = z.object({
+  companyId: z.string().min(1).max(64),
+});
+
 export const LoginSchema = z.object({
   username: z.string().min(1),
   password: z.string().min(1),

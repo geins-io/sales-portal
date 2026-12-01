@@ -10,6 +10,7 @@ import salesRepMiddleware from '../../app/middleware/sales-rep.global';
 
 let mockIsRepOnly = false;
 let mockIsAuthenticated = true;
+let mockInCustomerSession = false;
 let mockIsInitialized = true;
 const mockFetchUser = vi.fn();
 
@@ -24,6 +25,9 @@ vi.mock('~/stores/auth', () => ({
     },
     get isAuthenticated() {
       return mockIsAuthenticated;
+    },
+    get inCustomerSession() {
+      return mockInCustomerSession;
     },
     get isInitialized() {
       return mockIsInitialized;
@@ -69,6 +73,7 @@ describe('sales-rep middleware', () => {
   beforeEach(() => {
     mockIsRepOnly = false;
     mockIsAuthenticated = true;
+    mockInCustomerSession = false;
     mockIsInitialized = true;
     mockFetchUser.mockReset();
     mockNavigateTo.mockClear();
@@ -167,5 +172,27 @@ describe('sales-rep middleware', () => {
     await run('/fi/en/cart');
 
     expect(mockFetchUser).not.toHaveBeenCalled();
+  });
+
+  describe('a rep working for a customer', () => {
+    beforeEach(() => {
+      mockInCustomerSession = true;
+    });
+
+    it.each([
+      '/fi/en/',
+      '/fi/en/p/kopparror-12-mm',
+      '/fi/en/cart',
+      '/fi/en/checkout',
+      '/fi/en/portal/orders',
+    ])('opens %s', async (path) => {
+      expect(await run(path)).toBeUndefined();
+      expect(mockNavigateTo).not.toHaveBeenCalled();
+    });
+
+    it('keeps the picker open, to switch company', async () => {
+      expect(await run(`/fi/en${SALES_REP_PICKER_PATH}`)).toBeUndefined();
+      expect(mockNavigateTo).not.toHaveBeenCalled();
+    });
   });
 });

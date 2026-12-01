@@ -144,6 +144,35 @@ describe('POST /api/auth/logout', () => {
     );
   });
 
+  it("ends a rep's customer session with the rep's own login", async () => {
+    await handler(EVENT);
+
+    expect(deleted()).toContain('sales_rep_session');
+  });
+
+  it("notes a customer session's cart for that company, not for the rep", async () => {
+    const part = (value: object) =>
+      Buffer.from(JSON.stringify(value)).toString('base64url');
+    const jwt = (claims: object) =>
+      `${part({ alg: 'HS256' })}.${part(claims)}.signature`;
+    jar.set('auth_token', jwt({ [SID_CLAIM]: 'rep', SalesRepId: '2', exp: 1 }));
+    jar.set(
+      'sales_rep_session',
+      jwt({
+        [SID_CLAIM]: 'rep',
+        SalesRepId: '2',
+        MemberId: '3',
+        SalesRepSession: 'True',
+        exp: Math.floor(Date.now() / 1000) + 600,
+      }),
+    );
+    jar.set('cart_id', 'cart-3');
+
+    await handler(EVENT);
+
+    expect(jar.get('cart_owner')).toBe('rep_3|cart-3');
+  });
+
   it('signs out at Geins too', async () => {
     await handler(EVENT);
 

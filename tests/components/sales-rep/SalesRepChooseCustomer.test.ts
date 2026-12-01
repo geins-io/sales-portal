@@ -25,27 +25,9 @@ vi.mock('#app/composables/chunk', () => ({
 const PickerStub = {
   name: 'SalesRepCustomerPicker',
   props: ['autoOpenSingle'],
-  emits: ['chosen'],
   template: '<div data-testid="picker-stub" />',
 };
-const PlaceholderStub = {
-  name: 'SalesRepHandOverPlaceholder',
-  props: ['company'],
-  emits: ['back'],
-  template: '<div data-testid="placeholder-stub">{{ company.name }}</div>',
-};
-const stubs = {
-  SalesRepCustomerPicker: PickerStub,
-  SalesRepHandOverPlaceholder: PlaceholderStub,
-};
-
-const COMPANY = {
-  id: '3',
-  name: 'Example Industri AB',
-  customerNumber: '777777',
-  district: null,
-  access: 'BOTH',
-};
+const stubs = { SalesRepCustomerPicker: PickerStub };
 
 const REP = {
   id: '2',
@@ -53,6 +35,7 @@ const REP = {
   email: 'rep@example.com',
   organization: { id: '2', name: 'Test Agent AB', type: 'AGENT' },
   buysForOwnCompany: false,
+  sessionCompany: null,
 };
 
 describe('SalesRepChooseCustomer', () => {
@@ -123,37 +106,24 @@ describe('SalesRepChooseCustomer', () => {
     const picker = wrapper.findComponent(PickerStub);
     expect(picker.exists()).toBe(true);
     expect(picker.props('autoOpenSingle')).toBe(true);
-    expect(wrapper.find('[data-testid="placeholder-stub"]').exists()).toBe(
+  });
+
+  it('opens no single company for a rep already working for it: they came to switch', () => {
+    useAuthStore().salesRep = {
+      ...REP,
+      sessionCompany: {
+        id: '3',
+        name: 'Example Industri AB',
+        customerNumber: '777777',
+      },
+    };
+    const wrapper = mountComponent(SalesRepChooseCustomer, {
+      global: { stubs },
+    });
+
+    expect(wrapper.findComponent(PickerStub).props('autoOpenSingle')).toBe(
       false,
     );
-  });
-
-  it('shows the chosen company in place of the picker', async () => {
-    useAuthStore().salesRep = REP;
-    const wrapper = mountComponent(SalesRepChooseCustomer, {
-      global: { stubs },
-    });
-
-    await wrapper.findComponent(PickerStub).vm.$emit('chosen', COMPANY);
-
-    expect(wrapper.findComponent(PickerStub).exists()).toBe(false);
-    expect(wrapper.findComponent(PlaceholderStub).props('company')).toEqual(
-      COMPANY,
-    );
-  });
-
-  it('goes back to the list, without opening a single company again', async () => {
-    useAuthStore().salesRep = REP;
-    const wrapper = mountComponent(SalesRepChooseCustomer, {
-      global: { stubs },
-    });
-    await wrapper.findComponent(PickerStub).vm.$emit('chosen', COMPANY);
-
-    await wrapper.findComponent(PlaceholderStub).vm.$emit('back');
-
-    const picker = wrapper.findComponent(PickerStub);
-    expect(picker.exists()).toBe(true);
-    expect(picker.props('autoOpenSingle')).toBe(false);
   });
 
   it('shows no picker when the rep details could not be loaded', () => {

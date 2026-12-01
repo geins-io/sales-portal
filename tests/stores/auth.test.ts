@@ -523,6 +523,50 @@ describe('useAuthStore', () => {
       expect(store.isRepOnly).toBe(false);
     });
 
+    it('lets a rep working for a customer into the store, and says which customer', async () => {
+      const company = {
+        id: '3',
+        name: 'Example Industri AB',
+        customerNumber: '777777',
+      };
+      mockFetchImpl.mockResolvedValue({
+        user: mockUser,
+        salesRep: { ...REP, sessionCompany: company },
+      });
+      const store = useAuthStore();
+
+      await store.fetchUser();
+
+      expect(store.isSalesRep).toBe(true);
+      expect(store.isRepOnly).toBe(false);
+      expect(store.inCustomerSession).toBe(true);
+      expect(store.sessionCompany).toEqual(company);
+    });
+
+    it('is in no customer session for a buyer', async () => {
+      mockFetchImpl.mockResolvedValue({ user: mockUser });
+      const store = useAuthStore();
+
+      await store.fetchUser();
+
+      expect(store.sessionCompany).toBeNull();
+      expect(store.inCustomerSession).toBe(false);
+    });
+
+    it('is in no customer session outside one', async () => {
+      mockFetchImpl.mockResolvedValue({
+        user: mockUser,
+        salesRep: { ...REP, sessionCompany: null },
+      });
+      const store = useAuthStore();
+
+      await store.fetchUser();
+
+      expect(store.inCustomerSession).toBe(false);
+      expect(store.sessionCompany).toBeNull();
+      expect(store.isRepOnly).toBe(true);
+    });
+
     it('forgets the rep on logout', async () => {
       mockFetchImpl.mockResolvedValueOnce({
         user: mockUser,
