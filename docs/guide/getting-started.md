@@ -87,12 +87,12 @@ cp .env.example .env
 
 Key environment variables:
 
-| Variable             | Description                                     | Default                        |
-| -------------------- | ----------------------------------------------- | ------------------------------ |
-| `NODE_ENV`           | Environment mode                                | `development`                  |
-| `GEINS_API_ENDPOINT` | Geins GraphQL endpoint                          | `https://api.geins.io/graphql` |
-| `STORAGE_DRIVER`     | KV storage driver                               | `fs`                           |
-| `LOG_LEVEL`          | Logging verbosity (`silent` to disable logging) | `info`                         |
+| Variable                | Description                                     | Default                 |
+| ----------------------- | ----------------------------------------------- | ----------------------- |
+| `NODE_ENV`              | Environment mode                                | `development`           |
+| `NUXT_MERCHANT_API_URL` | Merchant-api GraphQL URL                        | empty = the SDK default |
+| `NUXT_STORAGE_DRIVER`   | KV storage driver                               | `fs`                    |
+| `LOG_LEVEL`             | Logging verbosity (`silent` to disable logging) | `info`                  |
 
 See [Environment Variables](/architecture#environment-variables) for the full list.
 

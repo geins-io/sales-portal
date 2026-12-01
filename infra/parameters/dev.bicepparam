@@ -13,7 +13,6 @@ param ghcrUsername = ''
 param ghcrToken = ''
 
 // Application settings - Development defaults
-param geinsApiEndpoint = 'https://api.geins.io/graphql'
 param storageDriver = 'fs'
 param redisUrl = ''
 param enableAnalytics = false

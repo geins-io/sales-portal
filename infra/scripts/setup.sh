@@ -241,7 +241,7 @@ print_github_secrets() {
     echo "┌─────────────────────────┬───────────────────────────────────────────────┐"
     echo "│ Variable Name           │ Default Value                                 │"
     echo "├─────────────────────────┼───────────────────────────────────────────────┤"
-    printf "│ %-23s │ %-45s │\n" "GEINS_API_ENDPOINT" "https://api.geins.io/graphql"
+    printf "│ %-23s │ %-45s │\n" "MERCHANT_API_URL" "(empty: the SDK default)"
     printf "│ %-23s │ %-45s │\n" "STORAGE_DRIVER" "fs"
     printf "│ %-23s │ %-45s │\n" "ENABLE_ANALYTICS" "false"
     printf "│ %-23s │ %-45s │\n" "LOG_LEVEL" "info"

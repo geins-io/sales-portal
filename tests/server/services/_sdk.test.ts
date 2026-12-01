@@ -84,15 +84,19 @@ vi.stubGlobal('getAuthCookies', mockGetAuthCookies);
 const mockGetSessionToken = vi.fn();
 vi.stubGlobal('getSessionToken', mockGetSessionToken);
 
-// The configurator's runtime keys; undefined reads as `off`.
+// The configurator backend is mocked so a test can show it no longer
+// decides the endpoint.
 const mockBackendValue = vi.fn((): unknown => undefined);
-const mockMerchantApiUrl = vi.fn((): unknown => undefined);
 vi.mock('../../../server/services/configurator-config', () => ({
   readConfiguratorBackendValue: () => mockBackendValue(),
-  readConfiguratorMerchantApiUrl: () => mockMerchantApiUrl(),
 }));
 
-const CPQ_API_URL = 'https://cpq-merchant-api.example.test/graphql';
+const mockMerchantApiUrl = vi.fn((): unknown => undefined);
+vi.mock('../../../server/services/merchant-api-config', () => ({
+  readMerchantApiUrl: () => mockMerchantApiUrl(),
+}));
+
+const MERCHANT_API_URL = 'https://merchant-api.example.test/graphql';
 
 const MOCK_STORE_SETTINGS: Pick<
   TenantConfig,
@@ -372,55 +376,36 @@ describe('server/services/_sdk', () => {
     });
 
     it('passes apiUrl to GeinsCore when given', () => {
-      createTenantSDK(MOCK_STORE_SETTINGS, CPQ_API_URL);
+      createTenantSDK(MOCK_STORE_SETTINGS, MERCHANT_API_URL);
 
       expect(mockGeinsCore).toHaveBeenCalledWith(
-        expect.objectContaining({ apiUrl: CPQ_API_URL }),
+        expect.objectContaining({ apiUrl: MERCHANT_API_URL }),
       );
     });
 
-    it('resolves no endpoint on the fixture backend, even with a URL set', () => {
-      mockBackendValue.mockReturnValue('fixture');
-      mockMerchantApiUrl.mockReturnValue(CPQ_API_URL);
+    it.each([undefined, '', 42])(
+      'resolves no endpoint when the setting is %j',
+      (value) => {
+        mockMerchantApiUrl.mockReturnValue(value);
 
-      expect(resolveSdkApiUrl(createEvent('test.com'))).toBeUndefined();
-    });
-
-    it.each([undefined, '', 'merchant-api'])(
-      'resolves the configurator URL for backend %j',
-      (backend) => {
-        mockBackendValue.mockReturnValue(backend);
-        mockMerchantApiUrl.mockReturnValue(CPQ_API_URL);
-
-        expect(resolveSdkApiUrl(createEvent('test.com'))).toBe(CPQ_API_URL);
+        expect(resolveSdkApiUrl(createEvent('test.com'))).toBeUndefined();
       },
     );
 
-    it('resolves no endpoint on the merchant-api backend with an empty URL', () => {
-      mockBackendValue.mockReturnValue('merchant-api');
+    it.each([undefined, '', 'merchant-api', 'fixture'])(
+      'resolves the set URL whatever the configurator backend (%j)',
+      (backend) => {
+        mockBackendValue.mockReturnValue(backend);
+        mockMerchantApiUrl.mockReturnValue(MERCHANT_API_URL);
+
+        expect(resolveSdkApiUrl(createEvent('test.com'))).toBe(
+          MERCHANT_API_URL,
+        );
+      },
+    );
+
+    it('builds the tenant SDK on the SDK default when the setting is empty', async () => {
       mockMerchantApiUrl.mockReturnValue('');
-
-      expect(resolveSdkApiUrl(createEvent('test.com'))).toBeUndefined();
-    });
-
-    it('builds the tenant SDK on the configurator URL on the merchant-api backend', async () => {
-      mockBackendValue.mockReturnValue('merchant-api');
-      mockMerchantApiUrl.mockReturnValue(CPQ_API_URL);
-      mockResolveTenant.mockResolvedValue({
-        ...MOCK_STORE_SETTINGS,
-        hostname: 'test.com',
-      });
-
-      await getTenantSDK(createEvent('test.com'));
-
-      expect(mockGeinsCore).toHaveBeenCalledWith(
-        expect.objectContaining({ apiUrl: CPQ_API_URL }),
-      );
-    });
-
-    it('builds the tenant SDK without apiUrl on the fixture backend', async () => {
-      mockBackendValue.mockReturnValue('fixture');
-      mockMerchantApiUrl.mockReturnValue(CPQ_API_URL);
       mockResolveTenant.mockResolvedValue({
         ...MOCK_STORE_SETTINGS,
         hostname: 'test.com',
@@ -431,6 +416,20 @@ describe('server/services/_sdk', () => {
       expect(mockGeinsCore.mock.calls[0]![0]).not.toHaveProperty('apiUrl');
     });
 
+    it('builds the tenant SDK on the set URL', async () => {
+      mockMerchantApiUrl.mockReturnValue(MERCHANT_API_URL);
+      mockResolveTenant.mockResolvedValue({
+        ...MOCK_STORE_SETTINGS,
+        hostname: 'test.com',
+      });
+
+      await getTenantSDK(createEvent('test.com'));
+
+      expect(mockGeinsCore).toHaveBeenCalledWith(
+        expect.objectContaining({ apiUrl: MERCHANT_API_URL }),
+      );
+    });
+
     it('does not reuse a cached SDK built for another endpoint', async () => {
       mockResolveTenant.mockResolvedValue({
         ...MOCK_STORE_SETTINGS,
@@ -438,13 +437,12 @@ describe('server/services/_sdk', () => {
       });
 
       const onDefault = await getTenantSDK(createEvent('test.com'));
-      mockBackendValue.mockReturnValue('merchant-api');
-      mockMerchantApiUrl.mockReturnValue(CPQ_API_URL);
-      const onCpq = await getTenantSDK(createEvent('test.com'));
-      const onCpqAgain = await getTenantSDK(createEvent('test.com'));
+      mockMerchantApiUrl.mockReturnValue(MERCHANT_API_URL);
+      const onSet = await getTenantSDK(createEvent('test.com'));
+      const onSetAgain = await getTenantSDK(createEvent('test.com'));
 
-      expect(onCpq).not.toBe(onDefault);
-      expect(onCpqAgain).toBe(onCpq);
+      expect(onSet).not.toBe(onDefault);
+      expect(onSetAgain).toBe(onSet);
       expect(mockGeinsCore).toHaveBeenCalledTimes(2);
     });
   });
