@@ -123,8 +123,24 @@ test.describe('Sales rep company picker', () => {
     await row(page, picked!.id).click();
     await expect(page).toHaveURL(/\/se\/sv\/portal$/);
 
+    // Working for it, the picker shows it as the current company.
     await page.goto(PICKER);
     await waitForHydration(page);
+    await expect(
+      page
+        .getByTestId('sales-rep-picker-current')
+        .locator(`[data-company-id="${picked!.id}"]`),
+    ).toBeVisible();
+    await expect(
+      page
+        .getByTestId('sales-rep-picker-all')
+        .locator(`[data-company-id="${picked!.id}"]`),
+    ).toHaveCount(0);
+
+    // Signed in again, it is among the recently used.
+    await page.getByTestId('sales-rep-sign-out').first().click();
+    await page.waitForURL((url) => !url.pathname.includes('/sales-rep/'));
+    await onPicker(page);
     await expect(
       page
         .getByTestId('sales-rep-picker-recent')
