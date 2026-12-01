@@ -20,6 +20,7 @@ import type {
 
 const PICKER = '/se/sv/sales-rep/choose-customer';
 const OPEN = '/se/sv/sales-rep/open';
+const START = /\/se\/sv\/?$/;
 
 const BADGE: Record<SalesRepAccess, string> = {
   DIRECT: 'Direkt',
@@ -201,9 +202,12 @@ test.describe('Sales rep company picker: a rep who also buys', () => {
     page,
   }) => {
     await login(page, repCredentials.I);
+    // A goto during the sign-in redirect's hydration is interrupted by a reload.
+    await expect(page).toHaveURL(START);
+    await waitForHydration(page);
 
     await page.goto(`${OPEN}?company=3`);
 
-    await expect(page).toHaveURL(/\/se\/sv\/?$/);
+    await expect(page).toHaveURL(START);
   });
 });
