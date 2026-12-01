@@ -34,6 +34,18 @@ export const e2eCredentials: { username: string; password: string } =
 
 export const hasE2ECredentials: () => boolean = target.hasE2ECredentials;
 
+/** `H`: a rep only. `I`: a rep who is also a buyer. */
+export type TestRep = 'H' | 'I';
+
+/** Test sales-rep credentials, `''` when unset. */
+export const repCredentials: Record<
+  TestRep,
+  { username: string; password: string }
+> = target.repCredentials;
+
+export const hasRepCredentials: (rep: TestRep) => boolean =
+  target.hasRepCredentials;
+
 /** The hostname a run targets. */
 export const targetHostname: () => string = target.targetHostname;
 

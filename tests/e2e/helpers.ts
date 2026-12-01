@@ -11,13 +11,16 @@ import {
   BASE_URL,
   e2eCredentials,
   hasE2ECredentials,
+  hasRepCredentials,
   PRODUCTION_BUILD,
+  repCredentials,
+  type TestRep,
 } from './target';
 import { purchaseCandidates, type StockedCandidate } from './product-choice';
 import { signedOutSeesPrices } from './price-visibility';
 import { apiGet } from './api-call';
 
-export { e2eCredentials, hasE2ECredentials };
+export { e2eCredentials, hasE2ECredentials, repCredentials, type TestRep };
 
 /**
  * E2E Test Helpers
@@ -89,6 +92,18 @@ export function outOfScope(
   detail: string,
 ): void {
   test.skip(condition, `${reason}: ${detail}`);
+}
+
+/**
+ * Declares a rep spec out of scope when that rep's credentials are not set.
+ * The one check every rep spec uses, at file, describe or test level.
+ */
+export function outOfScopeWithoutRep(rep: TestRep): void {
+  outOfScope(
+    !hasRepCredentials(rep),
+    'no-credentials',
+    `rep specs need E2E_USERNAME_${rep} / E2E_PASSWORD_${rep}`,
+  );
 }
 
 /** Annotation type for a test that ran with part of its assertions off. */

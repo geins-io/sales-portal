@@ -83,6 +83,30 @@ export function hasE2ECredentials() {
 }
 
 /**
+ * Test sales reps: `H` signs in as a rep only, `I` is a rep who is also a
+ * buyer. A rep spec is out of scope without the pair it uses.
+ */
+export const repCredentials = {
+  H: {
+    username: process.env.E2E_USERNAME_H ?? '',
+    password: process.env.E2E_PASSWORD_H ?? '',
+  },
+  I: {
+    username: process.env.E2E_USERNAME_I ?? '',
+    password: process.env.E2E_PASSWORD_I ?? '',
+  },
+};
+
+/**
+ * @param {'H' | 'I'} rep
+ * @returns {boolean}
+ */
+export function hasRepCredentials(rep) {
+  const { username, password } = repCredentials[rep];
+  return !!(username && password);
+}
+
+/**
  * The hostname a run targets. Read by `infra/scripts/local-dev.sh` for its DNS
  * check and its "access the app at" lines.
  *
