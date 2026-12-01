@@ -33,6 +33,66 @@ function printedHostname(overrides: Record<string, string> = {}): string {
   }).trim();
 }
 
+/**
+ * `hasRepCredentials(rep)` from a child process with an explicit environment,
+ * for the same reason as above: in-process, the module would read `.env`. A
+ * variable set to `''` stays empty, because dotenv never overrides one that is set.
+ */
+function printedHasRepCredentials(
+  rep: string,
+  pair: Record<string, string>,
+): string {
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    E2E_USERNAME_H: '',
+    E2E_PASSWORD_H: '',
+    E2E_USERNAME_I: '',
+    E2E_PASSWORD_I: '',
+    ...pair,
+  };
+  const script = `import(${JSON.stringify(MODULE)}).then((m) => console.log(m.hasRepCredentials(${JSON.stringify(rep)})))`;
+
+  return execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+    encoding: 'utf8',
+    env,
+  }).trim();
+}
+
+describe('hasRepCredentials', () => {
+  it('is true when both halves of that rep pair are set', () => {
+    expect(
+      printedHasRepCredentials('H', {
+        E2E_USERNAME_H: 'rep@example.test',
+        E2E_PASSWORD_H: 'secret',
+      }),
+    ).toBe('true');
+    expect(
+      printedHasRepCredentials('I', {
+        E2E_USERNAME_I: 'rep@example.test',
+        E2E_PASSWORD_I: 'secret',
+      }),
+    ).toBe('true');
+  });
+
+  it('is false when either half is missing', () => {
+    expect(
+      printedHasRepCredentials('H', { E2E_USERNAME_H: 'rep@example.test' }),
+    ).toBe('false');
+    expect(printedHasRepCredentials('H', { E2E_PASSWORD_H: 'secret' })).toBe(
+      'false',
+    );
+  });
+
+  it("reads only that rep's pair", () => {
+    expect(
+      printedHasRepCredentials('I', {
+        E2E_USERNAME_H: 'rep@example.test',
+        E2E_PASSWORD_H: 'secret',
+      }),
+    ).toBe('false');
+  });
+});
+
 describe('isLoopbackAddress', () => {
   it.each([
     '127.0.0.1',
