@@ -1,5 +1,5 @@
 import { getPreviewCookie, getPreviewToken } from '../utils/cookies';
-import { getSessionToken } from '../utils/session';
+import { speaksAsSomeone } from '../utils/session';
 
 /**
  * CDN-ready cache headers for page routes: per-host via Vary, stale for 10min
@@ -32,7 +32,8 @@ export default defineEventHandler((event) => {
   // Runs after 00.session, so a request it rotated already counts; an expired
   // one carries the cookie deletions.
   const expired = event.context.session?.status === 'expired';
-  if (isPreview || expired || getSessionToken(event)) {
+  // A refused rep customer session counts as signed in: its page is the rep's.
+  if (isPreview || expired || speaksAsSomeone(event)) {
     setHeader(event, 'Cache-Control', 'private, no-store');
     return;
   }

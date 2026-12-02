@@ -3,6 +3,11 @@ import type { AuthUser } from '@geins/types';
 import { logger } from '~/utils/logger';
 import { swapMarketInPath } from '#shared/utils/locale-market';
 import type { SalesRepProfile } from '#shared/types/sales-rep';
+import type {
+  SalesRepCompanyRef,
+  SalesRepRefusalCode,
+  SalesRepStanding,
+} from '#shared/types/identity-refusal';
 
 export type AuthSheetView = 'login' | 'forgot';
 
@@ -11,6 +16,14 @@ export const useAuthStore = defineStore('auth', () => {
   const salesRep = ref<SalesRepProfile | null>(null);
   /** Signed in as a rep who buys for no company, whose profile could not be read. */
   const salesRepUnavailable = ref(false);
+  /** Why this page load could not work for the customer, if it could not. */
+  const salesRepRefusal = ref<SalesRepRefusalCode | null>(null);
+  /** The company of the session refused on this page load. */
+  const salesRepRefusedCompany = ref<SalesRepCompanyRef | null>(null);
+  /** The customer the rep lost, until it opens one again. */
+  const salesRepLost = ref<SalesRepCompanyRef | null>(null);
+  /** The rep or its organisation is deactivated. */
+  const salesRepInactive = ref(false);
   const isLoading = ref(false);
   const isInitialized = ref(false);
   const error = ref<string | null>(null);
@@ -41,6 +54,20 @@ export const useAuthStore = defineStore('auth', () => {
   /** The company a rep works for in a customer session; null outside one. */
   const sessionCompany = computed(() => salesRep.value?.sessionCompany ?? null);
   const inCustomerSession = computed(() => sessionCompany.value !== null);
+  /**
+   * A rep with no customer session who has to choose one: its customer is
+   * gone, it is inactive, or its session could not be renewed. Also a rep who
+   * buys for its own company, whose profile read may have failed: it never
+   * silently becomes that buyer instead. The server answers these for a rep's
+   * sign-in only.
+   */
+  const salesRepMustChoose = computed(
+    () =>
+      !inCustomerSession.value &&
+      (salesRepLost.value !== null ||
+        salesRepInactive.value ||
+        salesRepRefusal.value !== null),
+  );
   /** A rep who buys for no company: no store page until a customer is chosen. */
   const isRepOnly = computed(
     () =>
@@ -137,6 +164,10 @@ export const useAuthStore = defineStore('auth', () => {
       user.value = null;
       salesRep.value = null;
       salesRepUnavailable.value = false;
+      salesRepRefusal.value = null;
+      salesRepRefusedCompany.value = null;
+      salesRepLost.value = null;
+      salesRepInactive.value = false;
       error.value = null;
       isLoading.value = false;
     }
@@ -147,15 +178,21 @@ export const useAuthStore = defineStore('auth', () => {
 
     _fetchPromise = (async () => {
       try {
-        const response = await internalFetch<{
-          user: AuthUser | null;
-          market?: string | null;
-          salesRep?: SalesRepProfile;
-          salesRepUnavailable?: boolean;
-        }>('/api/auth/me');
+        const response = await internalFetch<
+          {
+            user: AuthUser | null;
+            market?: string | null;
+            salesRep?: SalesRepProfile;
+            salesRepUnavailable?: boolean;
+          } & SalesRepStanding
+        >('/api/auth/me');
         user.value = response.user ?? null;
         salesRep.value = response.salesRep ?? null;
         salesRepUnavailable.value = response.salesRepUnavailable === true;
+        salesRepRefusal.value = response.salesRepRefusal ?? null;
+        salesRepRefusedCompany.value = response.salesRepRefusedCompany ?? null;
+        salesRepLost.value = response.salesRepLost ?? null;
+        salesRepInactive.value = response.salesRepInactive === true;
         // Session restore detected a market mismatch: full reload to the
         // market the buyer is allowed on. Skip on SSR (no window). Guard
         // against loops by short-circuiting when the swapped target equals
@@ -171,6 +208,10 @@ export const useAuthStore = defineStore('auth', () => {
         user.value = null;
         salesRep.value = null;
         salesRepUnavailable.value = false;
+        salesRepRefusal.value = null;
+        salesRepRefusedCompany.value = null;
+        salesRepLost.value = null;
+        salesRepInactive.value = false;
         logger.warn('Failed to fetch current user');
       } finally {
         isInitialized.value = true;
@@ -241,6 +282,11 @@ export const useAuthStore = defineStore('auth', () => {
     isRepOnly,
     sessionCompany,
     inCustomerSession,
+    salesRepRefusal,
+    salesRepRefusedCompany,
+    salesRepLost,
+    salesRepInactive,
+    salesRepMustChoose,
     // Actions
     login,
     register,

@@ -119,9 +119,25 @@ export function isSdkLoginRequired(error: unknown): boolean {
   return carriesCodeOrCause(error, 'LoginRequired');
 }
 
-/** True when Geins refused a rep a customer session for a company that is not theirs. */
-export function isSdkSalesRepOutOfScope(error: unknown): boolean {
-  return carriesCodeOrCause(error, 'SalesRepCompanyOutOfScope');
+const SALES_REP_REFUSALS = {
+  SalesRepSessionEnded: 'ended',
+  SalesRepCompanyOutOfScope: 'out-of-scope',
+  SalesRepCannotStartSession: 'inactive',
+} as const;
+
+export type SalesRepRefusal =
+  (typeof SALES_REP_REFUSALS)[keyof typeof SALES_REP_REFUSALS];
+
+/**
+ * How Geins refused a rep: `ended` for every call of a session whose access
+ * ended, `out-of-scope` for a session asked for a company that is not the
+ * rep's, `inactive` for a session asked by a deactivated rep or organisation.
+ */
+export function salesRepRefusalOf(error: unknown): SalesRepRefusal | null {
+  for (const [code, refusal] of Object.entries(SALES_REP_REFUSALS)) {
+    if (carriesCodeOrCause(error, code)) return refusal;
+  }
+  return null;
 }
 
 /**

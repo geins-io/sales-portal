@@ -173,6 +173,10 @@ vi.stubGlobal(
   (event: H3Event) => asRouteEvent(event).authToken,
 );
 vi.stubGlobal(
+  'sessionTokenOrRefuse',
+  (event: H3Event) => asRouteEvent(event).authToken,
+);
+vi.stubGlobal(
   'setResponseHeader',
   (event: H3Event, name: string, value: string) => {
     asRouteEvent(event).headers[name] = value;

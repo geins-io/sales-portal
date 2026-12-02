@@ -211,8 +211,14 @@ const groups = computed(() => {
 });
 
 const opening = ref<string | null>(null);
-/** The company that moved away between reading the list and opening it. */
-const moved = ref<string | null>(null);
+/**
+ * The company that is no longer the rep's: lost while the rep worked for it
+ * (the server keeps it until a customer is opened), or moved away between
+ * reading the list and opening it.
+ */
+const moved = ref<{ name: string | null } | null>(
+  authStore.salesRepLost ? { name: authStore.salesRepLost.name } : null,
+);
 const openFailed = ref(false);
 
 async function open(company: SalesRepCompany) {
@@ -229,7 +235,7 @@ async function open(company: SalesRepCompany) {
     openFailed.value = true;
     return;
   }
-  moved.value = company.name;
+  moved.value = { name: company.name };
   recentIds.value = recentIds.value.filter((id) => id !== company.id);
   // The first page again; on it already, the query does not change.
   if (page.value === 0) retryList();
@@ -267,7 +273,11 @@ watch(
       class="text-destructive text-sm"
       data-testid="sales-rep-picker-moved"
     >
-      {{ t('sales_rep.customers.moved', { name: moved }) }}
+      {{
+        moved.name
+          ? t('sales_rep.customers.moved', { name: moved.name })
+          : t('sales_rep.customers.moved_unnamed')
+      }}
     </p>
     <p
       v-else-if="openFailed"

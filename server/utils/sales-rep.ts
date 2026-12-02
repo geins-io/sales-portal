@@ -1,6 +1,9 @@
 import type { H3Event } from 'h3';
-import { decodeJwtPayload, requireAuth } from './auth';
-import { getAuthCookies } from './cookies';
+import type { SalesRepCompanyRef } from '#shared/types/identity-refusal';
+import { EXPIRES_SOON_SECONDS, decodeJwtPayload, resolveSession } from './auth';
+import { getAuthCookies, getSalesRepCompanyCookie } from './cookies';
+import { ErrorCode, createAppError } from './errors';
+import type { AuthTokens } from './session';
 
 const SID_CLAIM = 'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/sid';
 
@@ -44,43 +47,66 @@ export function isRepOnlyToken(token: string | undefined): boolean {
   );
 }
 
+/** Whole seconds left on a token; NaN when it has no readable end. */
+function secondsLeftOn(token: string | undefined): number {
+  if (!token) return Number.NaN;
+  const exp = decodeJwtPayload(token)?.exp;
+  if (typeof exp !== 'number') return Number.NaN;
+  return exp - Math.floor(Date.now() / 1000);
+}
+
+export function isLiveToken(token: string | undefined): boolean {
+  return secondsLeftOn(token) > 0;
+}
+
 /**
  * Whether a customer-session token may speak for the rep signed in with
- * `ownToken`. `drop`: it can never count (another login's, not a session, or
- * its hour is over). `ignore`: nothing to compare it with, so leave it.
+ * `ownToken`. `renew`: this rep's session with less than 90 s left, or already
+ * over, however long ago: Geins starts a new one for the same company.
+ * `drop`: it can never count (another login's, not a session, no readable
+ * end). `ignore`: nothing to compare it with, so leave it.
+ *
+ * The sid is the person, not the sign-in (measured): a new sign-in of the same
+ * rep keeps its session.
  */
 export function customerSessionFor(
   ownToken: string | undefined,
   sessionToken: string | undefined,
-): 'use' | 'drop' | 'ignore' {
+): 'use' | 'renew' | 'drop' | 'ignore' {
   if (!sessionToken || !ownToken) return 'ignore';
   const session = decodeJwtPayload(sessionToken);
   const own = decodeJwtPayload(ownToken);
-  const live = Number(session?.exp) > Math.floor(Date.now() / 1000);
   const sameRep =
     nonEmpty(own?.SalesRepId) &&
     own.SalesRepId === session?.SalesRepId &&
     nonEmpty(own[SID_CLAIM]) &&
     own[SID_CLAIM] === session[SID_CLAIM];
   const isSession = Boolean(salesRepClaimsOf(sessionToken)?.sessionCompanyId);
-  return isSession && live && sameRep ? 'use' : 'drop';
+  const left = secondsLeftOn(sessionToken);
+  if (!isSession || !sameRep || Number.isNaN(left)) return 'drop';
+  return left < EXPIRES_SOON_SECONDS ? 'renew' : 'use';
 }
 
 /**
- * The rep's own sign-in token, also while a customer session speaks for the
- * request: the session is never one. Undecided, the auth cookie holds it.
+ * The rep's own pair, also while a customer session speaks for the request or
+ * is refused. Only the routes that act for the rep itself read it: the
+ * picker's, starting a session, and `/api/auth/me`.
+ *
+ * @throws 401 SESSION_EXPIRED when the own login could not be renewed;
+ *   401 UNAUTHORIZED without a sign-in
  */
-export function ownSignInToken(
-  event: H3Event,
-  current: string,
-): string | undefined {
-  const session = event.context?.session;
-  if (session?.status === 'active') {
-    return (session.own ?? session.tokens).authToken;
+export async function requireOwnSignIn(event: H3Event): Promise<AuthTokens> {
+  const session = await resolveSession(event);
+  if (session?.status === 'expired') {
+    throw createAppError(ErrorCode.SESSION_EXPIRED, 'Session expired');
   }
-  if (!salesRepClaimsOf(current)?.sessionCompanyId) return current;
-  const own = getAuthCookies(event).authToken;
-  return salesRepClaimsOf(own)?.sessionCompanyId ? undefined : own;
+  if (session?.status === 'refused') return session.own;
+  if (session?.status === 'active') return session.own ?? session.tokens;
+  const { authToken, refreshToken } = getAuthCookies(event);
+  if (!session && authToken) {
+    return { authToken, refreshToken: refreshToken ?? '' };
+  }
+  throw createAppError(ErrorCode.UNAUTHORIZED, 'Authentication required');
 }
 
 /**
@@ -89,10 +115,28 @@ export function ownSignInToken(
  * rep's own login does.
  */
 export async function requireSalesRep(event: H3Event): Promise<string> {
-  const { authToken } = await requireAuth(event);
-  const own = ownSignInToken(event, authToken);
-  if (!own || !salesRepClaimsOf(own)) {
+  const { authToken } = await requireOwnSignIn(event);
+  const claims = salesRepClaimsOf(authToken);
+  if (!claims || claims.sessionCompanyId) {
     throw createAppError(ErrorCode.FORBIDDEN, 'Sales rep only');
   }
-  return own;
+  return authToken;
+}
+
+/**
+ * The company this browser's rep lost access to, until it starts a new
+ * session. On the request that found the loss, the cookie it carried still
+ * says active: this request's refusal answers.
+ */
+export function lostCompanyOf(event: H3Event): SalesRepCompanyRef | null {
+  const session = event.context?.session;
+  if (session?.status === 'refused') {
+    return session.code === 'SALES_REP_CUSTOMER_GONE'
+      ? { companyId: session.company.id, name: session.company.name }
+      : null;
+  }
+  const mark = getSalesRepCompanyCookie(event);
+  return mark?.state === 'lost'
+    ? { companyId: mark.id, name: mark.name }
+    : null;
 }

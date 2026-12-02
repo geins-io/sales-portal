@@ -12,6 +12,13 @@ const { logout } = useLogout();
 function retry() {
   reloadNuxtApp({ force: true });
 }
+
+/** The customer session ran out and could not be renewed on this page load. */
+const unavailable = computed(() =>
+  authStore.salesRepRefusal === 'SALES_REP_SESSION_UNAVAILABLE'
+    ? { name: authStore.salesRepRefusedCompany?.name ?? null }
+    : null,
+);
 </script>
 
 <template>
@@ -45,6 +52,28 @@ function retry() {
         </div>
       </CardContent>
       <CardContent
+        v-else-if="authStore.salesRepInactive"
+        class="px-6 pt-8 pb-6"
+        data-testid="sales-rep-inactive"
+      >
+        <h1 class="text-xl font-semibold tracking-tight">
+          {{ t('sales_rep.inactive.title') }}
+        </h1>
+        <p class="text-muted-foreground mt-2 text-sm">
+          {{ t('sales_rep.inactive.text') }}
+        </p>
+        <div class="border-border mt-6 border-t pt-4 text-center">
+          <button
+            type="button"
+            class="text-muted-foreground hover:text-foreground text-sm"
+            data-testid="sales-rep-sign-out"
+            @click="logout"
+          >
+            {{ t('sales_rep.inactive.sign_out') }}
+          </button>
+        </div>
+      </CardContent>
+      <CardContent
         v-else
         class="flex max-h-[min(44rem,calc(100vh-6rem))] flex-col px-6 pt-8 pb-6"
       >
@@ -64,9 +93,26 @@ function retry() {
             }}
           </p>
         </div>
-        <!-- A rep already working for a company came here to switch. -->
+        <p
+          v-if="unavailable"
+          role="alert"
+          class="text-destructive mb-4 text-sm"
+          data-testid="sales-rep-session-unavailable"
+        >
+          {{
+            unavailable.name
+              ? t('sales_rep.session.unavailable', { name: unavailable.name })
+              : t('sales_rep.session.unavailable_unnamed')
+          }}
+        </p>
+        <!--
+          A rep already working for a company came here to switch; one who
+          lost a customer is here to read why first.
+        -->
         <SalesRepCustomerPicker
-          :auto-open-single="!authStore.inCustomerSession"
+          :auto-open-single="
+            !authStore.inCustomerSession && !authStore.salesRepMustChoose
+          "
           class="min-h-0 flex-1"
         />
         <div class="border-border mt-6 border-t pt-4 text-center">

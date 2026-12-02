@@ -61,8 +61,8 @@ export default defineEventHandler(async (event) => {
 
   // A login-as left in this browser would otherwise outrank the new token.
   clearSpoofedByCookie(event);
-  // So would a rep's customer session from an earlier sign-in.
-  clearSalesRepSessionCookie(event);
+  // So would a rep's customer session from an earlier sign-in, and its company.
+  clearSalesRepCookies(event);
   expirePartitionedAuthToken(event);
 
   return {

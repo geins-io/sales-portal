@@ -181,6 +181,36 @@ describe('company service', () => {
       );
     });
 
+    it('uses a token it is given alone, also while the request itself is refused', async () => {
+      mockGraphqlQuery.mockResolvedValue(RAW_GRAPHQL_RESULT);
+      mockBuildRequestContext.mockImplementation(() => {
+        throw new Error('refused');
+      });
+
+      const { getCompany } =
+        await import('../../../../server/services/company');
+      await getCompany(mockEvent(), 'session-token');
+
+      expect(mockBuildRequestContext).not.toHaveBeenCalled();
+      expect(mockGraphqlQuery.mock.calls[0]![0]).toMatchObject({
+        userToken: 'session-token',
+      });
+      mockBuildRequestContext.mockReset();
+    });
+
+    it('sends no token when the request has no context and none is given', async () => {
+      mockGraphqlQuery.mockResolvedValue(RAW_GRAPHQL_RESULT);
+      mockBuildRequestContext.mockReturnValue(undefined);
+
+      const { getCompany } =
+        await import('../../../../server/services/company');
+      await getCompany(mockEvent());
+
+      expect(mockGraphqlQuery.mock.calls[0]![0]).toMatchObject({
+        userToken: undefined,
+      });
+    });
+
     it('includes the expected field set in the query string', async () => {
       mockGraphqlQuery.mockResolvedValue(RAW_GRAPHQL_RESULT);
 

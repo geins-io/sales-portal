@@ -1292,6 +1292,7 @@
       "load_failed": "Kundevirksomhederne kunne ikke hentes.",
       "retry": "Prøv igen",
       "moved": "{name} er ikke længere en af dine kunder. Listen er opdateret.",
+      "moved_unnamed": "Kundevirksomheden er ikke længere en af dine kunder. Listen er opdateret.",
       "open_failed": "Kundevirksomheden kunne ikke åbnes. Prøv igen.",
       "access_direct": "Direkte",
       "access_district": "Via distrikt",
@@ -1317,6 +1318,15 @@
     "panel": {
       "title": "Skift virksomhed",
       "description": "Du arbejder for {name} nu. Vælg en anden kundevirksomhed."
+    },
+    "inactive": {
+      "title": "Din sælgerkonto er ikke aktiv",
+      "text": "Du kan ikke arbejde for nogen kundevirksomhed lige nu. Enten er din konto deaktiveret, eller også er din salgsorganisation det. Kontakt forhandleren.",
+      "sign_out": "Log ud"
+    },
+    "session": {
+      "unavailable": "{name} kunne ikke åbnes lige nu. Prøv igen.",
+      "unavailable_unnamed": "Kundevirksomheden kunne ikke åbnes lige nu. Prøv igen."
     }
   }
 }

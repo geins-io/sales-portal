@@ -12,6 +12,7 @@ let mockIsRepOnly = false;
 let mockIsAuthenticated = true;
 let mockInCustomerSession = false;
 let mockIsInitialized = true;
+let mockMustChoose = false;
 const mockFetchUser = vi.fn();
 
 vi.mock('~/composables/useTenant', () => ({
@@ -31,6 +32,9 @@ vi.mock('~/stores/auth', () => ({
     },
     get isInitialized() {
       return mockIsInitialized;
+    },
+    get salesRepMustChoose() {
+      return mockMustChoose;
     },
     fetchUser: mockFetchUser,
   }),
@@ -75,6 +79,7 @@ describe('sales-rep middleware', () => {
     mockIsAuthenticated = true;
     mockInCustomerSession = false;
     mockIsInitialized = true;
+    mockMustChoose = false;
     mockFetchUser.mockReset();
     mockNavigateTo.mockClear();
   });
@@ -172,6 +177,38 @@ describe('sales-rep middleware', () => {
     await run('/fi/en/cart');
 
     expect(mockFetchUser).not.toHaveBeenCalled();
+  });
+
+  describe('a rep whose customer is gone, who is inactive, or whose session cannot be renewed', () => {
+    beforeEach(() => {
+      mockMustChoose = true;
+    });
+
+    it.each([
+      '/fi/en/',
+      '/fi/en/p/kopparror-12-mm',
+      '/fi/en/cart',
+      '/fi/en/portal',
+    ])(
+      'sends the rep from %s to the picker, also a rep who buys for its own company',
+      async (path) => {
+        await run(path);
+
+        expect(mockNavigateTo).toHaveBeenCalledWith({
+          path: `/fi/en${SALES_REP_PICKER_PATH}`,
+        });
+      },
+    );
+
+    it.each([
+      SALES_REP_PICKER_PATH,
+      SALES_REP_OPEN_PATH,
+      '/login',
+      '/account/reset-password',
+    ])('lets the rep open %s', async (path) => {
+      expect(await run(`/fi/en${path}`)).toBeUndefined();
+      expect(mockNavigateTo).not.toHaveBeenCalled();
+    });
   });
 
   describe('a rep working for a customer', () => {

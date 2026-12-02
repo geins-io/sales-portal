@@ -120,12 +120,13 @@ function mapCompany(raw: RawCompany): Company {
 // `userToken` is optional: most callers let it resolve from the request cookie
 // via buildRequestContext. The login handler must pass it explicitly because
 // the freshly minted auth cookie is set on the response, not yet present on
-// the inbound request.
+// the inbound request. A token passed is used alone: the request's own may be
+// refused (a rep's customer session) while the passed one is fine.
 export async function getCompany(
   event: H3Event,
   userToken?: string,
 ): Promise<Company | null> {
-  const requestContext = buildRequestContext(event);
+  const token = userToken ?? buildRequestContext(event)?.userToken;
 
   const sdk = await getTenantSDK(event);
   const { channelId, languageId, marketId } = getRequestChannelVariables(
@@ -138,7 +139,7 @@ export async function getCompany(
       sdk.core.graphql.query({
         queryAsString: loadQuery('company/get-company.graphql'),
         variables: { channelId, languageId, marketId },
-        userToken: userToken ?? requestContext?.userToken,
+        userToken: token,
       }),
     'company',
   );

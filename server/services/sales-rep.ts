@@ -13,7 +13,7 @@ import { unwrapGraphQL } from './graphql/unwrap';
 import { decodeJwtPayload } from '../utils/auth';
 import { hashToken } from '../utils/request-identity';
 import { salesRepClaimsOf } from '../utils/sales-rep';
-import { isSdkSalesRepOutOfScope } from '../utils/sdk-error';
+import { salesRepRefusalOf } from '../utils/sdk-error';
 
 const NAME_CLAIM = 'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name';
 
@@ -52,7 +52,9 @@ function companyOf(raw: RawCompany): SalesRepSessionCompany {
 /**
  * The signed-in rep's profile, or null for a token that carries no rep or
  * when Geins answers none. Throws when the call fails. Only an answered
- * profile is kept, per storefront and token.
+ * profile of the rep's own token is kept, per storefront and token: a
+ * customer session is read every time, so a session that ended shows on the
+ * next page load and not a minute later.
  */
 export async function getSalesRep(
   event: H3Event,
@@ -61,8 +63,9 @@ export async function getSalesRep(
   const claims = salesRepClaimsOf(token);
   if (!claims) return null;
 
+  const cacheable = !claims.sessionCompanyId;
   const key = `${event.context.tenant?.hostname ?? ''}:${hashToken(token)}`;
-  const cached = profiles.get(key);
+  const cached = cacheable ? profiles.get(key) : undefined;
   if (cached && cached.expires > Date.now()) return cached.profile;
 
   const sdk = await getTenantSDK(event);
@@ -91,7 +94,12 @@ export async function getSalesRep(
     buysForOwnCompany: claims.buysForOwnCompany,
     sessionCompany: rep.sessionCompany ? companyOf(rep.sessionCompany) : null,
   };
-  profiles.set(key, { profile, expires: Date.now() + SALES_REP_CACHE_TTL_MS });
+  if (cacheable) {
+    profiles.set(key, {
+      profile,
+      expires: Date.now() + SALES_REP_CACHE_TTL_MS,
+    });
+  }
   return profile;
 }
 
@@ -193,7 +201,7 @@ export async function startSalesRepSession(
         userToken: ownToken,
       });
     } catch (error) {
-      if (isSdkSalesRepOutOfScope(error)) {
+      if (salesRepRefusalOf(error) === 'out-of-scope') {
         throw createAppError(ErrorCode.NOT_FOUND, 'Not one of your customers');
       }
       throw error;

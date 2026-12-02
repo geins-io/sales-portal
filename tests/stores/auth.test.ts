@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { SalesRepStanding } from '#shared/types/identity-refusal';
 import { setActivePinia, createPinia } from 'pinia';
 import { useAuthStore } from '../../app/stores/auth';
 import type { AuthUser } from '@geins/types';
@@ -541,6 +542,130 @@ describe('useAuthStore', () => {
       expect(store.isRepOnly).toBe(false);
       expect(store.inCustomerSession).toBe(true);
       expect(store.sessionCompany).toEqual(company);
+    });
+
+    describe('a rep who has to choose a customer again', () => {
+      const LOST = { companyId: '3', name: 'Example Industri AB' };
+
+      it.each<[string, SalesRepStanding]>([
+        ['the customer is gone', { salesRepLost: LOST }],
+        ['the rep is inactive', { salesRepInactive: true }],
+        [
+          'the session cannot be renewed',
+          { salesRepRefusal: 'SALES_REP_SESSION_UNAVAILABLE' },
+        ],
+      ])('keeps it when %s, also for a rep who buys', async (_case, answer) => {
+        mockFetchImpl.mockResolvedValue({
+          user: mockUser,
+          salesRep: { ...REP, buysForOwnCompany: true, sessionCompany: null },
+          ...answer,
+        });
+        const store = useAuthStore();
+
+        await store.fetchUser();
+
+        expect(store.salesRepMustChoose).toBe(true);
+        expect(store.salesRepLost).toEqual(answer.salesRepLost ?? null);
+        expect(store.salesRepInactive).toBe(answer.salesRepInactive === true);
+        expect(store.salesRepRefusal).toBe(answer.salesRepRefusal ?? null);
+      });
+
+      it('does not hold a rep back who works for a customer', async () => {
+        mockFetchImpl.mockResolvedValue({
+          user: mockUser,
+          salesRep: {
+            ...REP,
+            sessionCompany: {
+              id: '2',
+              name: 'Sonora Lab AB',
+              customerNumber: null,
+            },
+          },
+          salesRepLost: LOST,
+        });
+        const store = useAuthStore();
+        await store.fetchUser();
+        expect(store.salesRepMustChoose).toBe(false);
+      });
+
+      it('holds back a rep who also buys whose profile read failed', async () => {
+        // The server answers a plain buyer then, with the loss still pending.
+        mockFetchImpl.mockResolvedValue({ user: mockUser, salesRepLost: LOST });
+        const store = useAuthStore();
+
+        await store.fetchUser();
+
+        expect(store.isSalesRep).toBe(false);
+        expect(store.salesRepMustChoose).toBe(true);
+      });
+
+      it('keeps the company of the session it could not renew', async () => {
+        const company = { companyId: '3', name: 'Example Industri AB' };
+        mockFetchImpl.mockResolvedValue({
+          user: mockUser,
+          salesRep: REP,
+          salesRepRefusal: 'SALES_REP_SESSION_UNAVAILABLE',
+          salesRepRefusedCompany: company,
+        });
+        const store = useAuthStore();
+
+        await store.fetchUser();
+
+        expect(store.salesRepRefusedCompany).toEqual(company);
+      });
+
+      it('holds back no rep with nothing lost, inactive or refused', async () => {
+        mockFetchImpl.mockResolvedValue({
+          user: mockUser,
+          salesRep: { ...REP, buysForOwnCompany: true },
+        });
+        const store = useAuthStore();
+
+        await store.fetchUser();
+
+        expect(store.salesRepMustChoose).toBe(false);
+        expect(store.salesRepRefusedCompany).toBeNull();
+      });
+
+      it('forgets all of it on logout', async () => {
+        mockFetchImpl.mockResolvedValueOnce({
+          user: mockUser,
+          salesRep: REP,
+          salesRepLost: LOST,
+          salesRepInactive: true,
+          salesRepRefusal: 'SALES_REP_SESSION_UNAVAILABLE',
+          salesRepRefusedCompany: LOST,
+        });
+        const store = useAuthStore();
+        await store.fetchUser();
+
+        mockFetchImpl.mockResolvedValueOnce({});
+        await store.logout();
+
+        expect(store.salesRepLost).toBeNull();
+        expect(store.salesRepInactive).toBe(false);
+        expect(store.salesRepRefusal).toBeNull();
+        expect(store.salesRepRefusedCompany).toBeNull();
+      });
+
+      it('forgets all of it when the session restore fails', async () => {
+        mockFetchImpl.mockResolvedValueOnce({
+          user: mockUser,
+          salesRep: REP,
+          salesRepLost: LOST,
+          salesRepInactive: true,
+          salesRepRefusal: 'SALES_REP_CUSTOMER_GONE',
+        });
+        const store = useAuthStore();
+        await store.fetchUser();
+
+        mockFetchImpl.mockRejectedValueOnce(new Error('down'));
+        await store.fetchUser();
+
+        expect(store.salesRepLost).toBeNull();
+        expect(store.salesRepInactive).toBe(false);
+        expect(store.salesRepRefusal).toBeNull();
+      });
     });
 
     it('is in no customer session for a buyer', async () => {

@@ -1292,6 +1292,7 @@
       "load_failed": "Asiakasyrityksiä ei voitu hakea.",
       "retry": "Yritä uudelleen",
       "moved": "{name} ei ole enää asiakkaasi. Luettelo on päivitetty.",
+      "moved_unnamed": "Asiakasyritys ei ole enää asiakkaasi. Luettelo on päivitetty.",
       "open_failed": "Asiakasyritystä ei voitu avata. Yritä uudelleen.",
       "access_direct": "Suora",
       "access_district": "Alueen kautta",
@@ -1317,6 +1318,15 @@
     "panel": {
       "title": "Vaihda yritystä",
       "description": "Työskentelet nyt yritykselle {name}. Valitse toinen asiakasyritys."
+    },
+    "inactive": {
+      "title": "Myyjätilisi ei ole aktiivinen",
+      "text": "Et voi tällä hetkellä työskennellä minkään asiakasyrityksen puolesta. Joko tilisi tai myyntiorganisaatiosi on poistettu käytöstä. Ota yhteyttä kauppiaaseen.",
+      "sign_out": "Kirjaudu ulos"
+    },
+    "session": {
+      "unavailable": "Kohdetta {name} ei voitu avata juuri nyt. Yritä uudelleen.",
+      "unavailable_unnamed": "Asiakasyritystä ei voitu avata juuri nyt. Yritä uudelleen."
     }
   }
 }

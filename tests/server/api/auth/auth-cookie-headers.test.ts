@@ -76,6 +76,7 @@ vi.stubGlobal('ErrorCode', {
   UNAUTHORIZED: 'UNAUTHORIZED',
 });
 vi.stubGlobal('getSessionToken', () => undefined);
+vi.stubGlobal('sessionTokenOrRefuse', () => undefined);
 // The preview landing reads Geins; its own tests cover it. Here it keeps the path.
 vi.stubGlobal(
   'previewLandingPath',

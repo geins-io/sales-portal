@@ -216,6 +216,18 @@ describe('getSalesRep', () => {
     expect(second?.name).toBe('Test Rep');
   });
 
+  it('asks every time for a customer session: an ended session must show at once', async () => {
+    const sessionToken = freshRepToken({
+      MemberId: '3',
+      SalesRepSession: 'True',
+    });
+
+    await getSalesRep(eventFor('shop.example'), sessionToken);
+    await getSalesRep(eventFor('shop.example'), sessionToken);
+
+    expect(mockQuery).toHaveBeenCalledTimes(2);
+  });
+
   it('asks again once the cache time has passed', async () => {
     vi.useFakeTimers();
     const repToken = freshRepToken();

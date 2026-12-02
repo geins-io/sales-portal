@@ -1,6 +1,10 @@
 import { H3Error, createError } from 'h3';
 import { logger } from './logger';
-import { describeSdkError, isSdkClientFault } from './sdk-error';
+import {
+  describeSdkError,
+  isSdkClientFault,
+  salesRepRefusalOf,
+} from './sdk-error';
 
 /**
  * Error codes for the Sales Portal
@@ -38,11 +42,17 @@ export enum ErrorCode {
   CURRENCY_MISMATCH = 'CURRENCY_MISMATCH',
   TENANT_NOT_FOUND = 'TENANT_NOT_FOUND',
   TENANT_INACTIVE = 'TENANT_INACTIVE',
+  /** A rep's access to the company of its customer session ended. */
+  SALES_REP_CUSTOMER_GONE = 'SALES_REP_CUSTOMER_GONE',
+  /** The rep or its sales organisation is deactivated. */
+  SALES_REP_INACTIVE = 'SALES_REP_INACTIVE',
 
   // Server errors (5xx)
   INTERNAL_ERROR = 'INTERNAL_ERROR',
   NOT_IMPLEMENTED = 'NOT_IMPLEMENTED',
   SERVICE_UNAVAILABLE = 'SERVICE_UNAVAILABLE',
+  /** A rep's customer session ran out and could not be renewed just now. */
+  SALES_REP_SESSION_UNAVAILABLE = 'SALES_REP_SESSION_UNAVAILABLE',
   EXTERNAL_API_ERROR = 'EXTERNAL_API_ERROR',
   STORAGE_ERROR = 'STORAGE_ERROR',
 }
@@ -80,6 +90,10 @@ const ERROR_STATUS_CODES: Record<ErrorCode, number> = {
   [ErrorCode.CURRENCY_MISMATCH]: 409,
   [ErrorCode.TENANT_NOT_FOUND]: 404,
   [ErrorCode.TENANT_INACTIVE]: 403,
+  // Clients read the code; the statuses only keep these apart from the rest.
+  [ErrorCode.SALES_REP_CUSTOMER_GONE]: 409,
+  [ErrorCode.SALES_REP_INACTIVE]: 403,
+  [ErrorCode.SALES_REP_SESSION_UNAVAILABLE]: 503,
   [ErrorCode.INTERNAL_ERROR]: 500,
   [ErrorCode.NOT_IMPLEMENTED]: 501,
   [ErrorCode.SERVICE_UNAVAILABLE]: 503,
@@ -113,12 +127,22 @@ const ERROR_MESSAGES: Record<ErrorCode, string> = {
   [ErrorCode.CURRENCY_MISMATCH]: 'Priced in another currency',
   [ErrorCode.TENANT_NOT_FOUND]: 'Tenant not found',
   [ErrorCode.TENANT_INACTIVE]: 'Tenant is inactive',
+  [ErrorCode.SALES_REP_CUSTOMER_GONE]: 'No longer one of your customers',
+  [ErrorCode.SALES_REP_INACTIVE]: 'The sales rep is not active',
+  [ErrorCode.SALES_REP_SESSION_UNAVAILABLE]:
+    'The customer session could not be renewed',
   [ErrorCode.INTERNAL_ERROR]: 'Internal server error',
   [ErrorCode.NOT_IMPLEMENTED]: 'Not implemented',
   [ErrorCode.SERVICE_UNAVAILABLE]: 'Service temporarily unavailable',
   [ErrorCode.EXTERNAL_API_ERROR]: 'External API error',
   [ErrorCode.STORAGE_ERROR]: 'Storage error',
 };
+
+/** The `data.code` an app error was answered with; undefined for any other error. */
+export function appErrorCodeOf(error: unknown): unknown {
+  if (!(error instanceof H3Error)) return undefined;
+  return (error.data as { code?: unknown } | undefined)?.code;
+}
 
 /**
  * Extended error data interface
@@ -259,6 +283,17 @@ export async function wrapServiceCall<T>(
       throw error;
     }
     const sdkError = describeSdkError(error);
+    // Mapped at every site: Geins refuses every call of an ended session.
+    const refusal = salesRepRefusalOf(error);
+    if (refusal === 'ended' || refusal === 'inactive') {
+      throw createAppError(
+        refusal === 'ended'
+          ? ErrorCode.SALES_REP_CUSTOMER_GONE
+          : ErrorCode.SALES_REP_INACTIVE,
+        undefined,
+        { service, sdkError },
+      );
+    }
     if (knownError && isSdkClientFault(error)) {
       throw createAppError(
         errorCode,

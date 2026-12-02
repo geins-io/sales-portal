@@ -4,11 +4,19 @@ import { GeinsCustomerType } from '@geins/types';
 import { logger } from './logger';
 import { rotateOnce } from './refresh-rotation';
 import {
+  clearCartCookie,
+  clearSalesRepCookies,
   clearSalesRepSessionCookie,
+  getSalesRepCompanyCookie,
   getSalesRepSessionCookie,
+  setCartCookie,
+  setSalesRepCompanyCookie,
+  setSalesRepSessionCookie,
 } from './cookies';
-import { customerSessionFor } from './sales-rep';
-import { withCustomerSession } from './session';
+import { switchCartOwner } from './cart-owner';
+import { customerSessionFor, isLiveToken, salesRepClaimsOf } from './sales-rep';
+import { isEndedSession, renewCustomerSession } from './sales-rep-renewal';
+import { salesRepRefusal, sessionTokenOrRefuse } from './session';
 import type { AuthTokens, SessionState } from './session';
 
 /**
@@ -90,18 +98,134 @@ async function decideSession(
   };
 }
 
+type ActiveSession = Extract<SessionState, { status: 'active' }>;
+
 /**
- * Puts a rep's customer session on top of an active own pair, and deletes a
- * session cookie that can never count for it.
+ * Ends a customer session that can no longer come back. The browser's cart is
+ * noted for the lost company and the cart cookie becomes the own pair's noted
+ * cart, or none, as at a switch. The company cookie keeps what happened, for
+ * the page loads that follow.
  */
-function onTopOfOwnPair(event: H3Event, state: SessionState): SessionState {
+function endCustomerSession(
+  event: H3Event,
+  state: ActiveSession,
+  sessionToken: string,
+  code: 'SALES_REP_CUSTOMER_GONE' | 'SALES_REP_INACTIVE',
+): SessionState {
+  const company = companyOf(event, sessionToken);
+  clearSalesRepSessionCookie(event);
+  setSalesRepCompanyCookie(event, {
+    ...company,
+    state: code === 'SALES_REP_CUSTOMER_GONE' ? 'lost' : 'inactive',
+  });
+  const cartId = switchCartOwner(event, sessionToken, state.tokens.authToken);
+  if (cartId) setCartCookie(event, cartId);
+  else clearCartCookie(event);
+  return refused(state, code, company);
+}
+
+/** The session's company, named from the company cookie when it is the same one. */
+function companyOf(
+  event: H3Event,
+  sessionToken: string,
+): { id: string; name: string | null } {
+  const id = salesRepClaimsOf(sessionToken)?.sessionCompanyId ?? '';
+  const mark = getSalesRepCompanyCookie(event);
+  return { id, name: mark?.id === id ? mark.name : null };
+}
+
+function refused(
+  state: ActiveSession,
+  code: Extract<SessionState, { status: 'refused' }>['code'],
+  company: { id: string; name: string | null },
+): SessionState {
+  return {
+    status: 'refused',
+    code,
+    own: state.tokens,
+    company,
+    ...(state.rotation ? { rotation: state.rotation } : {}),
+  };
+}
+
+async function renewOnTop(
+  event: H3Event,
+  state: ActiveSession,
+  sessionToken: string,
+): Promise<SessionState> {
+  const own = state.tokens;
+  try {
+    const outcome = await renewCustomerSession(
+      event,
+      own.authToken,
+      sessionToken,
+    );
+    if (outcome.kind === 'refused') {
+      return endCustomerSession(event, state, sessionToken, outcome.code);
+    }
+    setSalesRepSessionCookie(event, outcome.token);
+    setSalesRepCompanyCookie(event, {
+      id: outcome.company.id,
+      state: 'active',
+      name: outcome.company.name,
+    });
+    return {
+      ...state,
+      tokens: { authToken: outcome.token, refreshToken: '' },
+      own,
+    };
+  } catch (error) {
+    logger.warn('Customer session not renewed', {
+      hostname: event.context.tenant?.hostname,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    // As own rotation: a session with time left still works.
+    if (isLiveToken(sessionToken)) {
+      return {
+        ...state,
+        tokens: { authToken: sessionToken, refreshToken: '' },
+        own,
+      };
+    }
+    return refused(
+      state,
+      'SALES_REP_SESSION_UNAVAILABLE',
+      companyOf(event, sessionToken),
+    );
+  }
+}
+
+/**
+ * Puts a rep's customer session on top of an active own pair: as it is,
+ * renewed for the same company, or refused. Deletes a session cookie that can
+ * never count for it.
+ */
+async function onTopOfOwnPair(
+  event: H3Event,
+  state: SessionState,
+): Promise<SessionState> {
   if (state.status !== 'active') return state;
-  const verdict = customerSessionFor(
-    state.tokens.authToken,
-    getSalesRepSessionCookie(event),
-  );
-  if (verdict === 'drop') clearSalesRepSessionCookie(event);
-  return { ...state, ...withCustomerSession(event, state.tokens) };
+  const sessionToken = getSalesRepSessionCookie(event);
+  const verdict = customerSessionFor(state.tokens.authToken, sessionToken);
+  if (verdict === 'ignore' || !sessionToken) return state;
+  if (verdict === 'drop') {
+    clearSalesRepCookies(event);
+    return state;
+  }
+  if (isEndedSession(sessionToken)) {
+    return endCustomerSession(
+      event,
+      state,
+      sessionToken,
+      'SALES_REP_CUSTOMER_GONE',
+    );
+  }
+  if (verdict === 'renew') return renewOnTop(event, state, sessionToken);
+  return {
+    ...state,
+    tokens: { authToken: sessionToken, refreshToken: '' },
+    own: state.tokens,
+  };
 }
 
 /**
@@ -115,7 +239,7 @@ export async function resolveSession(
   if (event.context.session) return event.context.session;
   const decided = await decideSession(event);
   if (!decided) return undefined;
-  const session = onTopOfOwnPair(event, decided);
+  const session = await onTopOfOwnPair(event, decided);
   event.context.session = session;
   return session;
 }
@@ -124,13 +248,14 @@ function tokensOf(
   event: H3Event,
   session: SessionState | undefined,
 ): AuthTokens | null {
+  if (session?.status === 'refused') throw salesRepRefusal(session.code);
   if (session) return session.status === 'active' ? session.tokens : null;
   const { authToken, refreshToken } = getAuthCookies(event);
   if (!authToken) return null;
-  return withCustomerSession(event, {
-    authToken,
-    refreshToken: refreshToken ?? '',
-  }).tokens;
+  const speaking = sessionTokenOrRefuse(event) ?? authToken;
+  return speaking === authToken
+    ? { authToken, refreshToken: refreshToken ?? '' }
+    : { authToken: speaking, refreshToken: '' };
 }
 
 /**
@@ -140,7 +265,8 @@ function tokensOf(
  * ```
  *
  * @throws 401 SESSION_EXPIRED when Geins refused the refresh — the only code
- *   the client redirects to login on; 401 UNAUTHORIZED otherwise
+ *   the client redirects to login on; a rep refusal while the rep's customer
+ *   session cannot speak; 401 UNAUTHORIZED otherwise
  */
 export async function requireAuth(event: H3Event): Promise<AuthTokens> {
   const session = await resolveSession(event);
@@ -157,6 +283,7 @@ export async function requireAuth(event: H3Event): Promise<AuthTokens> {
 /**
  * Like requireAuth but returns null instead of throwing when not authenticated.
  * Useful for routes that work for both authenticated and anonymous users.
+ * Still throws a rep refusal: anonymous instead would be someone else too.
  */
 export async function optionalAuth(event: H3Event): Promise<AuthTokens | null> {
   return tokensOf(event, await resolveSession(event));

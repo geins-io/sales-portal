@@ -1292,6 +1292,7 @@
       "load_failed": "Kundföretagen kunde inte hämtas.",
       "retry": "Försök igen",
       "moved": "{name} finns inte längre bland dina kunder. Listan är uppdaterad.",
+      "moved_unnamed": "Kundföretaget finns inte längre bland dina kunder. Listan är uppdaterad.",
       "open_failed": "Kundföretaget kunde inte öppnas. Försök igen.",
       "access_direct": "Direkt",
       "access_district": "Via distrikt",
@@ -1317,6 +1318,15 @@
     "panel": {
       "title": "Byt företag",
       "description": "Du arbetar för {name} nu. Välj ett annat kundföretag."
+    },
+    "inactive": {
+      "title": "Ditt säljarkonto är inte aktivt",
+      "text": "Du kan inte arbeta för något kundföretag just nu. Antingen är ditt konto avaktiverat, eller så är din säljorganisation det. Kontakta handlaren.",
+      "sign_out": "Logga ut"
+    },
+    "session": {
+      "unavailable": "Det gick inte att öppna {name} just nu. Försök igen.",
+      "unavailable_unnamed": "Det gick inte att öppna kundföretaget just nu. Försök igen."
     }
   }
 }
