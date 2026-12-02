@@ -12,11 +12,6 @@ import {
   isEndedSession,
   recordEndedSession,
 } from '../../server/utils/sales-rep-renewal';
-import {
-  pickerPathFor,
-  reactionTo,
-  refusalAction,
-} from '../../app/utils/identity-refusal';
 import { logger } from '../../server/utils/logger';
 
 vi.mock('../../server/utils/logger', () => ({
@@ -199,81 +194,5 @@ describe('the ended-session record', () => {
     recordEndedSession('session-c');
     expect(isEndedSession('session-c')).toBe(true);
     expect(isEndedSession('session-d')).toBe(false);
-  });
-});
-
-describe('reactionTo', () => {
-  it.each([
-    ['SALES_REP_CUSTOMER_GONE', 'picker'],
-    ['SALES_REP_INACTIVE', 'picker'],
-    ['SALES_REP_SESSION_UNAVAILABLE', 'reload'],
-  ])('answers %s with %s', (code, reaction) => {
-    expect(reactionTo({ code })).toBe(reaction);
-  });
-
-  it('reads the code from the error data, whatever else it carries', () => {
-    expect(
-      reactionTo({ code: 'SALES_REP_CUSTOMER_GONE', now: { kind: 'buyer' } }),
-    ).toBe('picker');
-  });
-
-  it('has no reaction to anything else', () => {
-    expect(reactionTo({ code: 'SESSION_EXPIRED' })).toBeNull();
-    expect(reactionTo({ code: 'NOT_FOUND' })).toBeNull();
-    expect(reactionTo({})).toBeNull();
-    expect(reactionTo(null)).toBeNull();
-    expect(reactionTo('SALES_REP_CUSTOMER_GONE')).toBeNull();
-  });
-});
-
-describe('refusalAction', () => {
-  const PICKER = '/se/sv/sales-rep/choose-customer';
-  const onPage = (currentPath: string, more = {}) => ({
-    currentPath,
-    pickerPath: PICKER,
-    onRepStepPage: false,
-    reloadedBefore: false,
-    ...more,
-  });
-
-  it('loads a store page again once for a session that could not be renewed', () => {
-    expect(refusalAction('reload', onPage('/se/sv/portal'))).toBe('reload');
-  });
-
-  it('never loads a page twice in one page life', () => {
-    expect(
-      refusalAction(
-        'reload',
-        onPage('/se/sv/portal', { reloadedBefore: true }),
-      ),
-    ).toBeNull();
-  });
-
-  it('never loads a rep-step page again: it would answer the same, forever', () => {
-    expect(
-      refusalAction('reload', onPage(PICKER, { onRepStepPage: true })),
-    ).toBeNull();
-  });
-
-  it('loads the picker for a customer that is gone, unless it is there already', () => {
-    expect(refusalAction('picker', onPage('/se/sv/portal'))).toBe('picker');
-    expect(
-      refusalAction('picker', onPage('/se/sv/p/x', { reloadedBefore: true })),
-    ).toBe('picker');
-    expect(
-      refusalAction('picker', onPage(PICKER, { onRepStepPage: true })),
-    ).toBeNull();
-  });
-});
-
-describe('pickerPathFor', () => {
-  it("keeps the current page's market and language", () => {
-    expect(pickerPathFor('/fi/en/p/kopparror-12-mm')).toBe(
-      '/fi/en/sales-rep/choose-customer',
-    );
-  });
-
-  it('answers the bare picker for a path without a prefix', () => {
-    expect(pickerPathFor('/cart')).toBe('/sales-rep/choose-customer');
   });
 });

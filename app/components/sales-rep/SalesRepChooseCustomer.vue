@@ -105,9 +105,14 @@ const unavailable = computed(() =>
               : t('sales_rep.session.unavailable_unnamed')
           }}
         </p>
-        <!-- A rep already working for a company came here to switch. -->
+        <!--
+          A rep already working for a company came here to switch; one who
+          lost a customer is here to read why first.
+        -->
         <SalesRepCustomerPicker
-          :auto-open-single="!authStore.inCustomerSession"
+          :auto-open-single="
+            !authStore.inCustomerSession && !authStore.salesRepMustChoose
+          "
           class="min-h-0 flex-1"
         />
         <div class="border-border mt-6 border-t pt-4 text-center">

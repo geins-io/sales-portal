@@ -117,6 +117,14 @@ describe('api-refusal', () => {
       });
     });
 
+    it.each([
+      ['SALES_REP_CUSTOMER_GONE', 'sales-rep-picker', true],
+      ['SALES_REP_INACTIVE', 'sales-rep-picker', true],
+      ['SALES_REP_SESSION_UNAVAILABLE', 'sales-rep-retry', false],
+    ])('answers %s with %s', (code, kind, leavesPage) => {
+      expect(reactionTo({ code })).toEqual({ kind, leavesPage });
+    });
+
     it('keeps its row when the data carries more fields', () => {
       expect(reactionTo({ code: 'SESSION_EXPIRED', now: 1 })?.kind).toBe(
         'sign-in',
@@ -247,6 +255,34 @@ describe('api-refusal', () => {
       );
 
       expect(leave).toHaveBeenCalledOnce();
+    });
+
+    it('lets a reaction that may stay run every time, and never take the leaving turn', () => {
+      const leave = vi.fn();
+      const retry = vi.fn();
+      const reactor = createRefusalReactor({
+        'sign-in': leave,
+        'sales-rep-retry': retry,
+      });
+      const stay: ApiRefusalReaction = {
+        kind: 'sales-rep-retry',
+        leavesPage: false,
+      };
+
+      reactor.react(stay);
+      reactor.react(stay);
+      reactor.react(signIn);
+
+      expect(retry).toHaveBeenCalledTimes(2);
+      expect(leave).toHaveBeenCalledOnce();
+    });
+
+    it('does nothing for a reaction it has no handler for', () => {
+      const reactor = createRefusalReactor({ 'sign-in': vi.fn() });
+
+      expect(() =>
+        reactor.react({ kind: 'sales-rep-picker', leavesPage: true }),
+      ).not.toThrow();
     });
 
     it('leaves again after a reset (a page restored from the back-forward cache)', () => {

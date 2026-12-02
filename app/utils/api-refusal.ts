@@ -4,11 +4,22 @@ import { isSafeInternalPath } from '#shared/utils/redirect';
  * What the client does when one of our `/api/` routes refuses a call for a
  * reason the whole page must act on, whichever call it was.
  */
-export type ApiRefusalReaction = { kind: 'sign-in'; leavesPage: true };
+export type ApiRefusalReaction =
+  | { kind: 'sign-in'; leavesPage: true }
+  /** A rep's customer is gone, or the rep is inactive: the picker says which. */
+  | { kind: 'sales-rep-picker'; leavesPage: true }
+  /**
+   * A rep's customer session could not be renewed just now. The handler
+   * decides whether the page loads again, so it takes no page-leaving turn.
+   */
+  | { kind: 'sales-rep-retry'; leavesPage: false };
 
 /** Error code (the error body's `data.code`) → the reaction. */
 const REACTIONS: Readonly<Record<string, ApiRefusalReaction>> = {
   SESSION_EXPIRED: { kind: 'sign-in', leavesPage: true },
+  SALES_REP_CUSTOMER_GONE: { kind: 'sales-rep-picker', leavesPage: true },
+  SALES_REP_INACTIVE: { kind: 'sales-rep-picker', leavesPage: true },
+  SALES_REP_SESSION_UNAVAILABLE: { kind: 'sales-rep-retry', leavesPage: false },
 };
 
 const WATCHED_STATUSES = new Set([401, 403, 409, 503]);
@@ -85,9 +96,8 @@ export function watchApiResponses(
  * back-forward cache, which keeps the flag of the page that was left.
  */
 export function createRefusalReactor(
-  handlers: Record<
-    ApiRefusalReaction['kind'],
-    (reaction: ApiRefusalReaction) => void
+  handlers: Partial<
+    Record<ApiRefusalReaction['kind'], (reaction: ApiRefusalReaction) => void>
   >,
 ): { react: (reaction: ApiRefusalReaction) => void; reset: () => void } {
   let leaving = false;
@@ -97,7 +107,7 @@ export function createRefusalReactor(
         if (leaving) return;
         leaving = true;
       }
-      handlers[reaction.kind](reaction);
+      handlers[reaction.kind]?.(reaction);
     },
     reset() {
       leaving = false;

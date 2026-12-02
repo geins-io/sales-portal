@@ -4,6 +4,7 @@ import {
   watchApiResponses,
 } from '~/utils/api-refusal';
 import { resolveLocalePrefix } from '~/utils/locale-prefix';
+import { pickerPathFor, retryReloads } from '~/utils/sales-rep-refusal';
 
 // Watches the browser's fetch, which ofetch calls on every request, so the
 // auto-imported `$fetch` and `useFetch` are covered too. Sorted right after
@@ -14,6 +15,10 @@ export default defineNuxtPlugin({
   name: 'refusal-redirect',
   enforce: 'pre',
   setup(nuxtApp) {
+    // A refused rep session reloads the page at most once per page life.
+    let reloadedBefore = false;
+    const currentPath = () => nuxtApp.$router.currentRoute.value.path;
+
     const reactor = createRefusalReactor({
       'sign-in': () => {
         const route = nuxtApp.$router.currentRoute.value;
@@ -24,10 +29,23 @@ export default defineNuxtPlugin({
         });
         if (target) window.location.assign(target);
       },
+      'sales-rep-picker': () => {
+        const picker = pickerPathFor(currentPath());
+        if (currentPath() !== picker) window.location.assign(picker);
+      },
+      'sales-rep-retry': () => {
+        if (!retryReloads({ currentPath: currentPath(), reloadedBefore })) {
+          return;
+        }
+        reloadedBefore = true;
+        window.location.reload();
+      },
     });
 
     window.addEventListener('pageshow', (event) => {
-      if (event.persisted) reactor.reset();
+      if (!event.persisted) return;
+      reactor.reset();
+      reloadedBefore = false;
     });
 
     watchApiResponses(window, {

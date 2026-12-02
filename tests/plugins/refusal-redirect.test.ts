@@ -22,12 +22,19 @@ const sessionExpired = () =>
     headers: { 'content-type': 'application/json' },
   });
 
+const refused = (status: number, code: string) => () =>
+  new Response(JSON.stringify({ data: { code } }), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+
 const listeners = new Map<string, (event: { persisted: boolean }) => void>();
 const assign = vi.fn();
+const reload = vi.fn();
 const original = vi.fn<typeof fetch>(async () => sessionExpired());
 vi.stubGlobal('window', {
   fetch: original,
-  location: { origin: 'https://shop.test', assign },
+  location: { origin: 'https://shop.test', assign, reload },
   addEventListener: (
     type: string,
     listener: (event: { persisted: boolean }) => void,
@@ -44,6 +51,25 @@ const route = {
   },
 };
 captured!.setup({ $router: { currentRoute: route } });
+
+// First, before any pageshow: a fresh page may reload once.
+it('loads a fresh page again once when a rep session cannot be renewed', async () => {
+  const before = route.value;
+  route.value = {
+    fullPath: '/se/sv/portal',
+    path: '/se/sv/portal',
+    params: { market: 'se', locale: 'sv' },
+  };
+  original.mockImplementationOnce(async () =>
+    refused(503, 'SALES_REP_SESSION_UNAVAILABLE')(),
+  );
+
+  await window.fetch('/api/cart');
+
+  expect(reload).toHaveBeenCalledOnce();
+  route.value = before;
+  reload.mockClear();
+});
 
 describe('refusal-redirect plugin', () => {
   beforeEach(() => {
@@ -91,5 +117,97 @@ describe('refusal-redirect plugin', () => {
     await window.fetch('/api/auth/me');
 
     expect(assign).not.toHaveBeenCalled();
+  });
+
+  describe("a rep's customer session", () => {
+    const at = (path: string) => {
+      const [, market = 'se', locale = 'sv'] = path.split('/');
+      route.value = { fullPath: path, path, params: { market, locale } };
+    };
+
+    beforeEach(() => {
+      reload.mockClear();
+    });
+
+    it.each([
+      [409, 'SALES_REP_CUSTOMER_GONE'],
+      [403, 'SALES_REP_INACTIVE'],
+    ])(
+      "sends a %i %s to the picker in the page's market and language",
+      async (status, code) => {
+        at('/fi/en/p/kopparror-12-mm');
+        original.mockImplementation(async () => refused(status, code)());
+
+        await window.fetch('/api/cart', { method: 'POST' });
+
+        expect(assign).toHaveBeenCalledExactlyOnceWith(
+          '/fi/en/sales-rep/choose-customer',
+        );
+      },
+    );
+
+    it('stays on the picker itself', async () => {
+      at('/se/sv/sales-rep/choose-customer');
+      original.mockImplementation(async () =>
+        refused(409, 'SALES_REP_CUSTOMER_GONE')(),
+      );
+
+      await window.fetch('/api/cart');
+
+      expect(assign).not.toHaveBeenCalled();
+    });
+
+    it('loads a store page again once while the session cannot be renewed', async () => {
+      at('/se/sv/portal');
+      original.mockImplementation(async () =>
+        refused(503, 'SALES_REP_SESSION_UNAVAILABLE')(),
+      );
+
+      await window.fetch('/api/cart');
+      await window.fetch('/api/cart');
+
+      expect(reload).toHaveBeenCalledOnce();
+      expect(assign).not.toHaveBeenCalled();
+    });
+
+    it('never loads a rep-step page again, so the picker cannot loop', async () => {
+      at('/se/sv/sales-rep/choose-customer');
+      original.mockImplementation(async () =>
+        refused(503, 'SALES_REP_SESSION_UNAVAILABLE')(),
+      );
+
+      await window.fetch('/api/cart');
+
+      expect(reload).not.toHaveBeenCalled();
+    });
+
+    it('may load again after a back-forward cache restore', async () => {
+      at('/se/sv/portal');
+      original.mockImplementation(async () =>
+        refused(503, 'SALES_REP_SESSION_UNAVAILABLE')(),
+      );
+      await window.fetch('/api/cart');
+
+      listeners.get('pageshow')?.({ persisted: false });
+      await window.fetch('/api/cart');
+      expect(reload).toHaveBeenCalledOnce();
+
+      listeners.get('pageshow')?.({ persisted: true });
+      await window.fetch('/api/cart');
+      expect(reload).toHaveBeenCalledTimes(2);
+    });
+
+    it('still sends to sign-in after a retry that stayed', async () => {
+      at('/se/sv/sales-rep/choose-customer');
+      original.mockImplementation(async () =>
+        refused(503, 'SALES_REP_SESSION_UNAVAILABLE')(),
+      );
+      await window.fetch('/api/cart');
+
+      original.mockImplementation(async () => sessionExpired());
+      await window.fetch('/api/sales-rep/companies');
+
+      expect(assign).toHaveBeenCalledOnce();
+    });
   });
 });

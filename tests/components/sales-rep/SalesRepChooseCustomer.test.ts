@@ -126,6 +126,19 @@ describe('SalesRepChooseCustomer', () => {
     );
   });
 
+  it('opens no single company for a rep who has to read why it is here', () => {
+    const store = useAuthStore();
+    store.salesRep = { ...REP, buysForOwnCompany: true };
+    store.salesRepLost = { companyId: '3', name: 'Example Industri AB' };
+    const wrapper = mountComponent(SalesRepChooseCustomer, {
+      global: { stubs },
+    });
+
+    expect(wrapper.findComponent(PickerStub).props('autoOpenSingle')).toBe(
+      false,
+    );
+  });
+
   it('shows no picker when the rep details could not be loaded', () => {
     useAuthStore().salesRepUnavailable = true;
     const wrapper = mountComponent(SalesRepChooseCustomer, {
