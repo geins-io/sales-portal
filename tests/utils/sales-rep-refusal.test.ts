@@ -14,13 +14,8 @@ describe('pickerPathFor', () => {
 });
 
 describe('retryReloads', () => {
-  it('loads a store page again once', () => {
-    expect(
-      retryReloads({ currentPath: '/se/sv/portal', reloadedBefore: false }),
-    ).toBe(true);
-    expect(
-      retryReloads({ currentPath: '/se/sv/portal', reloadedBefore: true }),
-    ).toBe(false);
+  it('loads a store page again', () => {
+    expect(retryReloads('/se/sv/portal')).toBe(true);
   });
 
   it.each([
@@ -28,6 +23,6 @@ describe('retryReloads', () => {
     '/se/sv/sales-rep/open',
     '/se/sv/login',
   ])('never loads %s again', (currentPath) => {
-    expect(retryReloads({ currentPath, reloadedBefore: false })).toBe(false);
+    expect(retryReloads(currentPath)).toBe(false);
   });
 });

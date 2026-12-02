@@ -16,14 +16,11 @@ export function pickerPathFor(currentPath: string): string {
 }
 
 /**
- * Whether a refused customer session loads the page again: once per page
- * life, and never on a page a rep may open without one (the picker, a direct
- * company link, sign-in). Those read the rep's own token only, so loading
- * them again would answer the same, for as long as renewal fails.
+ * Whether a refused customer session loads this page again. Never on a page
+ * a rep may open without one (the picker, a direct company link, sign-in):
+ * those read the rep's own token only, so loading them again would answer the
+ * same for as long as renewal fails.
  */
-export function retryReloads(context: {
-  currentPath: string;
-  reloadedBefore: boolean;
-}): boolean {
-  return !context.reloadedBefore && !repOnlyMayOpen(context.currentPath);
+export function retryReloads(currentPath: string): boolean {
+  return !repOnlyMayOpen(currentPath);
 }

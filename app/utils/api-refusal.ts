@@ -5,21 +5,18 @@ import { isSafeInternalPath } from '#shared/utils/redirect';
  * reason the whole page must act on, whichever call it was.
  */
 export type ApiRefusalReaction =
-  | { kind: 'sign-in'; leavesPage: true }
+  | { kind: 'sign-in' }
   /** A rep's customer is gone, or the rep is inactive: the picker says which. */
-  | { kind: 'sales-rep-picker'; leavesPage: true }
-  /**
-   * A rep's customer session could not be renewed just now. The handler
-   * decides whether the page loads again, so it takes no page-leaving turn.
-   */
-  | { kind: 'sales-rep-retry'; leavesPage: false };
+  | { kind: 'sales-rep-picker' }
+  /** A rep's customer session could not be renewed just now. */
+  | { kind: 'sales-rep-retry' };
 
 /** Error code (the error body's `data.code`) → the reaction. */
 const REACTIONS: Readonly<Record<string, ApiRefusalReaction>> = {
-  SESSION_EXPIRED: { kind: 'sign-in', leavesPage: true },
-  SALES_REP_CUSTOMER_GONE: { kind: 'sales-rep-picker', leavesPage: true },
-  SALES_REP_INACTIVE: { kind: 'sales-rep-picker', leavesPage: true },
-  SALES_REP_SESSION_UNAVAILABLE: { kind: 'sales-rep-retry', leavesPage: false },
+  SESSION_EXPIRED: { kind: 'sign-in' },
+  SALES_REP_CUSTOMER_GONE: { kind: 'sales-rep-picker' },
+  SALES_REP_INACTIVE: { kind: 'sales-rep-picker' },
+  SALES_REP_SESSION_UNAVAILABLE: { kind: 'sales-rep-retry' },
 };
 
 const WATCHED_STATUSES = new Set([401, 403, 409, 503]);
@@ -90,27 +87,29 @@ export function watchApiResponses(
 }
 
 /**
- * Runs the handler for each reaction. The page-leaving reactions together act
- * at most once per page: the flag is set before the handler, so refusals that
- * arrive together cannot both pass. `reset` is for a page restored from the
- * back-forward cache, which keeps the flag of the page that was left.
+ * Runs the handler for each reaction until one leaves the page: a handler
+ * answers whether it did, and the reactions after it are dropped. A handler
+ * that stays (sign-in on the sign-in page itself, say) leaves the page open to
+ * the next refusal. Handlers are synchronous, so refusals that arrive together
+ * cannot both leave. `reset` is for a page restored from the back-forward
+ * cache, which keeps the state of the page that was left.
  */
 export function createRefusalReactor(
   handlers: Partial<
-    Record<ApiRefusalReaction['kind'], (reaction: ApiRefusalReaction) => void>
+    Record<
+      ApiRefusalReaction['kind'],
+      (reaction: ApiRefusalReaction) => boolean
+    >
   >,
 ): { react: (reaction: ApiRefusalReaction) => void; reset: () => void } {
-  let leaving = false;
+  let left = false;
   return {
     react(reaction) {
-      if (reaction.leavesPage) {
-        if (leaving) return;
-        leaving = true;
-      }
-      handlers[reaction.kind]?.(reaction);
+      if (left) return;
+      left = handlers[reaction.kind]?.(reaction) === true;
     },
     reset() {
-      leaving = false;
+      left = false;
     },
   };
 }

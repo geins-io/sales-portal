@@ -52,8 +52,8 @@ const route = {
 };
 captured!.setup({ $router: { currentRoute: route } });
 
-// First, before any pageshow: a fresh page may reload once.
-it('loads a fresh page again once when a rep session cannot be renewed', async () => {
+// First, before any pageshow: a fresh page reloads.
+it('loads a fresh page again when a rep session cannot be renewed', async () => {
   const before = route.value;
   route.value = {
     fullPath: '/se/sv/portal',
@@ -119,6 +119,25 @@ describe('refusal-redirect plugin', () => {
     expect(assign).not.toHaveBeenCalled();
   });
 
+  it('stays open on the sign-in page to a refusal that does leave', async () => {
+    route.value = {
+      fullPath: '/se/sv/login',
+      path: '/se/sv/login',
+      params: { market: 'se', locale: 'sv' },
+    };
+    original.mockImplementationOnce(async () => sessionExpired());
+    await window.fetch('/api/auth/me');
+
+    original.mockImplementationOnce(async () =>
+      refused(409, 'SALES_REP_CUSTOMER_GONE')(),
+    );
+    await window.fetch('/api/cart');
+
+    expect(assign).toHaveBeenCalledExactlyOnceWith(
+      '/se/sv/sales-rep/choose-customer',
+    );
+  });
+
   describe("a rep's customer session", () => {
     const at = (path: string) => {
       const [, market = 'se', locale = 'sv'] = path.split('/');
@@ -146,14 +165,16 @@ describe('refusal-redirect plugin', () => {
       },
     );
 
-    it('stays on the picker itself', async () => {
+    it('loads the picker again once on the picker itself, to show the inactive card', async () => {
       at('/se/sv/sales-rep/choose-customer');
       original.mockImplementation(async () =>
-        refused(409, 'SALES_REP_CUSTOMER_GONE')(),
+        refused(403, 'SALES_REP_INACTIVE')(),
       );
 
-      await window.fetch('/api/cart');
+      await window.fetch('/api/sales-rep/session', { method: 'POST' });
+      await window.fetch('/api/sales-rep/session', { method: 'POST' });
 
+      expect(reload).toHaveBeenCalledOnce();
       expect(assign).not.toHaveBeenCalled();
     });
 

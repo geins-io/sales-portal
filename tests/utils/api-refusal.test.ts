@@ -110,19 +110,18 @@ describe('api-refusal', () => {
   });
 
   describe('reactionTo', () => {
-    it('sends SESSION_EXPIRED to sign-in, leaving the page', () => {
+    it('sends SESSION_EXPIRED to sign-in', () => {
       expect(reactionTo({ code: 'SESSION_EXPIRED' })).toEqual({
         kind: 'sign-in',
-        leavesPage: true,
       });
     });
 
     it.each([
-      ['SALES_REP_CUSTOMER_GONE', 'sales-rep-picker', true],
-      ['SALES_REP_INACTIVE', 'sales-rep-picker', true],
-      ['SALES_REP_SESSION_UNAVAILABLE', 'sales-rep-retry', false],
-    ])('answers %s with %s', (code, kind, leavesPage) => {
-      expect(reactionTo({ code })).toEqual({ kind, leavesPage });
+      ['SALES_REP_CUSTOMER_GONE', 'sales-rep-picker'],
+      ['SALES_REP_INACTIVE', 'sales-rep-picker'],
+      ['SALES_REP_SESSION_UNAVAILABLE', 'sales-rep-retry'],
+    ])('answers %s with %s', (code, kind) => {
+      expect(reactionTo({ code })).toEqual({ kind });
     });
 
     it('keeps its row when the data carries more fields', () => {
@@ -152,10 +151,7 @@ describe('api-refusal', () => {
       const { target, react } = watched(async () => response);
 
       expect(await target.fetch('/api/orders')).toBe(response);
-      expect(react).toHaveBeenCalledExactlyOnceWith({
-        kind: 'sign-in',
-        leavesPage: true,
-      });
+      expect(react).toHaveBeenCalledExactlyOnceWith({ kind: 'sign-in' });
       expect((await response.json()).data.code).toBe('SESSION_EXPIRED');
     });
 
@@ -242,10 +238,11 @@ describe('api-refusal', () => {
   });
 
   describe('createRefusalReactor', () => {
-    const signIn: ApiRefusalReaction = { kind: 'sign-in', leavesPage: true };
+    const signIn: ApiRefusalReaction = { kind: 'sign-in' };
+    const retry: ApiRefusalReaction = { kind: 'sales-rep-retry' };
 
     it('leaves the page once, also for refusals that arrive together', async () => {
-      const leave = vi.fn();
+      const leave = vi.fn(() => true);
       const reactor = createRefusalReactor({ 'sign-in': leave });
       const target = { fetch: (async () => sessionExpired()) as typeof fetch };
       watchApiResponses(target, { origin: () => ORIGIN, react: reactor.react });
@@ -257,36 +254,48 @@ describe('api-refusal', () => {
       expect(leave).toHaveBeenCalledOnce();
     });
 
-    it('lets a reaction that may stay run every time, and never take the leaving turn', () => {
-      const leave = vi.fn();
-      const retry = vi.fn();
+    it('stays open to the next refusal when a handler stayed', () => {
+      const stay = vi.fn(() => false);
+      const leave = vi.fn(() => true);
       const reactor = createRefusalReactor({
+        'sales-rep-retry': stay,
         'sign-in': leave,
-        'sales-rep-retry': retry,
       });
-      const stay: ApiRefusalReaction = {
-        kind: 'sales-rep-retry',
-        leavesPage: false,
-      };
 
-      reactor.react(stay);
-      reactor.react(stay);
+      reactor.react(retry);
+      reactor.react(retry);
+      reactor.react(signIn);
       reactor.react(signIn);
 
-      expect(retry).toHaveBeenCalledTimes(2);
+      expect(stay).toHaveBeenCalledTimes(2);
       expect(leave).toHaveBeenCalledOnce();
     });
 
-    it('does nothing for a reaction it has no handler for', () => {
-      const reactor = createRefusalReactor({ 'sign-in': vi.fn() });
+    it('drops every reaction once a handler left, whatever its kind', () => {
+      const leave = vi.fn(() => true);
+      const stay = vi.fn(() => false);
+      const reactor = createRefusalReactor({
+        'sign-in': leave,
+        'sales-rep-retry': stay,
+      });
 
-      expect(() =>
-        reactor.react({ kind: 'sales-rep-picker', leavesPage: true }),
-      ).not.toThrow();
+      reactor.react(signIn);
+      reactor.react(retry);
+
+      expect(stay).not.toHaveBeenCalled();
+    });
+
+    it('does nothing for a reaction it has no handler for, and stays open', () => {
+      const leave = vi.fn(() => true);
+      const reactor = createRefusalReactor({ 'sign-in': leave });
+
+      expect(() => reactor.react({ kind: 'sales-rep-picker' })).not.toThrow();
+      reactor.react(signIn);
+      expect(leave).toHaveBeenCalledOnce();
     });
 
     it('leaves again after a reset (a page restored from the back-forward cache)', () => {
-      const leave = vi.fn();
+      const leave = vi.fn(() => true);
       const reactor = createRefusalReactor({ 'sign-in': leave });
 
       reactor.react(signIn);

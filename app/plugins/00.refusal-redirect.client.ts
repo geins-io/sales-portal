@@ -15,10 +15,10 @@ export default defineNuxtPlugin({
   name: 'refusal-redirect',
   enforce: 'pre',
   setup(nuxtApp) {
-    // A refused rep session reloads the page at most once per page life.
-    let reloadedBefore = false;
     const currentPath = () => nuxtApp.$router.currentRoute.value.path;
 
+    // Each handler answers whether it left the page; once one has, the
+    // reactor drops the rest for this page life.
     const reactor = createRefusalReactor({
       'sign-in': () => {
         const route = nuxtApp.$router.currentRoute.value;
@@ -27,25 +27,27 @@ export default defineNuxtPlugin({
           loginPath: `${prefix}/login`,
           currentPath: route.fullPath,
         });
-        if (target) window.location.assign(target);
+        if (!target) return false;
+        window.location.assign(target);
+        return true;
       },
+      // On the picker already, a reload shows what the server now holds: the
+      // inactive card, or the lost customer.
       'sales-rep-picker': () => {
         const picker = pickerPathFor(currentPath());
-        if (currentPath() !== picker) window.location.assign(picker);
+        if (currentPath() === picker) window.location.reload();
+        else window.location.assign(picker);
+        return true;
       },
       'sales-rep-retry': () => {
-        if (!retryReloads({ currentPath: currentPath(), reloadedBefore })) {
-          return;
-        }
-        reloadedBefore = true;
+        if (!retryReloads(currentPath())) return false;
         window.location.reload();
+        return true;
       },
     });
 
     window.addEventListener('pageshow', (event) => {
-      if (!event.persisted) return;
-      reactor.reset();
-      reloadedBefore = false;
+      if (event.persisted) reactor.reset();
     });
 
     watchApiResponses(window, {

@@ -133,6 +133,33 @@ test.describe('A refused call inside an open page', () => {
     await context.addCookies([{ ...refresh!, value: 'not-a-refresh-token' }]);
   }
 
+  /**
+   * The page itself loads sign-in, encoded as `buildLoginRedirect` writes it;
+   * the route middleware's navigation writes the same path unencoded, so the
+   * request tells the two apart. The URL bar cannot: once the sign-in page
+   * hydrates, Nuxt's router rewrites it to its own unencoded form.
+   */
+  async function expectSignInWithWayBack(
+    page: Page,
+    wayBack: string,
+    act: () => Promise<unknown>,
+  ) {
+    const signIn = `/se/sv/login?redirect=${encodeURIComponent(wayBack)}`;
+    const loaded = page.waitForRequest(
+      (request) =>
+        request.isNavigationRequest() &&
+        new URL(request.url()).pathname + new URL(request.url()).search ===
+          signIn,
+    );
+    await act();
+    await loaded;
+    await expect(page).toHaveURL(
+      (url) =>
+        url.pathname === '/se/sv/login' &&
+        url.searchParams.get('redirect') === wayBack,
+    );
+  }
+
   test('a $fetch call sends the buyer to sign-in with the way back', async ({
     page,
   }) => {
@@ -142,10 +169,8 @@ test.describe('A refused call inside an open page', () => {
     await expect(save).toBeEnabled();
 
     await breakSession(page);
-    await save.click();
-
-    await expect(page).toHaveURL(
-      /\/se\/sv\/login\?redirect=%2Fse%2Fsv%2Fportal%2Faccount$/,
+    await expectSignInWithWayBack(page, '/se/sv/portal/account', () =>
+      save.click(),
     );
   });
 
@@ -158,10 +183,8 @@ test.describe('A refused call inside an open page', () => {
     await expect(drafts).toBeVisible();
 
     await breakSession(page);
-    await drafts.click();
-
-    await expect(page).toHaveURL(
-      /\/se\/sv\/login\?redirect=%2Fse%2Fsv%2Fportal%2Fquotations$/,
+    await expectSignInWithWayBack(page, '/se/sv/portal/quotations', () =>
+      drafts.click(),
     );
   });
 });
