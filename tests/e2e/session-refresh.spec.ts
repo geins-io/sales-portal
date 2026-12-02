@@ -3,6 +3,7 @@ import {
   hasE2ECredentials,
   login,
   outOfScope,
+  signedInState,
   waitForHydration,
 } from './helpers';
 import { apiGet } from './api-call';
@@ -111,5 +112,56 @@ test.describe('Session refresh', () => {
     expect(response.status()).toBe(401);
     expect((await response.json())?.data?.code).toBe('SESSION_EXPIRED');
     await request.dispose();
+  });
+});
+
+test.describe('A refused call inside an open page', () => {
+  test.use({ storageState: signedInState });
+
+  /**
+   * What the browser holds once the session can no longer be renewed. The
+   * broken refresh cookie lives only in this test's own browser context, so
+   * the stored session's real refresh token is never sent and stays usable.
+   */
+  async function breakSession(page: Page) {
+    const context = page.context();
+    const refresh = (await context.cookies()).find(
+      (c) => c.name === 'refresh_token',
+    );
+    expect(refresh, 'the stored session has no refresh cookie').toBeDefined();
+    await context.clearCookies({ name: 'auth_token' });
+    await context.addCookies([{ ...refresh!, value: 'not-a-refresh-token' }]);
+  }
+
+  test('a $fetch call sends the buyer to sign-in with the way back', async ({
+    page,
+  }) => {
+    await page.goto('/se/sv/portal/account');
+    await waitForHydration(page);
+    const save = page.getByTestId('account-save-button');
+    await expect(save).toBeEnabled();
+
+    await breakSession(page);
+    await save.click();
+
+    await expect(page).toHaveURL(
+      /\/se\/sv\/login\?redirect=%2Fse%2Fsv%2Fportal%2Faccount$/,
+    );
+  });
+
+  test('a useFetch refetch sends the buyer to sign-in with the way back', async ({
+    page,
+  }) => {
+    await page.goto('/se/sv/portal/quotations');
+    await waitForHydration(page);
+    const drafts = page.getByTestId('quotations-filter-drafts');
+    await expect(drafts).toBeVisible();
+
+    await breakSession(page);
+    await drafts.click();
+
+    await expect(page).toHaveURL(
+      /\/se\/sv\/login\?redirect=%2Fse%2Fsv%2Fportal%2Fquotations$/,
+    );
   });
 });
