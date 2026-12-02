@@ -974,10 +974,19 @@ Tabs share the session cookies. Every write to our own `/api/` routes carries
 answers 409 `IDENTITY_CHANGED`, naming who is signed in now, when the cookies
 hold another identity, so a tab showing customer A never writes for customer B.
 A request without the header, with no decided session, or with an expired
-sign-in passes: it is a safety net, not access control. The page shows a
-blocking dialog (`AuthIdentityChangedDialog`); `identity-watch.client.ts` also
-tells it without a click, by a `BroadcastChannel` and a check when it becomes
-visible or comes back with Back.
+sign-in passes: it is a safety net, not access control. For the same cookies,
+the identity `/api/auth/me` renders and the one the guard and
+`/api/auth/identity` compare with are always the same, so a page never
+disagrees with itself; `tests/server/page-identity-agrees-with-itself.test.ts`
+runs every session state through both. `identity-watch.client.ts`
+also tells the page without a click, by a `BroadcastChannel` and a check when
+it becomes visible or comes back with Back.
+
+A page signed out in another tab reloads in place at once, also in a hidden
+tab: a public page then shows signed out, a portal page goes to sign-in. The
+reloaded page is rendered signed out, so it holds the browser's identity and
+nothing tells it to reload again. Someone else signed in, or another customer,
+gets a blocking dialog (`AuthIdentityChangedDialog`) that names them.
 
 ### Rate Limiting
 
