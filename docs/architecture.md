@@ -106,8 +106,8 @@ The Sales Portal is a multi-tenant storefront application built on Nuxt 4, desig
 │   │   ├── quote-status.ts        # One map: quote status → Badge variant and label key
 │   │   └── logger.ts              # Client-side structured logging
 │   └── plugins/
+│       ├── 00.refusal-redirect.client.ts # window.fetch watcher — SESSION_EXPIRED → sign-in, with the way back
 │       ├── auth-init.ts        # Early auth session check (parallel with tenant)
-│       ├── auth-redirect.client.ts # Global $fetch interceptor — SESSION_EXPIRED → /login redirect
 │       ├── cart-init.ts        # SSR cart hydration; client reuses Nuxt payload
 │       ├── cms-preview-listener.client.ts # PostMessage listener for CMS Studio iframe preview
 │       ├── error-context.ts    # Sentry tenant/user context + navigation breadcrumbs
