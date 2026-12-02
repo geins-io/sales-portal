@@ -15,13 +15,8 @@ const store = useIdentityChangeStore();
 /** The new identity's name, never the previous one's. */
 const texts = computed(() => {
   const now = store.now;
-  if (!now) return null;
-  if (now.kind === 'signed-out') {
-    return {
-      title: t('identity_change.signed_out'),
-      button: t('identity_change.sign_in'),
-    };
-  }
+  // A sign-out elsewhere reloads the page instead.
+  if (!now || now.kind === 'signed-out') return null;
   if (now.kind === 'customer') {
     return now.name
       ? {

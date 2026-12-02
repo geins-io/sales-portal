@@ -1336,8 +1336,6 @@
     "signed_in_as": "Du är nu inloggad som {name} i en annan flik",
     "signed_in_unnamed": "Du är nu inloggad som någon annan i en annan flik",
     "continue_as": "Fortsätt som {name}",
-    "signed_out": "Du har loggats ut i en annan flik",
-    "sign_in": "Logga in",
     "continue": "Fortsätt"
   }
 }

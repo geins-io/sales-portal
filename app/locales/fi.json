@@ -1336,8 +1336,6 @@
     "signed_in_as": "Olet nyt kirjautunut toisessa välilehdessä käyttäjänä {name}",
     "signed_in_unnamed": "Olet nyt kirjautunut toisessa välilehdessä toisena käyttäjänä",
     "continue_as": "Jatka käyttäjänä {name}",
-    "signed_out": "Sinut on kirjattu ulos toisessa välilehdessä",
-    "sign_in": "Kirjaudu sisään",
     "continue": "Jatka"
   }
 }

@@ -1336,8 +1336,6 @@
     "signed_in_as": "Du er nå logget inn som {name} i en annen fane",
     "signed_in_unnamed": "Du er nå logget inn som noen andre i en annen fane",
     "continue_as": "Fortsett som {name}",
-    "signed_out": "Du har blitt logget ut i en annen fane",
-    "sign_in": "Logg inn",
     "continue": "Fortsett"
   }
 }

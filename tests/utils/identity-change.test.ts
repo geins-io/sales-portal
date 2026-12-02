@@ -4,31 +4,43 @@ import {
   identityChangeAction,
 } from '../../app/utils/identity-change';
 
+const fresh = {
+  left: false,
+  renderedAnon: false,
+  fromHistory: false,
+  signedOut: false,
+};
+
 describe('identityChangeAction', () => {
-  it('ignores every change after the first in a page life', () => {
+  it('ignores every change once the page is leaving: one reload, never two', () => {
     expect(
       identityChangeAction({
-        reacted: true,
+        left: true,
         renderedAnon: true,
         fromHistory: true,
+        signedOut: true,
       }),
     ).toBe('ignore');
-    expect(
-      identityChangeAction({
-        reacted: true,
-        renderedAnon: false,
-        fromHistory: false,
-      }),
-    ).toBe('ignore');
+    expect(identityChangeAction({ ...fresh, left: true })).toBe('ignore');
   });
+
+  it.each([
+    [{ renderedAnon: false, fromHistory: false }],
+    [{ renderedAnon: false, fromHistory: true }],
+    [{ renderedAnon: true, fromHistory: false }],
+    [{ renderedAnon: true, fromHistory: true }],
+  ])(
+    'reloads a page signed out elsewhere silently, never asking: %j',
+    (state) => {
+      expect(
+        identityChangeAction({ ...fresh, ...state, signedOut: true }),
+      ).toBe('reload');
+    },
+  );
 
   it('reloads a page rendered anonymous that came back from history, silently', () => {
     expect(
-      identityChangeAction({
-        reacted: false,
-        renderedAnon: true,
-        fromHistory: true,
-      }),
+      identityChangeAction({ ...fresh, renderedAnon: true, fromHistory: true }),
     ).toBe('reload');
   });
 
@@ -36,55 +48,30 @@ describe('identityChangeAction', () => {
     [{ renderedAnon: true, fromHistory: false }],
     [{ renderedAnon: false, fromHistory: true }],
     [{ renderedAnon: false, fromHistory: false }],
-  ])('opens the dialog otherwise: %j', (state) => {
-    expect(identityChangeAction({ reacted: false, ...state })).toBe('dialog');
+  ])('opens the dialog for someone signed in now: %j', (state) => {
+    expect(identityChangeAction({ ...fresh, ...state })).toBe('dialog');
   });
 });
 
 describe('continueTarget', () => {
-  const PATH = '/se/sv/portal/orders/123';
-
-  it.each([
-    [{ kind: 'customer', companyId: '4', name: 'B AB' }],
-    [{ kind: 'buyer', name: 'b@example.com' }],
-    [{ kind: 'rep', name: 'rep@example.com' }],
-  ] as const)(
-    'goes to the portal start for a page rendered signed in, never the same URL: %j',
-    (now) => {
-      expect(
-        continueTarget(now, { renderedAnon: false, currentPath: PATH }),
-      ).toEqual({ assign: '/se/sv/portal' });
-    },
-  );
-
-  it('goes to sign-in, back to the portal start, after a sign-out', () => {
+  it('goes to the portal start for a page rendered signed in, never the same URL', () => {
     expect(
-      continueTarget(
-        { kind: 'signed-out' },
-        { renderedAnon: false, currentPath: PATH },
-      ),
-    ).toEqual({ assign: '/se/sv/login?redirect=%2Fse%2Fsv%2Fportal' });
+      continueTarget({
+        renderedAnon: false,
+        currentPath: '/se/sv/portal/orders/123',
+      }),
+    ).toEqual({ assign: '/se/sv/portal' });
   });
 
   it('works on a path with no market and locale', () => {
-    expect(
-      continueTarget(
-        { kind: 'signed-out' },
-        { renderedAnon: false, currentPath: '/x' },
-      ),
-    ).toEqual({ assign: '/login?redirect=%2Fportal' });
+    expect(continueTarget({ renderedAnon: false, currentPath: '/x' })).toEqual({
+      assign: '/portal',
+    });
   });
 
-  it.each([
-    [{ kind: 'customer', companyId: '4', name: 'B AB' }],
-    [{ kind: 'buyer', name: 'b@example.com' }],
-    [{ kind: 'signed-out' }],
-  ] as const)(
-    'reloads the same URL for a page rendered anonymous, whatever the change: %j',
-    (now) => {
-      expect(
-        continueTarget(now, { renderedAnon: true, currentPath: '/se/sv/p/x' }),
-      ).toEqual({ reload: true });
-    },
-  );
+  it('reloads the same URL for a page rendered anonymous', () => {
+    expect(
+      continueTarget({ renderedAnon: true, currentPath: '/se/sv/p/x' }),
+    ).toEqual({ reload: true });
+  });
 });

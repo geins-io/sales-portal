@@ -51,7 +51,7 @@ beforeEach(() => {
 
 describe('AuthIdentityChangedDialog', () => {
   it('is closed until the identity changed', () => {
-    expect(mounted(null).find('[data-testid="content"]').exists()).toBe(false);
+    expect(mounted(null).find('h2').exists()).toBe(false);
   });
 
   it.each([
@@ -71,11 +71,6 @@ describe('AuthIdentityChangedDialog', () => {
       'identity_change.continue_as rep@example.com',
     ],
     [
-      { kind: 'signed-out' },
-      'identity_change.signed_out',
-      'identity_change.sign_in',
-    ],
-    [
       { kind: 'customer', companyId: '4', name: '' },
       'identity_change.customer_unnamed',
       'identity_change.continue',
@@ -92,8 +87,12 @@ describe('AuthIdentityChangedDialog', () => {
     expect(wrapper.find('button').text()).toBe(button);
   });
 
+  it('never opens for a sign-out: that page reloads instead', () => {
+    expect(mounted({ kind: 'signed-out' }).find('h2').exists()).toBe(false);
+  });
+
   it('cannot be dismissed: no close button, no Escape, no click outside', () => {
-    const wrapper = mounted({ kind: 'signed-out' });
+    const wrapper = mounted({ kind: 'buyer', name: 'b@example.com' });
     const content = wrapper.findComponent(stubs.DialogContent);
 
     expect(contentProps[0]?.showCloseButton).toBe(false);

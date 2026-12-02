@@ -1336,8 +1336,6 @@
     "signed_in_as": "Sie sind jetzt in einem anderen Tab als {name} angemeldet",
     "signed_in_unnamed": "Sie sind jetzt in einem anderen Tab als jemand anderes angemeldet",
     "continue_as": "Weiter als {name}",
-    "signed_out": "Sie wurden in einem anderen Tab abgemeldet",
-    "sign_in": "Anmelden",
     "continue": "Weiter"
   }
 }

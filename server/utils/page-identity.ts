@@ -77,6 +77,14 @@ export function pageIdentityOf(token: string | undefined): string | null {
  * The identity a page rendered now is for, as `/api/auth/me` answers it. A
  * refused customer session renders the rep's own pair; an expired sign-in
  * renders none, so nothing it sends is compared.
+ *
+ * Must agree with `currentPageToken` for the same cookies, or a page is told
+ * another tab changed who is signed in when nothing did. Guarded by
+ * tests/server/page-identity-agrees-with-itself.test.ts. A reload after a
+ * sign-out cannot loop because of that, and because a page with no auth
+ * cookie renders `anon` (tests/server/identity-signed-out-roundtrip.test.ts)
+ * and a signed-in page is never kept by a shared cache (cache-headers.test.ts,
+ * "marks a page request with a session as uncacheable").
  */
 export function renderedIdentityOf(event: H3Event): string | null {
   const session = event.context.session;
@@ -92,6 +100,9 @@ export function renderedIdentityOf(event: H3Event): string | null {
  * no session was decided, or the sign-in expired (the route answers
  * `SESSION_EXPIRED` as before). Throws the refusal of a rep's customer session
  * that cannot speak, which is what the route would answer.
+ *
+ * Must agree with `renderedIdentityOf` for the same cookies; guarded by
+ * tests/server/page-identity-agrees-with-itself.test.ts.
  */
 export function currentPageToken(
   event: H3Event,

@@ -8,6 +8,7 @@ import {
 let clock = 0;
 let own: string | null = 'p.c';
 let done = false;
+let dialogOpen = false;
 const check = vi.fn<() => Promise<IdentityCheck>>();
 const markFromHistory = vi.fn();
 const unchanged = vi.fn();
@@ -20,6 +21,7 @@ function watch() {
     markFromHistory,
     unchanged,
     done: () => done,
+    dialogOpen: () => dialogOpen,
     post,
     now: () => clock,
   });
@@ -29,6 +31,7 @@ beforeEach(() => {
   clock = 100_000;
   own = 'p.c';
   done = false;
+  dialogOpen = false;
   check.mockReset().mockResolvedValue('unchanged');
   markFromHistory.mockReset();
   unchanged.mockReset();
@@ -110,6 +113,14 @@ describe('createIdentityWatch', () => {
         expect(check).not.toHaveBeenCalled();
       },
     );
+
+    it('checks an announcement of its own identity while its dialog is open', async () => {
+      dialogOpen = true;
+
+      await watch().message({ identity: 'p.c' });
+
+      expect(check).toHaveBeenCalledOnce();
+    });
 
     it('does nothing while its own identity is unknown', async () => {
       own = null;

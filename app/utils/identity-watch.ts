@@ -15,8 +15,10 @@ export function createIdentityWatch(deps: {
   check: () => Promise<IdentityCheck>;
   markFromHistory: () => void;
   unchanged: () => void;
-  /** The page has reacted; nothing more to learn. */
+  /** The page is leaving; nothing more to learn. */
   done: () => boolean;
+  /** The dialog is open: even the page's own identity, announced, may close it. */
+  dialogOpen: () => boolean;
   post: (message: { identity: string }) => void;
   now: () => number;
 }) {
@@ -50,7 +52,8 @@ export function createIdentityWatch(deps: {
     async message(data: unknown): Promise<void> {
       const own = deps.pageIdentity();
       const identity = (data as { identity?: unknown } | null)?.identity;
-      if (!own || typeof identity !== 'string' || identity === own) return;
+      if (!own || typeof identity !== 'string') return;
+      if (identity === own && !deps.dialogOpen()) return;
       await run();
     },
     announce(): void {

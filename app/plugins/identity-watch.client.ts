@@ -37,7 +37,8 @@ export default defineNuxtPlugin({
       check: checkIdentity,
       markFromHistory: () => change.markFromHistory(),
       unchanged: () => change.unchanged(),
-      done: () => change.reacted,
+      done: () => change.left,
+      dialogOpen: () => change.now !== null,
       post: (message) => {
         if (channel.isSupported.value) channel.post(message);
       },
