@@ -42,8 +42,8 @@ vi.mock('../../../../server/utils/rate-limiter', () => ({
 }));
 
 const mockSetAuthCookies = vi.fn();
-const mockClearSalesRepSessionCookie = vi.fn();
-vi.stubGlobal('clearSalesRepSessionCookie', mockClearSalesRepSessionCookie);
+const mockClearSalesRepCookies = vi.fn();
+vi.stubGlobal('clearSalesRepCookies', mockClearSalesRepCookies);
 vi.stubGlobal('clearSpoofedByCookie', vi.fn());
 vi.stubGlobal('expirePartitionedAuthToken', vi.fn());
 vi.stubGlobal('setAuthCookies', mockSetAuthCookies);
@@ -514,7 +514,7 @@ describe('POST /api/auth/login', () => {
         eventWithChannelSettings({ channelId: '1|se', defaultMarket: 'se' }),
       );
 
-      expect(mockClearSalesRepSessionCookie).toHaveBeenCalledTimes(1);
+      expect(mockClearSalesRepCookies).toHaveBeenCalledTimes(1);
     });
 
     it('settles the cart of a rep who also buys for their own company, as for a buyer', async () => {

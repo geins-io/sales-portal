@@ -134,4 +134,75 @@ describe('SalesRepChooseCustomer', () => {
 
     expect(wrapper.findComponent(PickerStub).exists()).toBe(false);
   });
+
+  describe('a rep whose access ended', () => {
+    it('says the rep account is not active, with sign-out only', async () => {
+      const store = useAuthStore();
+      store.salesRep = REP;
+      store.salesRepInactive = true;
+      const wrapper = mountComponent(SalesRepChooseCustomer, {
+        global: { stubs },
+      });
+
+      const card = wrapper.find('[data-testid="sales-rep-inactive"]');
+      expect(card.find('h1').text()).toBe('sales_rep.inactive.title');
+      expect(card.text()).toContain('sales_rep.inactive.text');
+      expect(wrapper.findComponent(PickerStub).exists()).toBe(false);
+
+      await card.find('[data-testid="sales-rep-sign-out"]').trigger('click');
+      expect(card.find('[data-testid="sales-rep-sign-out"]').text()).toBe(
+        'sales_rep.inactive.sign_out',
+      );
+      expect(mockLogout).toHaveBeenCalledTimes(1);
+    });
+
+    it('says which customer could not be opened, above the picker', () => {
+      const store = useAuthStore();
+      store.salesRep = REP;
+      store.salesRepRefusal = 'SALES_REP_SESSION_UNAVAILABLE';
+      store.salesRepRefusedCompany = {
+        companyId: '3',
+        name: 'Example Industri AB',
+      };
+      const wrapper = mountComponent(SalesRepChooseCustomer, {
+        global: { stubs },
+      });
+
+      const notice = wrapper.find(
+        '[data-testid="sales-rep-session-unavailable"]',
+      );
+      expect(notice.attributes('role')).toBe('alert');
+      expect(notice.text()).toBe(
+        'sales_rep.session.unavailable Example Industri AB',
+      );
+      expect(wrapper.findComponent(PickerStub).exists()).toBe(true);
+    });
+
+    it('says it without a name when the name is not known', () => {
+      const store = useAuthStore();
+      store.salesRep = REP;
+      store.salesRepRefusal = 'SALES_REP_SESSION_UNAVAILABLE';
+      const wrapper = mountComponent(SalesRepChooseCustomer, {
+        global: { stubs },
+      });
+
+      expect(
+        wrapper.find('[data-testid="sales-rep-session-unavailable"]').text(),
+      ).toBe('sales_rep.session.unavailable_unnamed');
+    });
+
+    it('shows no notice to a rep with nothing refused', () => {
+      useAuthStore().salesRep = REP;
+      const wrapper = mountComponent(SalesRepChooseCustomer, {
+        global: { stubs },
+      });
+
+      expect(
+        wrapper.find('[data-testid="sales-rep-session-unavailable"]').exists(),
+      ).toBe(false);
+      expect(wrapper.find('[data-testid="sales-rep-inactive"]').exists()).toBe(
+        false,
+      );
+    });
+  });
 });

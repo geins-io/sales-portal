@@ -42,6 +42,7 @@ const mockGetMarketCookie = vi.fn();
 vi.mock('../../../../server/utils/cookies', () => ({
   setMarketCookie: (...args: unknown[]) => mockSetMarketCookie(...args),
   getMarketCookie: (...args: unknown[]) => mockGetMarketCookie(...args),
+  getSalesRepCompanyCookie: () => null,
 }));
 
 // ---------------------------------------------------------------------------
@@ -54,6 +55,11 @@ const mockClearAuthCookies = vi.fn();
 const mockGetSpoofedByCookie = vi.fn();
 
 vi.stubGlobal('optionalAuth', mockOptionalAuth);
+// The refused state has its own tests: me-rep-refused.test.ts.
+vi.stubGlobal(
+  'resolveSession',
+  async (event: import('h3').H3Event) => event.context.session,
+);
 vi.stubGlobal('getPreviewCookie', mockGetPreviewCookie);
 vi.stubGlobal('getAuthCookies', mockGetAuthCookies);
 vi.stubGlobal('clearAuthCookies', mockClearAuthCookies);

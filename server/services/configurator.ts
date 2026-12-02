@@ -171,7 +171,7 @@ export interface ConfiguratorBackend {
 export { resolveConfiguratorBackendName, type ConfiguratorBackendName };
 
 export function buildConfiguratorContext(event: H3Event): ConfiguratorContext {
-  const authToken = getSessionToken(event);
+  const authToken = sessionTokenOrRefuse(event);
   return {
     hostname: event.context.tenant?.hostname ?? '',
     ...(authToken ? { userToken: authToken } : {}),

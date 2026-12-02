@@ -30,12 +30,14 @@ vi.mock('../../../../server/services/auth', () => ({
 // The cookie helpers and the session lookup run for real, so the test sees
 // which cookies go and which token the route reads.
 const cookies = await import('../../../../server/utils/cookies');
-const { getSessionToken } = await import('../../../../server/utils/session');
+const { getSessionToken, sessionTokenOrRefuse } =
+  await import('../../../../server/utils/session');
 vi.stubGlobal('clearAuthCookies', cookies.clearAuthCookies);
 vi.stubGlobal('clearSpoofedByCookie', cookies.clearSpoofedByCookie);
 vi.stubGlobal('clearCartCookie', cookies.clearCartCookie);
 vi.stubGlobal('getCartCookie', cookies.getCartCookie);
 vi.stubGlobal('getSessionToken', getSessionToken);
+vi.stubGlobal('sessionTokenOrRefuse', sessionTokenOrRefuse);
 
 const handler = (await import('../../../../server/api/auth/logout.post'))
   .default;

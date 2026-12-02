@@ -64,8 +64,10 @@ vi.mock('../../server/services/auth', () => ({
 
 const { requireAuth, optionalAuth, resolveSession, EXPIRES_SOON_SECONDS } =
   await import('../../server/utils/auth');
-const { getSessionToken } = await import('../../server/utils/session');
+const { getSessionToken, sessionTokenOrRefuse } =
+  await import('../../server/utils/session');
 vi.stubGlobal('getSessionToken', getSessionToken);
+vi.stubGlobal('sessionTokenOrRefuse', sessionTokenOrRefuse);
 const { buildRequestContext } = await import('../../server/services/_sdk');
 const { getRequestIdentity, hasUserToken, hashToken, ANONYMOUS_IDENTITY } =
   await import('../../server/utils/request-identity');
@@ -609,21 +611,6 @@ describe("a rep's customer session", () => {
     });
   });
 
-  it('never renews a session close to its end', async () => {
-    const sessionToken = customer(30);
-    const event = makeEvent({
-      auth_token: own(),
-      refresh_token: nextRefresh(),
-      sales_rep_session: sessionToken,
-    });
-
-    await resolveSession(event);
-
-    expect(refreshMock).not.toHaveBeenCalled();
-    expect(getSessionToken(event)).toBe(sessionToken);
-    expect(event.response).toEqual({});
-  });
-
   it('drops a session another login started and speaks with the own token', async () => {
     const ownToken = own();
     const event = makeEvent({
@@ -654,20 +641,6 @@ describe("a rep's customer session", () => {
     await resolveSession(event);
 
     expect(getSessionToken(event)).toBe(buyerToken);
-    expect(event.response).toEqual({ sales_rep_session: null });
-  });
-
-  it('drops a session whose hour is over', async () => {
-    const ownToken = own();
-    const event = makeEvent({
-      auth_token: ownToken,
-      refresh_token: nextRefresh(),
-      sales_rep_session: customer(-1),
-    });
-
-    await resolveSession(event);
-
-    expect(getSessionToken(event)).toBe(ownToken);
     expect(event.response).toEqual({ sales_rep_session: null });
   });
 
@@ -721,11 +694,12 @@ describe("a rep's customer session", () => {
     });
     expect(getSessionToken(event)).toBe(sessionToken);
 
-    const stray = makeEvent({
+    // Renewal and its refusals: rep-session-renewal.test.ts.
+    const expired = makeEvent({
       auth_token: own(),
       sales_rep_session: customer(-1),
     });
-    expect(getSessionToken(stray)).not.toBe(customer(-1));
-    expect(stray.response).toEqual({});
+    expect(getSessionToken(expired)).toBeUndefined();
+    expect(expired.response).toEqual({});
   });
 });

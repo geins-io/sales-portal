@@ -60,7 +60,9 @@ const mockGetCartCookie = vi.fn();
 const mockClearCartCookie = vi.fn();
 vi.stubGlobal('getCartCookie', mockGetCartCookie);
 vi.stubGlobal('clearCartCookie', mockClearCartCookie);
-vi.stubGlobal('getSessionToken', vi.fn().mockReturnValue('auth-token-abc'));
+const stubSessionToken = vi.fn().mockReturnValue('auth-token-abc');
+vi.stubGlobal('getSessionToken', stubSessionToken);
+vi.stubGlobal('sessionTokenOrRefuse', stubSessionToken);
 
 // requireAuth — auto-imported from server/utils/auth
 const mockRequireAuth = vi.fn();

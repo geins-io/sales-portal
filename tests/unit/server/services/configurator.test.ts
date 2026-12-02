@@ -55,6 +55,12 @@ vi.stubGlobal(
     (mockGetAuthCookies(...args) as { authToken?: string } | undefined)
       ?.authToken,
 );
+vi.stubGlobal(
+  'sessionTokenOrRefuse',
+  (...args: unknown[]) =>
+    (mockGetAuthCookies(...args) as { authToken?: string } | undefined)
+      ?.authToken,
+);
 
 const EVENT = {} as Parameters<typeof getConfiguratorBackend>[0];
 const CTX: ConfiguratorContext = { hostname: 'tenant.example.com' };

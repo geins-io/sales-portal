@@ -1,12 +1,35 @@
 import type { H3Event } from 'h3';
+import type { AuthResponse } from '@geins/types';
+import type {
+  SalesRepRefusalCode,
+  SalesRepStanding,
+} from '#shared/types/identity-refusal';
 import type { SalesRepProfile } from '#shared/types/sales-rep';
 import * as authService from '../../services/auth';
 import { getSalesRep } from '../../services/sales-rep';
 import { resolveBuyerMarket } from '../../utils/buyer-market-resolver';
+import { getSalesRepCompanyCookie } from '../../utils/cookies';
+import { appErrorCodeOf } from '../../utils/errors';
 import { logger } from '../../utils/logger';
-import { salesRepClaimsOf } from '../../utils/sales-rep';
+import { requireOwnSignIn, salesRepClaimsOf } from '../../utils/sales-rep';
+import { recordEndedSession } from '../../utils/sales-rep-renewal';
+import type { AuthTokens, SessionState } from '../../utils/session';
 
-/** The rep's profile, or null when the call failed or Geins answered none. */
+type RefusedSession = Extract<SessionState, { status: 'refused' }>;
+
+/** Geins refused the rep's customer session itself, not just this read. */
+function refusalOf(error: unknown): SalesRepRefusalCode | null {
+  const code = appErrorCodeOf(error);
+  return code === ErrorCode.SALES_REP_CUSTOMER_GONE ||
+    code === ErrorCode.SALES_REP_INACTIVE
+    ? code
+    : null;
+}
+
+/**
+ * The rep's profile, or null when the call failed or Geins answered none.
+ * Throws when Geins refused the customer session the token speaks for.
+ */
 async function salesRepFor(
   event: H3Event,
   token: string,
@@ -18,6 +41,7 @@ async function salesRepFor(
       hostname: event.context.tenant?.hostname,
     });
   } catch (error) {
+    if (refusalOf(error)) throw error;
     logger.warn('[sales-rep] salesRep read failed', {
       hostname: event.context.tenant?.hostname,
       error: error instanceof Error ? error.message : String(error),
@@ -36,10 +60,18 @@ const NAME_CLAIM = 'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name';
 async function customerSession(event: H3Event, token: string) {
   const payload = decodeJwtPayload(token) ?? {};
   const exp = Number(payload.exp);
-  const [market, salesRep] = await Promise.all([
-    resolveBuyerMarket(event, token).catch(() => null),
-    salesRepFor(event, token),
-  ]);
+  let salesRep: SalesRepProfile | null;
+  let market: string | null;
+  try {
+    [market, salesRep] = await Promise.all([
+      resolveBuyerMarket(event, token).catch(() => null),
+      salesRepFor(event, token),
+    ]);
+  } catch (error) {
+    const code = refusalOf(error);
+    if (!code) throw error;
+    return refusedInSession(event, token, code);
+  }
   const answer = {
     user: {
       username: payload[NAME_CLAIM] as string | undefined,
@@ -81,6 +113,16 @@ export default defineEventHandler(async (event) => {
     };
   }
 
+  const decided = await resolveSession(event);
+  if (decided?.status === 'refused') {
+    return withStanding(
+      event,
+      decided.own,
+      await ownPair(event, decided.own, decided.rotation),
+      refusedStanding(decided.code, decided.company),
+    );
+  }
+
   const tokens = await optionalAuth(event);
 
   if (!tokens) {
@@ -91,12 +133,28 @@ export default defineEventHandler(async (event) => {
     return customerSession(event, tokens.authToken);
   }
 
+  const rotation = decided?.status === 'active' ? decided.rotation : undefined;
+  return withStanding(
+    event,
+    tokens,
+    await ownPair(event, tokens, rotation),
+    {},
+  );
+});
+
+/**
+ * The answer for a sign-in's own pair: a buyer, a rep, or a rep who also
+ * buys. Clears the auth cookies when Geins no longer knows the sign-in.
+ */
+async function ownPair(
+  event: H3Event,
+  tokens: AuthTokens,
+  rotation: AuthResponse | undefined,
+) {
   // crm.auth.getUser renews on its own below EXPIRES_SOON_SECONDS and the new
   // pair would be lost with the response, consuming the browser's refresh
   // token. A request that rotated already holds the user; one that could not
   // rotate a token that close to expiry answers signed out for this load.
-  const session = event.context.session;
-  const rotation = session?.status === 'active' ? session.rotation : undefined;
   if (!rotation && isExpiringSoon(tokens.authToken)) {
     return { user: null };
   }
@@ -146,4 +204,72 @@ export default defineEventHandler(async (event) => {
   clearAuthCookies(event);
 
   return { user: null };
-});
+}
+
+/** What this request refused, named from the session's company. */
+function refusedStanding(
+  code: SalesRepRefusalCode,
+  company: RefusedSession['company'],
+): SalesRepStanding {
+  const ref = { companyId: company.id, name: company.name };
+  return {
+    salesRepRefusal: code,
+    salesRepRefusedCompany: ref,
+    ...(code === 'SALES_REP_CUSTOMER_GONE' ? { salesRepLost: ref } : {}),
+    ...(code === 'SALES_REP_INACTIVE'
+      ? { salesRepInactive: true as const }
+      : {}),
+  };
+}
+
+/** What earlier requests found, kept in the company cookie. */
+function cookieStanding(event: H3Event): SalesRepStanding {
+  const mark = getSalesRepCompanyCookie(event);
+  if (mark?.state === 'lost') {
+    return { salesRepLost: { companyId: mark.id, name: mark.name } };
+  }
+  if (mark?.state === 'inactive') return { salesRepInactive: true };
+  return {};
+}
+
+/**
+ * A rep's answer with what it has to choose again for. On the request that
+ * found the loss, the cookie it carried still says active: this request's
+ * refusal wins over it.
+ */
+function withStanding<T extends object>(
+  event: H3Event,
+  own: AuthTokens,
+  answer: T,
+  refused: SalesRepStanding,
+): T & SalesRepStanding {
+  if (!salesRepClaimsOf(own.authToken) || !('user' in answer) || !answer.user) {
+    return answer;
+  }
+  return { ...answer, ...cookieStanding(event), ...refused };
+}
+
+/**
+ * The session read found the customer session refused: answered from the
+ * rep's own pair, as the next request will be.
+ */
+async function refusedInSession(
+  event: H3Event,
+  token: string,
+  code: SalesRepRefusalCode,
+) {
+  if (code === 'SALES_REP_CUSTOMER_GONE') recordEndedSession(token);
+  const companyId = salesRepClaimsOf(token)?.sessionCompanyId ?? '';
+  const mark = getSalesRepCompanyCookie(event);
+  const company = {
+    id: companyId,
+    name: mark?.id === companyId ? mark.name : null,
+  };
+  const own = await requireOwnSignIn(event);
+  return withStanding(
+    event,
+    own,
+    await ownPair(event, own, undefined),
+    refusedStanding(code, company),
+  );
+}

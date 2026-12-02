@@ -23,7 +23,9 @@ vi.stubGlobal('getCartCookie', mockGetCartCookie);
 vi.stubGlobal('setCartCookie', mockSetCartCookie);
 vi.stubGlobal('clearCartCookie', mockClearCartCookie);
 // The shared quote request check reads the session itself.
-vi.stubGlobal('getSessionToken', vi.fn().mockReturnValue('auth-token'));
+const stubSessionToken = vi.fn().mockReturnValue('auth-token');
+vi.stubGlobal('getSessionToken', stubSessionToken);
+vi.stubGlobal('sessionTokenOrRefuse', stubSessionToken);
 
 const mockRequireAuth = vi.fn();
 vi.stubGlobal('requireAuth', mockRequireAuth);

@@ -107,6 +107,7 @@ vi.stubGlobal('defineEventHandler', (fn: AnyFn) => fn);
 vi.stubGlobal('wrapServiceCall', async (fn: () => Promise<unknown>) => fn());
 const sessionToken = vi.fn<() => string | undefined>(() => undefined);
 vi.stubGlobal('getSessionToken', () => sessionToken());
+vi.stubGlobal('sessionTokenOrRefuse', () => sessionToken());
 
 const rememberCart = vi.fn();
 vi.mock('../../../server/utils/cart-owner', () => ({

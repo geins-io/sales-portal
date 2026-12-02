@@ -51,6 +51,8 @@ export const COOKIE_NAMES = {
   CART_OWNER: 'cart_owner',
   /** Server-only: a rep's customer session token, on top of the rep's own pair. */
   SALES_REP_SESSION: 'sales_rep_session',
+  /** Server-only: the company of that session, `id|active|name`, kept as `lost` or `inactive` once it ends. */
+  SALES_REP_COMPANY: 'sales_rep_company',
   PREVIEW_MODE: 'preview_mode',
   /** Server-only: the Merchant Center preview token, a key to CMS drafts. */
   CMS_PREVIEW_TOKEN: 'cms_preview_token',

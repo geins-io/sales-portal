@@ -1292,6 +1292,7 @@
       "load_failed": "Kundebedriftene kunne ikke hentes.",
       "retry": "Prøv igjen",
       "moved": "{name} er ikke lenger en av kundene dine. Listen er oppdatert.",
+      "moved_unnamed": "Kundebedriften er ikke lenger en av kundene dine. Listen er oppdatert.",
       "open_failed": "Kundebedriften kunne ikke åpnes. Prøv igjen.",
       "access_direct": "Direkte",
       "access_district": "Via distrikt",
@@ -1317,6 +1318,15 @@
     "panel": {
       "title": "Bytt bedrift",
       "description": "Du jobber for {name} nå. Velg en annen kundebedrift."
+    },
+    "inactive": {
+      "title": "Selgerkontoen din er ikke aktiv",
+      "text": "Du kan ikke jobbe for noen kundebedrift akkurat nå. Enten er kontoen din deaktivert, eller så er salgsorganisasjonen din det. Kontakt forhandleren.",
+      "sign_out": "Logg ut"
+    },
+    "session": {
+      "unavailable": "{name} kunne ikke åpnes akkurat nå. Prøv igjen.",
+      "unavailable_unnamed": "Kundebedriften kunne ikke åpnes akkurat nå. Prøv igjen."
     }
   }
 }

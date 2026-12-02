@@ -55,8 +55,7 @@ export function setAuthCookies(
     rememberMe?: boolean;
   },
 ) {
-  const persist =
-    tokens.rememberMe ?? getCookie(event, COOKIE_NAMES.SESSION_ONLY) !== '1';
+  const persist = tokens.rememberMe ?? remembersSignIn(event);
   if (tokens.rememberMe === false) {
     setCookie(event, COOKIE_NAMES.SESSION_ONLY, '1', cookieDefaults());
   } else if (tokens.rememberMe === true) {
@@ -72,6 +71,16 @@ export function setAuthCookies(
   });
 }
 
+/** The sign-in choice already made for this browser: kept, or gone with the session. */
+function remembersSignIn(event: H3Event): boolean {
+  return getCookie(event, COOKIE_NAMES.SESSION_ONLY) !== '1';
+}
+
+/** Kept as long as the refresh token: 30 days, or the browser session without "remember me". */
+function asLongAsTheSignIn(event: H3Event): { maxAge?: number } {
+  return remembersSignIn(event) ? { maxAge: 30 * 24 * 60 * 60 } : {};
+}
+
 export function getAuthCookies(event: H3Event) {
   return {
     authToken: getCookie(event, COOKIE_NAMES.AUTH_TOKEN),
@@ -84,7 +93,7 @@ export function clearAuthCookies(event: H3Event) {
   deleteCookie(event, COOKIE_NAMES.AUTH_TOKEN, { path: '/' });
   deleteCookie(event, COOKIE_NAMES.REFRESH_TOKEN, { path: '/' });
   deleteCookie(event, COOKIE_NAMES.SESSION_ONLY, { path: '/' });
-  clearSalesRepSessionCookie(event);
+  clearSalesRepCookies(event);
   expirePartitionedAuthToken(event);
 }
 
@@ -92,16 +101,14 @@ export function clearAuthCookies(event: H3Event) {
 
 /**
  * A customer session has no refresh token. Kept apart from the rep's own pair,
- * so renewing that pair can never replace it; it lives until `maxAge` runs out.
+ * so renewing that pair can never replace it. It lives as long as the sign-in,
+ * not its own hour: the server renews it for the same company, however long
+ * the rep was away.
  */
-export function setSalesRepSessionCookie(
-  event: H3Event,
-  token: string,
-  maxAge: number,
-) {
+export function setSalesRepSessionCookie(event: H3Event, token: string) {
   setCookie(event, COOKIE_NAMES.SALES_REP_SESSION, token, {
     ...cookieDefaults(),
-    maxAge,
+    ...asLongAsTheSignIn(event),
   });
 }
 
@@ -111,6 +118,62 @@ export function getSalesRepSessionCookie(event: H3Event) {
 
 export function clearSalesRepSessionCookie(event: H3Event) {
   deleteCookie(event, COOKIE_NAMES.SALES_REP_SESSION, { path: '/' });
+}
+
+export type SalesRepCompanyState = 'active' | 'lost' | 'inactive';
+
+/** The company of the rep's customer session, kept once the session ends. */
+export interface SalesRepCompanyMark {
+  id: string;
+  state: SalesRepCompanyState;
+  name: string | null;
+}
+
+const COMPANY_STATES: ReadonlySet<string> = new Set<SalesRepCompanyState>([
+  'active',
+  'lost',
+  'inactive',
+]);
+
+/**
+ * The session token names no company, and a company the rep lost can no
+ * longer be read: this cookie is what names it afterwards.
+ */
+export function setSalesRepCompanyCookie(
+  event: H3Event,
+  mark: SalesRepCompanyMark,
+) {
+  setCookie(
+    event,
+    COOKIE_NAMES.SALES_REP_COMPANY,
+    `${mark.id}|${mark.state}|${mark.name ?? ''}`,
+    { ...cookieDefaults(), ...asLongAsTheSignIn(event) },
+  );
+}
+
+/** Null for a missing or unreadable cookie. The name may itself hold `|`. */
+export function getSalesRepCompanyCookie(
+  event: H3Event,
+): SalesRepCompanyMark | null {
+  const value = getCookie(event, COOKIE_NAMES.SALES_REP_COMPANY);
+  if (!value) return null;
+  const [id, state, ...name] = value.split('|');
+  if (!id || !state || !COMPANY_STATES.has(state) || name.length === 0) {
+    return null;
+  }
+  return {
+    id,
+    state: state as SalesRepCompanyState,
+    name: name.join('|') || null,
+  };
+}
+
+/** The session and its company; the company cookie only when the browser has one. */
+export function clearSalesRepCookies(event: H3Event) {
+  clearSalesRepSessionCookie(event);
+  if (getCookie(event, COOKIE_NAMES.SALES_REP_COMPANY) !== undefined) {
+    deleteCookie(event, COOKIE_NAMES.SALES_REP_COMPANY, { path: '/' });
+  }
 }
 
 /**

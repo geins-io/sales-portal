@@ -1292,6 +1292,7 @@
       "load_failed": "Your customer companies could not be loaded.",
       "retry": "Try again",
       "moved": "{name} is no longer one of your customers. The list has been updated.",
+      "moved_unnamed": "The customer company is no longer one of your customers. The list has been updated.",
       "open_failed": "The customer company could not be opened. Please try again.",
       "access_direct": "Direct",
       "access_district": "Through a district",
@@ -1317,6 +1318,15 @@
     "panel": {
       "title": "Switch company",
       "description": "You are working for {name}. Choose another customer company."
+    },
+    "inactive": {
+      "title": "Your sales rep account is not active",
+      "text": "You cannot work for any customer company right now. Either your account has been deactivated, or your sales organisation has. Contact the merchant.",
+      "sign_out": "Sign out"
+    },
+    "session": {
+      "unavailable": "{name} could not be opened right now. Please try again.",
+      "unavailable_unnamed": "The customer company could not be opened right now. Please try again."
     }
   }
 }

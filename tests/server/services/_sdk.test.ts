@@ -83,6 +83,7 @@ vi.stubGlobal('getRequestMarket', mockGetRequestMarket);
 vi.stubGlobal('getAuthCookies', mockGetAuthCookies);
 const mockGetSessionToken = vi.fn();
 vi.stubGlobal('getSessionToken', mockGetSessionToken);
+vi.stubGlobal('sessionTokenOrRefuse', mockGetSessionToken);
 
 // The configurator backend is mocked so a test can show it no longer
 // decides the endpoint.

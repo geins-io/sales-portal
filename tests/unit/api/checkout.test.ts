@@ -51,6 +51,7 @@ vi.mock('../../../server/utils/cart-owner', () => ({
 
 // Stub Nitro auto-imports
 vi.stubGlobal('getSessionToken', () => 'buyer-token');
+vi.stubGlobal('sessionTokenOrRefuse', () => 'buyer-token');
 vi.stubGlobal('withErrorHandling', async (fn: () => Promise<unknown>) => fn());
 vi.stubGlobal(
   'createError',

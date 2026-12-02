@@ -13,9 +13,14 @@ function redirectTarget(
   isRepOnly: boolean,
   isAuthenticated: boolean,
   inCustomerSession: boolean,
+  mustChoose: boolean,
   path: string,
 ): string | null {
-  if (isRepOnly) return repOnlyMayOpen(path) ? null : SALES_REP_PICKER_PATH;
+  // Also a rep who buys for its own company: after losing a customer it never
+  // goes on as that buyer without choosing.
+  if (isRepOnly || mustChoose) {
+    return repOnlyMayOpen(path) ? null : SALES_REP_PICKER_PATH;
+  }
   // A rep working for a customer switches company on the picker, and is not
   // part of the customer's organisation, so its pages stay closed.
   if (inCustomerSession) {
@@ -45,6 +50,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
     authStore.isRepOnly,
     authStore.isAuthenticated,
     authStore.inCustomerSession,
+    authStore.salesRepMustChoose,
     to.path,
   );
   if (!target) return;

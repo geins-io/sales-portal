@@ -1,24 +1,29 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { H3Event } from 'h3';
 
-const mockRequireAuth = vi.fn();
+const mockResolveSession = vi.fn();
 vi.mock('../../../server/utils/auth', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../server/utils/auth')>()),
-  requireAuth: (...args: unknown[]) => mockRequireAuth(...args),
+  resolveSession: (...args: unknown[]) => mockResolveSession(...args),
 }));
-vi.stubGlobal(
-  'createAppError',
-  vi.fn((code: string, message: string) =>
+vi.mock('../../../server/utils/errors', () => ({
+  createAppError: (code: string, message: string) =>
     Object.assign(new Error(message), { code }),
-  ),
-);
-vi.stubGlobal('ErrorCode', { FORBIDDEN: 'FORBIDDEN' });
+  ErrorCode: {
+    FORBIDDEN: 'FORBIDDEN',
+    UNAUTHORIZED: 'UNAUTHORIZED',
+    SESSION_EXPIRED: 'SESSION_EXPIRED',
+  },
+}));
 const cookies: Record<string, string | undefined> = {};
 vi.stubGlobal('getCookie', (_event: unknown, name: string) => cookies[name]);
 
 const {
   customerSessionFor,
+  isLiveToken,
   isRepOnlyToken,
+  lostCompanyOf,
+  requireOwnSignIn,
   requireSalesRep,
   salesRepClaimsOf,
 } = await import('../../../server/utils/sales-rep');
@@ -196,17 +201,53 @@ describe('customerSessionFor', () => {
     expect(customerSessionFor(REP_ONLY, 'not-a-token')).toBe('drop');
   });
 
-  it('drops a session whose hour is over, and keeps one with a second left', () => {
+  it('renews a session of the same rep with less than 90 s left, also long after its hour', () => {
     const now = Math.floor(Date.now() / 1000);
-    expect(customerSessionFor(REP_ONLY, sessionToken({ exp: now }))).toBe(
-      'drop',
-    );
-    expect(customerSessionFor(REP_ONLY, sessionToken({ exp: now + 5 }))).toBe(
+    expect(customerSessionFor(REP_ONLY, sessionToken({ exp: now + 90 }))).toBe(
       'use',
     );
+    expect(customerSessionFor(REP_ONLY, sessionToken({ exp: now + 89 }))).toBe(
+      'renew',
+    );
+    expect(customerSessionFor(REP_ONLY, sessionToken({ exp: now }))).toBe(
+      'renew',
+    );
+    expect(
+      customerSessionFor(REP_ONLY, sessionToken({ exp: now - 5 * 3600 })),
+    ).toBe('renew');
+  });
+
+  it('drops a session it cannot read the end of', () => {
     expect(customerSessionFor(REP_ONLY, sessionToken({ exp: undefined }))).toBe(
       'drop',
     );
+    const now = Math.floor(Date.now() / 1000);
+    expect(
+      customerSessionFor(REP_ONLY, sessionToken({ exp: String(now - 10) })),
+    ).toBe('drop');
+    expect(customerSessionFor(REP_ONLY, sessionToken({ exp: 'soon' }))).toBe(
+      'drop',
+    );
+  });
+
+  it('never renews a session another login started, however old', () => {
+    const now = Math.floor(Date.now() / 1000);
+    expect(
+      customerSessionFor(
+        REP_ONLY,
+        sessionToken({ [SID]: 'r-other', exp: now - 10 }),
+      ),
+    ).toBe('drop');
+  });
+
+  it('counts the sid as the person: a new login of the same rep keeps the session', () => {
+    const newLogin = token({
+      [NAME]: 'rep@example.com',
+      [SID]: 'r-1',
+      SalesRepId: '2',
+      jti: 'another-sign-in',
+    });
+    expect(customerSessionFor(newLogin, sessionToken())).toBe('use');
   });
 
   it('drops a session when either login lacks a sid', () => {
@@ -217,87 +258,220 @@ describe('customerSessionFor', () => {
   });
 });
 
-describe('requireSalesRep', () => {
-  const event = {} as H3Event;
+describe('requireOwnSignIn', () => {
+  const own = { authToken: REP_ONLY, refreshToken: 'r' };
 
   beforeEach(() => {
-    mockRequireAuth.mockReset();
+    mockResolveSession.mockReset();
+    delete cookies.auth_token;
+    delete cookies.refresh_token;
   });
 
-  it('answers the token of a rep who buys for no company', async () => {
-    mockRequireAuth.mockResolvedValue({ authToken: REP_ONLY });
+  it('answers the own pair under a customer session', async () => {
+    mockResolveSession.mockResolvedValue({
+      status: 'active',
+      tokens: { authToken: sessionToken(), refreshToken: '' },
+      own,
+    });
 
-    expect(await requireSalesRep(event)).toBe(REP_ONLY);
+    expect(await requireOwnSignIn({} as H3Event)).toEqual(own);
+  });
+
+  it('answers the own pair while the customer session is refused', async () => {
+    mockResolveSession.mockResolvedValue({
+      status: 'refused',
+      code: 'SALES_REP_SESSION_UNAVAILABLE',
+      own,
+      company: { id: '3', name: null },
+    });
+
+    expect(await requireOwnSignIn({} as H3Event)).toEqual(own);
+  });
+
+  it('answers the pair itself with no session on top', async () => {
+    mockResolveSession.mockResolvedValue({ status: 'active', tokens: own });
+
+    expect(await requireOwnSignIn({} as H3Event)).toEqual(own);
+  });
+
+  it('reads the auth cookie when nothing decided the session', async () => {
+    mockResolveSession.mockResolvedValue(undefined);
+    cookies.auth_token = REP_ONLY;
+    cookies.refresh_token = 'r';
+
+    expect(await requireOwnSignIn({} as H3Event)).toEqual(own);
+  });
+
+  it('refuses an ended login and a visitor', async () => {
+    mockResolveSession.mockResolvedValue({ status: 'expired' });
+    await expect(requireOwnSignIn({} as H3Event)).rejects.toMatchObject({
+      code: 'SESSION_EXPIRED',
+    });
+
+    mockResolveSession.mockResolvedValue({ status: 'anonymous' });
+    await expect(requireOwnSignIn({} as H3Event)).rejects.toMatchObject({
+      code: 'UNAUTHORIZED',
+    });
+
+    mockResolveSession.mockResolvedValue(undefined);
+    await expect(requireOwnSignIn({} as H3Event)).rejects.toMatchObject({
+      code: 'UNAUTHORIZED',
+    });
+  });
+
+  it('is called only by the routes that act for the rep itself', async () => {
+    const { readFileSync, readdirSync } = await import('node:fs');
+    const callers = readdirSync('server', { recursive: true })
+      .map((file) => `server/${String(file)}`)
+      .filter(
+        (file) =>
+          file.endsWith('.ts') &&
+          readFileSync(file, 'utf8').includes('requireOwnSignIn('),
+      )
+      .sort();
+
+    expect(callers).toEqual([
+      'server/api/auth/me.get.ts',
+      'server/api/sales-rep/session.post.ts',
+      'server/utils/sales-rep.ts',
+    ]);
+  });
+});
+
+describe('requireSalesRep', () => {
+  beforeEach(() => {
+    mockResolveSession.mockReset();
+  });
+
+  const decided = (authToken: string, own?: string) =>
+    mockResolveSession.mockResolvedValue({
+      status: 'active',
+      tokens: { authToken, refreshToken: own ? '' : 'r' },
+      ...(own ? { own: { authToken: own, refreshToken: 'r' } } : {}),
+    });
+
+  it('answers the token of a rep who buys for no company', async () => {
+    decided(REP_ONLY);
+
+    expect(await requireSalesRep({} as H3Event)).toBe(REP_ONLY);
   });
 
   it('answers the token of a rep who also buys', async () => {
-    mockRequireAuth.mockResolvedValue({ authToken: REP_BUYER });
+    decided(REP_BUYER);
 
-    expect(await requireSalesRep(event)).toBe(REP_BUYER);
+    expect(await requireSalesRep({} as H3Event)).toBe(REP_BUYER);
+  });
+
+  it("answers the rep's own token in a customer session, not the session's", async () => {
+    decided(sessionToken(), REP_ONLY);
+
+    expect(await requireSalesRep({} as H3Event)).toBe(REP_ONLY);
   });
 
   it('refuses a buyer and a former rep', async () => {
     for (const authToken of [BUYER, FORMER_REP]) {
-      mockRequireAuth.mockResolvedValue({ authToken });
+      decided(authToken);
 
-      await expect(requireSalesRep(event)).rejects.toMatchObject({
+      await expect(requireSalesRep({} as H3Event)).rejects.toMatchObject({
         code: 'FORBIDDEN',
       });
     }
   });
 
-  describe("in a rep's customer session", () => {
-    const SESSION = sessionToken();
+  it('refuses when the auth cookie itself holds a session', async () => {
+    decided(sessionToken());
 
-    beforeEach(() => {
-      delete cookies.auth_token;
+    await expect(requireSalesRep({} as H3Event)).rejects.toMatchObject({
+      code: 'FORBIDDEN',
     });
+  });
+});
 
-    it("answers the rep's own token, not the session's", async () => {
-      mockRequireAuth.mockResolvedValue({ authToken: SESSION });
-      const decided = {
-        context: {
-          session: {
-            status: 'active',
-            tokens: { authToken: SESSION, refreshToken: '' },
-            own: { authToken: REP_ONLY, refreshToken: 'r' },
-          },
-        },
-      } as unknown as H3Event;
+describe('the company cookie', () => {
+  afterEach(() => {
+    delete cookies.sales_rep_company;
+  });
 
-      expect(await requireSalesRep(decided)).toBe(REP_ONLY);
-    });
+  it.each(['active', 'lost', 'inactive'] as const)(
+    'reads the state %s',
+    async (state) => {
+      const { getSalesRepCompanyCookie } =
+        await import('../../../server/utils/cookies');
+      cookies.sales_rep_company = `3|${state}|Example Industri AB`;
 
-    it('reads the own token from its cookie when the session is undecided', async () => {
-      mockRequireAuth.mockResolvedValue({ authToken: SESSION });
-      cookies.auth_token = REP_ONLY;
+      expect(getSalesRepCompanyCookie({} as H3Event)).toEqual({
+        id: '3',
+        state,
+        name: 'Example Industri AB',
+      });
+    },
+  );
+});
 
-      expect(await requireSalesRep({ context: {} } as H3Event)).toBe(REP_ONLY);
-    });
+describe('isLiveToken', () => {
+  it('counts a token live while a second is left, not at its end', () => {
+    const now = Math.floor(Date.now() / 1000);
+    expect(isLiveToken(sessionToken({ exp: now + 1 }))).toBe(true);
+    expect(isLiveToken(sessionToken({ exp: now }))).toBe(false);
+    expect(isLiveToken(undefined)).toBe(false);
+    expect(isLiveToken(sessionToken({ exp: undefined }))).toBe(false);
+  });
+});
 
-    it('refuses when no own token can be read', async () => {
-      mockRequireAuth.mockResolvedValue({ authToken: SESSION });
+describe('lostCompanyOf', () => {
+  afterEach(() => {
+    delete cookies.sales_rep_company;
+  });
 
-      await expect(
-        requireSalesRep({ context: {} } as H3Event),
-      ).rejects.toMatchObject({ code: 'FORBIDDEN' });
-    });
-
-    it('refuses when the auth cookie itself holds a session', async () => {
-      mockRequireAuth.mockResolvedValue({ authToken: SESSION });
-      cookies.auth_token = SESSION;
-
-      await expect(
-        requireSalesRep({ context: {} } as H3Event),
-      ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  it('answers the company this browser lost, with its name', () => {
+    cookies.sales_rep_company = '3|lost|Example Industri AB';
+    expect(lostCompanyOf({} as H3Event)).toEqual({
+      companyId: '3',
+      name: 'Example Industri AB',
     });
   });
 
-  it('lets a missing sign-in fail as requireAuth does', async () => {
-    mockRequireAuth.mockRejectedValue(new Error('Authentication required'));
+  it('keeps a name with the separator in it whole, and reads no name as null', () => {
+    cookies.sales_rep_company = '3|lost|A | B AB';
+    expect(lostCompanyOf({} as H3Event)?.name).toBe('A | B AB');
 
-    await expect(requireSalesRep(event)).rejects.toThrow(
-      'Authentication required',
-    );
+    cookies.sales_rep_company = '3|lost|';
+    expect(lostCompanyOf({} as H3Event)?.name).toBeNull();
+  });
+
+  it('answers the refused request: the company gone, and nothing for another refusal', () => {
+    const refused = (code: string) =>
+      ({
+        context: {
+          session: {
+            status: 'refused',
+            code,
+            own: { authToken: REP_ONLY, refreshToken: 'r' },
+            company: { id: '3', name: 'Example Industri AB' },
+          },
+        },
+      }) as unknown as H3Event;
+    cookies.sales_rep_company = '3|active|Example Industri AB';
+
+    expect(lostCompanyOf(refused('SALES_REP_CUSTOMER_GONE'))).toEqual({
+      companyId: '3',
+      name: 'Example Industri AB',
+    });
+    expect(lostCompanyOf(refused('SALES_REP_SESSION_UNAVAILABLE'))).toBeNull();
+  });
+
+  it('answers null for an active or inactive company, or no readable cookie', () => {
+    for (const value of [
+      '3|active|Example Industri AB',
+      '3|inactive|',
+      '3|lost',
+      '3|gone|X',
+      '|lost|X',
+      'garbage',
+      undefined,
+    ]) {
+      cookies.sales_rep_company = value;
+      expect(lostCompanyOf({} as H3Event)).toBeNull();
+    }
   });
 });

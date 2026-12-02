@@ -1292,6 +1292,7 @@
       "load_failed": "Die Kundenunternehmen konnten nicht geladen werden.",
       "retry": "Erneut versuchen",
       "moved": "{name} gehört nicht mehr zu Ihren Kunden. Die Liste wurde aktualisiert.",
+      "moved_unnamed": "Das Kundenunternehmen gehört nicht mehr zu Ihren Kunden. Die Liste wurde aktualisiert.",
       "open_failed": "Das Kundenunternehmen konnte nicht geöffnet werden. Bitte versuchen Sie es erneut.",
       "access_direct": "Direkt",
       "access_district": "Über Bezirk",
@@ -1317,6 +1318,15 @@
     "panel": {
       "title": "Unternehmen wechseln",
       "description": "Sie arbeiten gerade für {name}. Wählen Sie ein anderes Kundenunternehmen."
+    },
+    "inactive": {
+      "title": "Ihr Vertriebskonto ist nicht aktiv",
+      "text": "Sie können derzeit für kein Kundenunternehmen arbeiten. Entweder wurde Ihr Konto deaktiviert oder Ihre Vertriebsorganisation. Wenden Sie sich an den Händler.",
+      "sign_out": "Abmelden"
+    },
+    "session": {
+      "unavailable": "{name} konnte gerade nicht geöffnet werden. Bitte versuchen Sie es erneut.",
+      "unavailable_unnamed": "Das Kundenunternehmen konnte gerade nicht geöffnet werden. Bitte versuchen Sie es erneut."
     }
   }
 }

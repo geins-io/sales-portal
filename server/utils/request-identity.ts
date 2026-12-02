@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { H3Event } from 'h3';
 import { getPreviewToken } from './cookies';
-import { getSessionToken } from './session';
+import { sessionTokenOrRefuse, speaksAsSomeone } from './session';
 
 /** Cache-key segment for a request that sends no user token. */
 export const ANONYMOUS_IDENTITY = 'anon';
@@ -18,10 +18,11 @@ export function hashToken(token: string): string {
 /**
  * Whether the Merchant API will be queried as a signed-in caller.
  * `buildRequestContext` reads the same session token, so this answers exactly
- * "is a user token sent".
+ * "is a user token sent". A refused rep customer session counts: no shared
+ * cache may keep its answer.
  */
 export function hasUserToken(event: H3Event): boolean {
-  return Boolean(getSessionToken(event));
+  return speaksAsSomeone(event);
 }
 
 /**
@@ -42,6 +43,8 @@ export function hasCmsUserToken(event: H3Event): boolean {
  * customer group, or anything added later.
  */
 export function getRequestIdentity(event: H3Event): string {
-  const authToken = getSessionToken(event);
+  // Throws while a rep's customer session cannot speak: `anon` would serve the
+  // anonymous cached answer with no Geins call at all.
+  const authToken = sessionTokenOrRefuse(event);
   return authToken ? hashToken(authToken) : ANONYMOUS_IDENTITY;
 }

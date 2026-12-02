@@ -22,7 +22,7 @@ export async function canAccessFeatureServer(
 
 /** Whether this request may configure products: see `canConfigure`. */
 export async function canConfigureServer(event: H3Event): Promise<boolean> {
-  return canConfigure({ authenticated: !!getSessionToken(event) });
+  return canConfigure({ authenticated: !!sessionTokenOrRefuse(event) });
 }
 
 /**
@@ -31,7 +31,7 @@ export async function canConfigureServer(event: H3Event): Promise<boolean> {
  * @example
  * ```ts
  * await assertFeatureAccess(event, 'quotes', {
- *   authenticated: !!getSessionToken(event),
+ *   authenticated: !!sessionTokenOrRefuse(event),
  * });
  * ```
  */
@@ -55,7 +55,7 @@ export async function assertFeatureAccess(
  * The same answer as `canRequestQuotes` in the pages.
  */
 export async function assertQuoteRequestAccess(event: H3Event): Promise<void> {
-  const user = { authenticated: !!getSessionToken(event) };
+  const user = { authenticated: !!sessionTokenOrRefuse(event) };
   const allowed =
     user.authenticated &&
     (await canAccessFeatureServer(event, 'quotes', user)) &&
@@ -76,7 +76,7 @@ export async function assertQuoteRequestAccess(event: H3Event): Promise<void> {
 export async function assertQuoteConversationAccess(
   event: H3Event,
 ): Promise<void> {
-  const user = { authenticated: !!getSessionToken(event) };
+  const user = { authenticated: !!sessionTokenOrRefuse(event) };
   const allowed =
     user.authenticated &&
     (await canAccessFeatureServer(event, 'quotes', user)) &&

@@ -23,6 +23,7 @@ vi.mock('h3', async () => {
 
 const sessionToken = vi.fn<() => string | undefined>();
 vi.stubGlobal('getSessionToken', () => sessionToken());
+vi.stubGlobal('sessionTokenOrRefuse', () => sessionToken());
 
 const mockRequireAuth = vi.fn();
 const mockOptionalAuth = vi.fn();

@@ -807,4 +807,40 @@ describe('SalesRepCustomerPicker', () => {
       ).toBe(false);
     });
   });
+
+  describe('a customer the rep lost while working for it', () => {
+    it('says which customer is no longer theirs, from the server', async () => {
+      useAuthStore().salesRepLost = {
+        companyId: '3',
+        name: 'Example Industri AB',
+      };
+      const wrapper = mountPicker();
+      await answerList({ count: 0, companies: [] });
+
+      const moved = wrapper.find('[data-testid="sales-rep-picker-moved"]');
+      expect(moved.attributes('role')).toBe('alert');
+      expect(moved.text()).toBe(
+        'sales_rep.customers.moved Example Industri AB',
+      );
+    });
+
+    it('says it without a name when the name is not known', async () => {
+      useAuthStore().salesRepLost = { companyId: '3', name: null };
+      const wrapper = mountPicker();
+      await answerList({ count: 0, companies: [] });
+
+      expect(
+        wrapper.find('[data-testid="sales-rep-picker-moved"]').text(),
+      ).toBe('sales_rep.customers.moved_unnamed');
+    });
+
+    it('shows nothing when no customer was lost', async () => {
+      const wrapper = mountPicker();
+      await answerList({ count: 0, companies: [] });
+
+      expect(
+        wrapper.find('[data-testid="sales-rep-picker-moved"]').exists(),
+      ).toBe(false);
+    });
+  });
 });

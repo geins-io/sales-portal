@@ -255,7 +255,8 @@ export function buildRequestContext(
 ): RequestContext | undefined {
   const languageId = getRequestLocale(event);
   const marketId = getRequestMarket(event);
-  const authToken = getSessionToken(event);
+  // Throws while a rep's customer session cannot speak: never anonymous instead.
+  const authToken = sessionTokenOrRefuse(event);
   if (!languageId && !marketId && !authToken) return undefined;
   const ctx: RequestContext = {};
   if (languageId) ctx.languageId = languageId;

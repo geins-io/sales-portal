@@ -1,7 +1,9 @@
 import type { H3Event } from 'h3';
 import type { AuthResponse } from '@geins/types';
+import type { SalesRepRefusalCode } from '#shared/types/identity-refusal';
 import { getAuthCookies, getSalesRepSessionCookie } from './cookies';
-import { customerSessionFor } from './sales-rep';
+import { ErrorCode, createAppError } from './errors';
+import { customerSessionFor, isLiveToken } from './sales-rep';
 
 export interface AuthTokens {
   authToken: string;
@@ -27,40 +29,85 @@ export type SessionState =
       own?: AuthTokens;
       /** The refresh answer, when this request rotated the pair. */
       rotation?: AuthResponse;
+    }
+  | {
+      /**
+       * A rep's customer session that cannot speak. Nothing speaks for this
+       * request instead, neither the own pair nor anonymous; only the rep's
+       * own routes read `own`.
+       */
+      status: 'refused';
+      code: SalesRepRefusalCode;
+      own: AuthTokens;
+      /** The company of the refused session; its name from the company cookie. */
+      company: { id: string; name: string | null };
+      rotation?: AuthResponse;
     };
 
+const REFUSAL_CODES: Record<SalesRepRefusalCode, ErrorCode> = {
+  SALES_REP_CUSTOMER_GONE: ErrorCode.SALES_REP_CUSTOMER_GONE,
+  SALES_REP_INACTIVE: ErrorCode.SALES_REP_INACTIVE,
+  SALES_REP_SESSION_UNAVAILABLE: ErrorCode.SALES_REP_SESSION_UNAVAILABLE,
+};
+
+export function salesRepRefusal(code: SalesRepRefusalCode) {
+  return createAppError(REFUSAL_CODES[code]);
+}
+
 /**
- * The rep's customer-session token, when it counts for `ownToken`. Reads
- * cookies only; deleting a session that can never count is `resolveSession`'s.
+ * The rep's customer-session token when it counts for `ownToken`, read from
+ * the cookies alone. `refuse`: this rep's session has run out, and only
+ * `resolveSession` can renew it. One still live in its last 90 s works, so it
+ * is used.
  */
-export function customerSessionToken(
+function customerSessionFromCookies(
   event: H3Event,
   ownToken: string | undefined,
-): string | undefined {
+): string | 'refuse' | undefined {
   const token = getSalesRepSessionCookie(event);
-  return customerSessionFor(ownToken, token) === 'use' ? token : undefined;
-}
-
-/** The tokens a request speaks with, given the own pair: a customer session on top when it counts. */
-export function withCustomerSession(
-  event: H3Event,
-  own: AuthTokens,
-): { tokens: AuthTokens; own?: AuthTokens } {
-  const sessionToken = customerSessionToken(event, own.authToken);
-  if (!sessionToken) return { tokens: own };
-  return { tokens: { authToken: sessionToken, refreshToken: '' }, own };
+  const verdict = customerSessionFor(ownToken, token);
+  if (verdict === 'use') return token;
+  if (verdict !== 'renew') return undefined;
+  return isLiveToken(token) ? token : 'refuse';
 }
 
 /**
- * The user token this request speaks to the Merchant API with. Every consumer
- * reads it here rather than from the cookie: after a rotation the request
- * cookie still holds the old value, or none.
+ * The user token this request speaks to Geins with, or none. Throws the
+ * refusal while a rep's customer session cannot speak: never the rep's own
+ * token, and never anonymous, instead. Every token sent to Geins or keyed in a
+ * cache comes from here.
  */
-export function getSessionToken(event: H3Event): string | undefined {
+export function sessionTokenOrRefuse(event: H3Event): string | undefined {
   const session = event.context?.session;
   if (session) {
+    if (session.status === 'refused') throw salesRepRefusal(session.code);
     return session.status === 'active' ? session.tokens.authToken : undefined;
   }
   const { authToken } = getAuthCookies(event);
-  return customerSessionToken(event, authToken) ?? authToken;
+  const sessionToken = customerSessionFromCookies(event, authToken);
+  if (sessionToken === 'refuse') {
+    throw salesRepRefusal('SALES_REP_SESSION_UNAVAILABLE');
+  }
+  return sessionToken ?? authToken;
+}
+
+/**
+ * The user token of this request, for what never sends it to Geins: headers
+ * and notes. A refused customer session has none.
+ */
+export function getSessionToken(event: H3Event): string | undefined {
+  try {
+    return sessionTokenOrRefuse(event);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Whether this request speaks as someone, a refused customer session included. */
+export function speaksAsSomeone(event: H3Event): boolean {
+  try {
+    return Boolean(sessionTokenOrRefuse(event));
+  } catch {
+    return true;
+  }
 }

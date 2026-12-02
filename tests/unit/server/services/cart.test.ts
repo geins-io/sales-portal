@@ -58,6 +58,7 @@ vi.mock('../../../../server/utils/feature-access', () => ({
 const wrapServiceCall = vi.fn((call: () => unknown) => call());
 vi.stubGlobal('wrapServiceCall', wrapServiceCall);
 vi.stubGlobal('getSessionToken', () => sessionToken());
+vi.stubGlobal('sessionTokenOrRefuse', () => sessionToken());
 
 const EVENT = {} as H3Event;
 

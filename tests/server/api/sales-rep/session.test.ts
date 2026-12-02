@@ -127,6 +127,26 @@ function decidedOwn() {
   };
 }
 
+/** Rep I: a rep who also buys for its own company 4. */
+const OWN_I = jwt({
+  [SID]: REP_SID,
+  SalesRepId: '2',
+  MemberId: '4',
+  exp: now() + 900,
+});
+
+/** The session middleware refused the session for `companyId`. */
+function refusedSession(companyId: string, own = OWN) {
+  return {
+    session: {
+      status: 'refused',
+      code: 'SALES_REP_SESSION_UNAVAILABLE',
+      own: { authToken: own, refreshToken: 'r' },
+      company: { id: companyId, name: null },
+    },
+  };
+}
+
 /** The session middleware decided: a session for `companyId` is on top. */
 function decidedInSession(companyId: string) {
   const token = sessionFor(companyId);
@@ -166,20 +186,45 @@ describe('POST /api/sales-rep/session', () => {
     expect(mockStart).toHaveBeenCalledWith(event, OWN, '3');
   });
 
-  it('keeps the session token in its own cookie until the session ends', async () => {
+  it('keeps the session token, and the company it is for, beside the own pair', async () => {
     const token = started('3');
     const event = makeEvent({ auth_token: OWN }, decidedOwn());
 
     await handler(event);
 
     expect(event.response.sales_rep_session).toBe(token);
-    expect(event.maxAge.sales_rep_session).toBeGreaterThan(3590);
-    expect(event.maxAge.sales_rep_session).toBeLessThanOrEqual(3600);
+    expect(event.response.sales_rep_company).toBe(
+      '3|active|Example Industri AB',
+    );
     expect(event.response).not.toHaveProperty('auth_token');
     expect(event.response).not.toHaveProperty('refresh_token');
   });
 
-  it('keeps no session it cannot read the end of', async () => {
+  it('keeps both cookies as long as the own login: 30 days with remember-me', async () => {
+    started('3');
+    const event = makeEvent({ auth_token: OWN }, decidedOwn());
+
+    await handler(event);
+
+    expect(event.maxAge.sales_rep_session).toBe(30 * 24 * 60 * 60);
+    expect(event.maxAge.sales_rep_company).toBe(30 * 24 * 60 * 60);
+  });
+
+  it('keeps both cookies for the browser session only without remember-me', async () => {
+    started('3');
+    const event = makeEvent(
+      { auth_token: OWN, session_only: '1' },
+      decidedOwn(),
+    );
+
+    await handler(event);
+
+    expect(event.response.sales_rep_session).toBeTruthy();
+    expect(event.maxAge.sales_rep_session).toBeUndefined();
+    expect(event.maxAge.sales_rep_company).toBeUndefined();
+  });
+
+  it('keeps no session it cannot read', async () => {
     mockStart.mockResolvedValue({
       token: 'not-a-token',
       expiresAt: new Date().toISOString(),
@@ -187,9 +232,10 @@ describe('POST /api/sales-rep/session', () => {
     });
     const event = makeEvent({ auth_token: OWN }, decidedOwn());
 
-    await handler(event);
-
-    expect(event.maxAge.sales_rep_session).toBe(0);
+    await expect(handler(event)).rejects.toThrow(
+      'startSalesRepSession answered no customer session',
+    );
+    expect(event.response).not.toHaveProperty('sales_rep_session');
   });
 
   it('answers the company and the market of the session', async () => {
@@ -224,10 +270,6 @@ describe('POST /api/sales-rep/session', () => {
 
   it('reads the own token from the cookie when the session is undecided', async () => {
     started('3');
-    mockRequireAuth.mockResolvedValue({
-      authToken: sessionFor('2'),
-      refreshToken: '',
-    });
     const event = makeEvent({
       auth_token: OWN,
       sales_rep_session: sessionFor('2'),
@@ -236,6 +278,35 @@ describe('POST /api/sales-rep/session', () => {
     await handler(event);
 
     expect(mockStart).toHaveBeenCalledWith(event, OWN, '3');
+  });
+
+  it('opens another company while the current session is refused', async () => {
+    const token = started('3');
+    const event = makeEvent(
+      { auth_token: OWN, sales_rep_session: sessionFor('2', -10) },
+      refusedSession('2'),
+    );
+
+    await handler(event);
+
+    expect(mockStart).toHaveBeenCalledWith(event, OWN, '3');
+    expect(event.response.sales_rep_session).toBe(token);
+  });
+
+  it('marks the rep inactive when Geins refuses to start any session', async () => {
+    mockStart.mockRejectedValue(
+      errors.createAppError(errors.ErrorCode.SALES_REP_INACTIVE),
+    );
+    const event = makeEvent(
+      { auth_token: OWN, sales_rep_session: sessionFor('2') },
+      decidedInSession('2'),
+    );
+
+    await expect(handler(event)).rejects.toMatchObject({
+      data: { code: 'SALES_REP_INACTIVE' },
+    });
+    expect(event.response.sales_rep_session).toBeNull();
+    expect(event.response.sales_rep_company).toBe('3|inactive|');
   });
 
   it('never starts a session from a session token', async () => {
@@ -331,6 +402,69 @@ describe('POST /api/sales-rep/session', () => {
 
       expect(event.response.cart_id).toBeNull();
       expect(event.response.cart_owner).toBe(`${REP_SID}_2|cart-2`);
+    });
+
+    it("notes a cart from a session that is refused as that company's, never rep I's own", async () => {
+      started('2', {
+        id: '2',
+        name: 'Sonora Lab AB',
+        customerNumber: '888888',
+      });
+      const event = makeEvent(
+        {
+          auth_token: OWN_I,
+          cart_id: 'cart-3',
+          sales_rep_session: sessionFor('3', -10),
+        },
+        refusedSession('3', OWN_I),
+      );
+
+      await handler(event);
+
+      expect(event.response.cart_owner).toBe(`${REP_SID}_3|cart-3`);
+      expect(event.response.cart_id).toBeNull();
+    });
+
+    it("notes rep I's own cart as its own when it opens its first customer", async () => {
+      started('3');
+      const event = makeEvent(
+        { auth_token: OWN_I, cart_id: 'cart-own' },
+        {
+          session: {
+            status: 'active',
+            tokens: { authToken: OWN_I, refreshToken: 'r' },
+          },
+        },
+      );
+
+      await handler(event);
+
+      expect(event.response.cart_owner).toBe(`${REP_SID}|cart-own`);
+      expect(event.response.cart_id).toBeNull();
+    });
+
+    it("never notes a cart under another rep's session left in the browser", async () => {
+      started('3');
+      const otherRep = jwt({
+        [SID]: 'another-rep',
+        SalesRepId: '9',
+        MemberId: '2',
+        SalesRepSession: 'True',
+        exp: now() + 3600,
+      });
+      const event = makeEvent(
+        { auth_token: OWN_I, cart_id: 'cart-own', sales_rep_session: otherRep },
+        {
+          session: {
+            status: 'active',
+            tokens: { authToken: OWN_I, refreshToken: 'r' },
+          },
+        },
+      );
+
+      await handler(event);
+
+      expect(event.response.cart_owner).toBe(`${REP_SID}|cart-own`);
     });
 
     it("finds the first company's cart again on switching back", async () => {
