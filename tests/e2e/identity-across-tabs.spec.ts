@@ -7,7 +7,7 @@ import {
   repCredentials,
   waitForHydration,
 } from './helpers';
-import { apiGet, apiRoute } from './api-call';
+import { apiGet, apiRoute, isApiCall } from './api-call';
 import type {
   SalesRepCompaniesResponse,
   SalesRepCompany,
@@ -163,6 +163,58 @@ async function skuIdOf(page: Page): Promise<number> {
 async function cartLines(context: BrowserContext, page: Page) {
   if (!(await cookieOf(context, 'cart_id'))) return 0;
   return (await fetchCart(page)).items?.length ?? 0;
+}
+
+/**
+ * From now on: the tab's own top-level navigations (a redirect is part of the
+ * one it follows) and the status of each identity check it makes.
+ */
+function watchTab(page: Page): { reloads: number; checks: number[] } {
+  const seen = { reloads: 0, checks: [] as number[] };
+  page.on('request', (request) => {
+    if (
+      request.isNavigationRequest() &&
+      request.frame() === page.mainFrame() &&
+      !request.redirectedFrom()
+    ) {
+      seen.reloads += 1;
+    }
+  });
+  page.on('response', (response) => {
+    if (
+      isApiCall(response.url(), '/api/auth/identity') &&
+      response.request().method() === 'GET'
+    ) {
+      seen.checks.push(response.status());
+    }
+  });
+  return seen;
+}
+
+/** Records whether the identity dialog ever appears, across reloads. */
+async function watchForDialog(page: Page): Promise<() => boolean> {
+  let shown = false;
+  await page.exposeFunction('identityDialogShown', () => {
+    shown = true;
+  });
+  await page.addInitScript(() => {
+    new MutationObserver(() => {
+      if (document.querySelector('[data-testid="identity-changed"]')) {
+        (Reflect.get(window, 'identityDialogShown') as () => void)?.();
+      }
+    }).observe(document, { childList: true, subtree: true });
+  });
+  return () => shown;
+}
+
+async function navigationType(page: Page): Promise<string | undefined> {
+  return page.evaluate(
+    () =>
+      (
+        performance.getEntriesByType('navigation')[0] as
+          PerformanceNavigationTiming | undefined
+      )?.type,
+  );
 }
 
 /** Hides the page and shows it again, as a tab switch does. */
@@ -379,6 +431,65 @@ test.describe('A rep tab after the rep switched customer in another tab', () => 
     await expect(page.getByTestId('sales-rep-banner')).toContainText(SECOND);
   });
 
+  test('names the newest customer after two switches, and goes there', async ({
+    page,
+    context,
+  }) => {
+    test.slow();
+    await login(page, repCredentials.H);
+    await settledOn(page, PICKER);
+    const [first, second, third] = await companiesOf(page);
+    expect(third, 'the test rep needs three companies').toBeTruthy();
+    await workFor(page, first!);
+
+    const other = await context.newPage();
+    await workFor(other, second!);
+    const dialog = page.getByTestId(DIALOG);
+    await expect(dialog).toContainText(
+      `Du arbetar nu för ${second!.name} i en annan flik`,
+    );
+
+    await workFor(other, third!);
+    await expect(dialog).toContainText(
+      `Du arbetar nu för ${third!.name} i en annan flik`,
+    );
+    await expect(page.getByTestId('identity-changed-continue')).toHaveText(
+      `Fortsätt för ${third!.name}`,
+    );
+
+    await page.getByTestId('identity-changed-continue').click();
+    await settledOn(page, PORTAL);
+    await expect(page.getByTestId('sales-rep-banner')).toContainText(
+      third!.name,
+    );
+  });
+
+  test('closes its dialog when the rep switches back, and writes again', async ({
+    page,
+    context,
+  }) => {
+    test.slow();
+    await login(page, repCredentials.H);
+    await settledOn(page, PICKER);
+    const first = await companyNamed(page, FIRST);
+    const second = await companyNamed(page, SECOND);
+    await workFor(page, first);
+
+    const other = await context.newPage();
+    await workFor(other, second);
+    const dialog = page.getByTestId(DIALOG);
+    await expect(dialog).toContainText(
+      `Du arbetar nu för ${SECOND} i en annan flik`,
+    );
+
+    await workFor(other, first);
+    await expect(dialog).toHaveCount(0);
+    expect(await pageWrite(page, '/api/cart', {})).toEqual({
+      status: 200,
+      code: null,
+    });
+  });
+
   test('learns of it on becoming visible, without the broadcast', async ({
     page,
     context,
@@ -414,31 +525,190 @@ test.describe('A buyer tab after the buyer changed in another tab', () => {
   );
   test.use({ expectsIdentityChange: true });
 
-  test('says it was signed out, and refuses its writes', async ({
+  test('reloads a public page in place, signed out, with no dialog', async ({
     page,
     context,
   }) => {
+    const dialogShown = await watchForDialog(page);
     await signIn(page, BUYER_A);
     await page.goto(PRODUCT_PATH);
     await waitForHydration(page);
-    const skuId = await skuIdOf(page);
+    const url = page.url();
+
+    const reloaded = page.waitForEvent('load', { timeout: 20000 });
+    const other = await context.newPage();
+    await signOutAndLoad(other);
+    await reloaded;
+    await waitForHydration(page);
+
+    expect(page.url()).toBe(url);
+    expect(await navigationType(page)).toBe('reload');
+    await expect(page.getByTestId('topbar-login')).toBeVisible();
+    expect(dialogShown(), 'the dialog opened').toBe(false);
+  });
+
+  for (const start of [PORTAL, PRODUCT_PATH]) {
+    test(`reloads once after a sign-out elsewhere, whatever tells it again (${start})`, async ({
+      page,
+      context,
+    }) => {
+      test.slow();
+      const other = await context.newPage();
+      await signIn(other, BUYER_B);
+      const skuId = await skuIdOf(other);
+      await page.goto(start);
+      await waitForHydration(page);
+      // The product page settles on its canonical URL.
+      const startUrl = page.url();
+      const watch = watchTab(page);
+
+      await signOutAndLoad(other);
+      await expect.poll(() => watch.reloads, { timeout: 20000 }).toBe(1);
+      await page.waitForLoadState('load');
+      await waitForHydration(page);
+      if (start === PORTAL) {
+        await expect(page).toHaveURL(
+          (url) =>
+            url.pathname === '/se/sv/login' &&
+            url.searchParams.get('redirect') === PORTAL,
+        );
+      } else {
+        expect(page.url()).toBe(startUrl);
+      }
+
+      // Every trigger again on the reloaded page, each with its own check.
+      // The page's first visibility check is not throttled, so it goes last.
+      const triggers: [string, () => Promise<unknown>][] = [
+        [
+          'a broadcast of another identity',
+          () =>
+            other.evaluate(() =>
+              new BroadcastChannel('portal-identity').postMessage({
+                identity: 'ffffffffffffffff.ffffffffffffffff',
+              }),
+            ),
+        ],
+        [
+          'a pageshow from the back-forward cache',
+          () =>
+            page.evaluate(() =>
+              window.dispatchEvent(
+                new PageTransitionEvent('pageshow', { persisted: true }),
+              ),
+            ),
+        ],
+        ['becoming visible', () => showAgain(page)],
+      ];
+      const answers: string[] = [];
+      for (const [name, fire] of triggers) {
+        const checked = page.waitForResponse(
+          (response) =>
+            isApiCall(response.url(), '/api/auth/identity') &&
+            response.request().method() === 'GET',
+          { timeout: 10000 },
+        );
+        await fire();
+        const check = await checked;
+        answers.push(`${name}: ${check.status()}`);
+        // A reload, had the check asked for one, starts as its answer lands.
+        await page.waitForTimeout(1500);
+        expect(watch.reloads, `navigations of tab B after ${name}`).toBe(1);
+      }
+      const write = await pageWrite(page, '/api/cart/items', {
+        cartId: 'any',
+        skuId,
+        quantity: 1,
+      });
+      await page.waitForTimeout(1500);
+
+      expect(watch.reloads, 'navigations of tab B after the write').toBe(1);
+      expect(answers).toEqual(triggers.map(([name]) => `${name}: 200`));
+      expect(write.code).not.toBe('IDENTITY_CHANGED');
+      await expect(page.getByTestId(DIALOG)).toHaveCount(0);
+    });
+  }
+
+  test('keeps sending a portal tab to sign-in: out, in, out, in, out', async ({
+    page,
+    context,
+  }) => {
+    test.slow();
+    // Buyer F, so the account E2E_USERNAME stays free for people testing.
+    const other = await context.newPage();
+    await signIn(other, BUYER_B);
+
+    for (let round = 1; round <= 3; round += 1) {
+      // Tab B on the portal, rendered for the buyer: loaded afresh each
+      // round, as a person going back to it does.
+      await page.goto(PORTAL);
+      await settledOn(page, PORTAL);
+
+      const watch = watchTab(page);
+      await signOutAndLoad(other);
+
+      await expect(page, `round ${round}: tab B stayed`).toHaveURL(
+        (url) =>
+          url.pathname === '/se/sv/login' &&
+          url.searchParams.get('redirect') === PORTAL,
+        { timeout: 20000 },
+      );
+      await waitForHydration(page);
+      await page.waitForTimeout(2000);
+      expect(watch.reloads, `round ${round}: navigations of tab B`).toBe(1);
+      await expect(page.getByTestId(DIALOG)).toHaveCount(0);
+      if (round < 3) await signIn(other, BUYER_B);
+    }
+  });
+
+  test('sends a portal page to sign-in, with the way back', async ({
+    page,
+    context,
+  }) => {
+    const dialogShown = await watchForDialog(page);
+    await signIn(page, BUYER_A);
+    await page.goto(PORTAL);
+    await waitForHydration(page);
 
     const other = await context.newPage();
     await signOutAndLoad(other);
 
-    await expect(page.getByTestId(DIALOG)).toContainText(
-      'Du har loggats ut i en annan flik',
+    await expect(page).toHaveURL(
+      (url) =>
+        url.pathname === '/se/sv/login' &&
+        url.searchParams.get('redirect') === PORTAL,
     );
-    await expect(page.getByTestId('identity-changed-continue')).toHaveText(
-      'Logga in',
-    );
-    expect(
-      await pageWrite(page, '/api/cart/items', {
-        cartId: 'any',
-        skuId,
-        quantity: 1,
-      }),
-    ).toEqual({ status: 409, code: 'IDENTITY_CHANGED' });
+    expect(dialogShown(), 'the dialog opened').toBe(false);
+  });
+
+  test('refuses a write, then reloads in place, without the broadcast', async ({
+    page,
+    context,
+  }) => {
+    await page.addInitScript(() => {
+      Reflect.deleteProperty(window, 'BroadcastChannel');
+    });
+    const dialogShown = await watchForDialog(page);
+    await signIn(page, BUYER_A);
+    await page.goto(PRODUCT_PATH);
+    await waitForHydration(page);
+    const url = page.url();
+    const skuId = await skuIdOf(page);
+
+    const other = await context.newPage();
+    await signOutAndLoad(other);
+    const reloaded = page.waitForEvent('load', { timeout: 20000 });
+    const answer = await pageWrite(page, '/api/cart/items', {
+      cartId: 'any',
+      skuId,
+      quantity: 1,
+    });
+    await reloaded;
+    await waitForHydration(page);
+
+    expect(answer).toEqual({ status: 409, code: 'IDENTITY_CHANGED' });
+    expect(page.url()).toBe(url);
+    await expect(page.getByTestId('topbar-login')).toBeVisible();
+    expect(dialogShown(), 'the dialog opened').toBe(false);
   });
 
   test('names the buyer signed in now, and refuses its writes', async ({

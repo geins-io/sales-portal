@@ -1,4 +1,4 @@
-import { test, expect, type Page } from './fixtures';
+import { test, expect, type Page, type Response } from './fixtures';
 import { outOfScope, waitForHydration } from './helpers';
 import { apiGet, isApiCall } from './api-call';
 
@@ -70,26 +70,42 @@ test.describe('A guest page restored with Back after signing in', () => {
     await reloaded;
     await waitForHydration(page);
 
-    const checked = page.waitForResponse(
-      (response) =>
+    // The sign-in's reload may leave an entry of its own (WebKit, production
+    // build): go back until the guest page's entry, at most three steps.
+    const checks: Response[] = [];
+    page.on('response', (response) => {
+      if (
         isApiCall(response.url(), '/api/auth/identity') &&
-        response.request().method() === 'GET',
-      { timeout: 20000 },
-    );
-    await page.goBack();
-    const check = await checked;
+        response.request().method() === 'GET'
+      ) {
+        checks.push(response);
+      }
+    });
+    const productPath = new URL(productUrl).pathname;
+    const onGuestPage = () => new URL(page.url()).pathname === productPath;
+    for (let step = 0; step < 3 && !onGuestPage(); step += 1) {
+      checks.length = 0;
+      await page.goBack();
+    }
+    expect(page.url(), 'Back never reached the guest page').toBe(productUrl);
+    await expect
+      .poll(() => checks.length, { timeout: 20000 })
+      .toBeGreaterThan(0);
+    const check = checks[0]!;
     // Chromium restores the guest page from its cache, and the hook reloads
     // it. WebKit fetches the page again on Back, signed in already, and the
     // check answers unchanged.
     if (browserName === 'chromium') expect(check.status()).toBe(409);
     if (check.status() === 409) {
-      await page.waitForEvent('load', { timeout: 20000 });
-      await waitForHydration(page);
-      expect(await navigationType(page)).toBe('reload');
+      await expect
+        .poll(() => navigationType(page).catch(() => undefined), {
+          timeout: 20000,
+        })
+        .toBe('reload');
     } else {
       expect(check.status()).toBe(200);
-      await waitForHydration(page);
     }
+    await waitForHydration(page);
     expect(page.url()).toBe(productUrl);
     const me = await apiGet(page.request, '/api/auth/me');
     expect(
