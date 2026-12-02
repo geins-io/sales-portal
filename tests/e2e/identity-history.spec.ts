@@ -70,8 +70,9 @@ test.describe('A guest page restored with Back after signing in', () => {
     await reloaded;
     await waitForHydration(page);
 
-    // The sign-in's reload may leave an entry of its own (WebKit, production
-    // build): go back until the guest page's entry, at most three steps.
+    // The sign-in's reload may leave an entry of its own, and the login
+    // page's entry redirects a signed-in browser (WebKit, production build):
+    // go back until the guest page's entry, at most three steps.
     const checks: Response[] = [];
     page.on('response', (response) => {
       if (
@@ -83,9 +84,14 @@ test.describe('A guest page restored with Back after signing in', () => {
     });
     const productPath = new URL(productUrl).pathname;
     const onGuestPage = () => new URL(page.url()).pathname === productPath;
+    // Each Back settles, its redirects included, before the next one: Back
+    // resolves on commit, so a redirect or the hook's reload cannot cancel
+    // it, then its document loads and the network goes quiet.
     for (let step = 0; step < 3 && !onGuestPage(); step += 1) {
       checks.length = 0;
-      await page.goBack();
+      await page.goBack({ waitUntil: 'commit' });
+      await page.waitForLoadState('load');
+      await page.waitForLoadState('networkidle');
     }
     expect(page.url(), 'Back never reached the guest page').toBe(productUrl);
     await expect

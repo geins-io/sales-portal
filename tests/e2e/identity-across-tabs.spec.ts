@@ -562,9 +562,12 @@ test.describe('A buyer tab after the buyer changed in another tab', () => {
       const startUrl = page.url();
       const watch = watchTab(page);
 
+      // The reloaded document's own load: registered before the sign-out,
+      // so it is never the old document's, already loaded.
+      const reloaded = page.waitForEvent('load', { timeout: 20000 });
       await signOutAndLoad(other);
       await expect.poll(() => watch.reloads, { timeout: 20000 }).toBe(1);
-      await page.waitForLoadState('load');
+      await reloaded;
       await waitForHydration(page);
       if (start === PORTAL) {
         await expect(page).toHaveURL(
