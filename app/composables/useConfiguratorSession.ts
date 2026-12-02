@@ -266,6 +266,12 @@ export function useConfiguratorSession({
   let leftId: string | null = null;
 
   /**
+   * Another tab changed who is signed in. The page says so and leaves; a
+   * renew would only be refused again.
+   */
+  let identityChanged = false;
+
+  /**
    * Deletes the open session when the buyer leaves. Outside `run`, which
    * refuses once the page has gone, and `keepalive` so the request outlives a
    * closed tab. Not during a commit or its add: the session is still active
@@ -566,7 +572,9 @@ export function useConfiguratorSession({
   async function renewQuietly(): Promise<void> {
     const id = liveId();
     const held = configuration.value;
-    if (!id || !held || busy.value || renewing || disposed) return;
+    if (!id || !held || busy.value || renewing || disposed || identityChanged) {
+      return;
+    }
     const due = renewDue({
       expiresAt: held.expiresAt,
       now: Date.now(),
@@ -592,7 +600,9 @@ export function useConfiguratorSession({
         lastContact = Date.now();
       }
     } catch (cause) {
-      if (!wasAborted(cause) && describe(cause).status === 410) {
+      const failure = describe(cause);
+      if (failure.code === 'IDENTITY_CHANGED') identityChanged = true;
+      else if (!wasAborted(cause) && failure.status === 410) {
         if (liveId() === id) status.value = 'expired';
       }
     } finally {

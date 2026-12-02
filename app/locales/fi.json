@@ -1328,5 +1328,16 @@
       "unavailable": "Kohdetta {name} ei voitu avata juuri nyt. Yritä uudelleen.",
       "unavailable_unnamed": "Asiakasyritystä ei voitu avata juuri nyt. Yritä uudelleen."
     }
+  },
+  "identity_change": {
+    "customer": "Työskentelet nyt toisessa välilehdessä asiakkaalle {name}",
+    "customer_unnamed": "Työskentelet nyt toisessa välilehdessä toiselle asiakkaalle",
+    "continue_for": "Jatka asiakkaalle {name}",
+    "signed_in_as": "Olet nyt kirjautunut toisessa välilehdessä käyttäjänä {name}",
+    "signed_in_unnamed": "Olet nyt kirjautunut toisessa välilehdessä toisena käyttäjänä",
+    "continue_as": "Jatka käyttäjänä {name}",
+    "signed_out": "Sinut on kirjattu ulos toisessa välilehdessä",
+    "sign_in": "Kirjaudu sisään",
+    "continue": "Jatka"
   }
 }

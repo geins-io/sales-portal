@@ -1,4 +1,8 @@
 import { H3Error, createError } from 'h3';
+import type {
+  IdentityChangedData,
+  IdentityNow,
+} from '#shared/types/identity-refusal';
 import { logger } from './logger';
 import {
   describeSdkError,
@@ -46,6 +50,8 @@ export enum ErrorCode {
   SALES_REP_CUSTOMER_GONE = 'SALES_REP_CUSTOMER_GONE',
   /** The rep or its sales organisation is deactivated. */
   SALES_REP_INACTIVE = 'SALES_REP_INACTIVE',
+  /** A write from a page rendered for someone else than this browser is now. */
+  IDENTITY_CHANGED = 'IDENTITY_CHANGED',
 
   // Server errors (5xx)
   INTERNAL_ERROR = 'INTERNAL_ERROR',
@@ -93,6 +99,7 @@ const ERROR_STATUS_CODES: Record<ErrorCode, number> = {
   // Clients read the code; the statuses only keep these apart from the rest.
   [ErrorCode.SALES_REP_CUSTOMER_GONE]: 409,
   [ErrorCode.SALES_REP_INACTIVE]: 403,
+  [ErrorCode.IDENTITY_CHANGED]: 409,
   [ErrorCode.SALES_REP_SESSION_UNAVAILABLE]: 503,
   [ErrorCode.INTERNAL_ERROR]: 500,
   [ErrorCode.NOT_IMPLEMENTED]: 501,
@@ -129,6 +136,7 @@ const ERROR_MESSAGES: Record<ErrorCode, string> = {
   [ErrorCode.TENANT_INACTIVE]: 'Tenant is inactive',
   [ErrorCode.SALES_REP_CUSTOMER_GONE]: 'No longer one of your customers',
   [ErrorCode.SALES_REP_INACTIVE]: 'The sales rep is not active',
+  [ErrorCode.IDENTITY_CHANGED]: 'Signed in as someone else in another tab',
   [ErrorCode.SALES_REP_SESSION_UNAVAILABLE]:
     'The customer session could not be renewed',
   [ErrorCode.INTERNAL_ERROR]: 'Internal server error',
@@ -189,6 +197,21 @@ export function createAppError(
     data: isDev ? { code, details } : { code },
     // Not serialised into the response; Sentry links it as the chained error.
     cause,
+  });
+}
+
+/**
+ * A write from a page rendered for another identity. `now` is part of the
+ * answer in every environment: the page names the new identity from it.
+ */
+export function createIdentityChangedError(now: IdentityNow): H3Error {
+  const code = ErrorCode.IDENTITY_CHANGED;
+  logger.warn(`Client error: ${ERROR_MESSAGES[code]}`, { code });
+  return createError({
+    statusCode: ERROR_STATUS_CODES[code],
+    statusMessage: ERROR_MESSAGES[code],
+    message: ERROR_MESSAGES[code],
+    data: { code, now } satisfies IdentityChangedData,
   });
 }
 

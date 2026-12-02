@@ -10,7 +10,9 @@ import { getSalesRep } from '../../services/sales-rep';
 import { resolveBuyerMarket } from '../../utils/buyer-market-resolver';
 import { getSalesRepCompanyCookie } from '../../utils/cookies';
 import { appErrorCodeOf } from '../../utils/errors';
+import { ANONYMOUS_PAGE_IDENTITY } from '#shared/utils/page-identity';
 import { logger } from '../../utils/logger';
+import { renderedIdentityOf } from '../../utils/page-identity';
 import { requireOwnSignIn, salesRepClaimsOf } from '../../utils/sales-rep';
 import { recordEndedSession } from '../../utils/sales-rep-renewal';
 import type { AuthTokens, SessionState } from '../../utils/session';
@@ -85,7 +87,7 @@ async function customerSession(event: H3Event, token: string) {
   return salesRep ? { ...answer, salesRep } : answer;
 }
 
-export default defineEventHandler(async (event) => {
+async function answerFor(event: H3Event) {
   // Impersonation (login-as): decode the JWT directly, no CRM call. The token
   // has no refresh token, so optionalAuth would fall through to getUser(),
   // which fails → clearAuthCookies → redirect loop. A CMS preview is no
@@ -140,6 +142,12 @@ export default defineEventHandler(async (event) => {
     await ownPair(event, tokens, rotation),
     {},
   );
+}
+
+/** The answer, and the identity the page is rendered for, which it sends with every write. */
+export default defineEventHandler(async (event) => {
+  const answer = await answerFor(event);
+  return { identity: renderedIdentityOf(event), ...answer };
 });
 
 /**
@@ -203,7 +211,8 @@ async function ownPair(
   // Failed — clear cookies
   clearAuthCookies(event);
 
-  return { user: null };
+  // The page renders signed out, and holds no sign-in from here on.
+  return { user: null, identity: ANONYMOUS_PAGE_IDENTITY };
 }
 
 /** What this request refused, named from the session's company. */

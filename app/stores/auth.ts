@@ -24,6 +24,12 @@ export const useAuthStore = defineStore('auth', () => {
   const salesRepLost = ref<SalesRepCompanyRef | null>(null);
   /** The rep or its organisation is deactivated. */
   const salesRepInactive = ref(false);
+  /**
+   * Who the page was rendered for, sent with every write. Set by the first
+   * `/api/auth/me` answer and by this tab's own register and sign-out, never
+   * by a later read: another tab's change must not move it.
+   */
+  const pageIdentity = ref<string | null>(null);
   const isLoading = ref(false);
   const isInitialized = ref(false);
   const error = ref<string | null>(null);
@@ -143,6 +149,8 @@ export const useAuthStore = defineStore('auth', () => {
       });
 
       user.value = response.user ?? null;
+      // No reload follows: the page is the new sign-in's from here on.
+      pageIdentity.value = response.identity ?? null;
       return response.user!;
     } catch (err) {
       if (import.meta.dev) console.error('Register error:', err);
@@ -157,9 +165,11 @@ export const useAuthStore = defineStore('auth', () => {
     isLoading.value = true;
 
     try {
-      await $fetch('/api/auth/logout', { method: 'POST' });
+      const response = await $fetch('/api/auth/logout', { method: 'POST' });
+      pageIdentity.value = response.identity ?? null;
     } catch {
       // Ignore logout API errors — server cleared cookies regardless
+      pageIdentity.value = null;
     } finally {
       user.value = null;
       salesRep.value = null;
@@ -184,8 +194,11 @@ export const useAuthStore = defineStore('auth', () => {
             market?: string | null;
             salesRep?: SalesRepProfile;
             salesRepUnavailable?: boolean;
+            identity?: string | null;
           } & SalesRepStanding
         >('/api/auth/me');
+        if (!isInitialized.value)
+          pageIdentity.value = response.identity ?? null;
         user.value = response.user ?? null;
         salesRep.value = response.salesRep ?? null;
         salesRepUnavailable.value = response.salesRepUnavailable === true;
@@ -270,6 +283,7 @@ export const useAuthStore = defineStore('auth', () => {
     user,
     salesRep,
     salesRepUnavailable,
+    pageIdentity,
     isLoading,
     isInitialized,
     error,

@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import {
   withPageLocale,
   sendPageLocaleWithFetch,
+  withPageIdentity,
 } from '../../app/utils/page-locale-fetch';
 
 const page = {
@@ -74,5 +75,122 @@ describe('sendPageLocaleWithFetch', () => {
       ['/api/checkout/token?locale=en', init],
       ['/api/cart?locale=sv', undefined],
     ]);
+  });
+});
+
+describe('withPageIdentity', () => {
+  const ORIGIN = 'https://shop.test';
+  const identity = () => 'p.c';
+  const headerOf = (init: RequestInit | undefined) =>
+    new Headers(init?.headers).get('x-portal-identity');
+
+  it.each(['POST', 'PUT', 'PATCH', 'DELETE', 'post'])(
+    'sends the identity with a %s to our own /api/',
+    (method) => {
+      expect(
+        headerOf(
+          withPageIdentity('/api/cart/items', { method }, identity, ORIGIN),
+        ),
+      ).toBe('p.c');
+    },
+  );
+
+  it('sends it with a write given as a URL', () => {
+    expect(
+      headerOf(
+        withPageIdentity(
+          new URL(`${ORIGIN}/api/cart/items`),
+          { method: 'POST' },
+          identity,
+          ORIGIN,
+        ),
+      ),
+    ).toBe('p.c');
+  });
+
+  it('sends it with the identity check, a GET', () => {
+    expect(
+      headerOf(
+        withPageIdentity(
+          '/api/auth/identity?locale=sv',
+          undefined,
+          identity,
+          ORIGIN,
+        ),
+      ),
+    ).toBe('p.c');
+  });
+
+  it.each([
+    ['a GET', '/api/cart', { method: 'GET' }],
+    ['a call without options', '/api/cart', undefined],
+    ['another site', 'https://other.test/api/cart', { method: 'POST' }],
+    ['a page path', '/se/sv/cart', { method: 'POST' }],
+  ])('leaves %s as it is', (_label, input, init) => {
+    expect(withPageIdentity(input, init, identity, ORIGIN)).toBe(init);
+  });
+
+  it.each(['HEAD', 'OPTIONS'])('leaves a %s as it is', (method) => {
+    const init = { method };
+    expect(withPageIdentity('/api/cart', init, identity, ORIGIN)).toBe(init);
+  });
+
+  it('leaves the call as it is while the identity is unknown', () => {
+    const init = { method: 'POST' };
+    expect(withPageIdentity('/api/cart/items', init, () => null, ORIGIN)).toBe(
+      init,
+    );
+  });
+
+  it('keeps the headers and options the call already has', () => {
+    const init = {
+      method: 'POST',
+      body: '{}',
+      headers: { 'content-type': 'application/json' },
+    };
+    const sent = withPageIdentity('/api/cart/items', init, identity, ORIGIN)!;
+    expect(sent.body).toBe('{}');
+    expect(new Headers(sent.headers).get('content-type')).toBe(
+      'application/json',
+    );
+    expect(headerOf(sent)).toBe('p.c');
+    expect(init.headers).toEqual({ 'content-type': 'application/json' });
+  });
+
+  it('passes a Request object through untouched', () => {
+    const request = new Request(`${ORIGIN}/api/cart/items`, { method: 'POST' });
+    const init = undefined;
+    expect(withPageIdentity(request, init, identity, ORIGIN)).toBe(init);
+  });
+});
+
+describe('withPageIdentity and a Request object', () => {
+  it('leaves a Request with write options as it is', () => {
+    const request = new Request('https://shop.test/api/cart/items');
+    const init = { method: 'POST' };
+    expect(
+      withPageIdentity(request, init, () => 'p.c', 'https://shop.test'),
+    ).toBe(init);
+  });
+});
+
+describe('sendPageLocaleWithFetch with the page identity', () => {
+  it('sends the locale and the identity together', async () => {
+    const original = vi.fn(async () => new Response('ok'));
+    const target = { fetch: original as typeof fetch };
+    sendPageLocaleWithFetch(
+      target,
+      () => page,
+      () => 'p.c',
+    );
+
+    await target.fetch('/api/cart/items', { method: 'POST' });
+
+    const [input, init] = original.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(input).toBe('/api/cart/items?locale=en');
+    expect(new Headers(init.headers).get('x-portal-identity')).toBe('p.c');
   });
 });

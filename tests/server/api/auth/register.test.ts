@@ -160,4 +160,27 @@ describe('POST /api/auth/register', () => {
 
     expect(result.expiresAt).toBeNull();
   });
+
+  it('answers the identity of the new sign-in, which the page adopts without a reload', async () => {
+    const part = (value: object) =>
+      Buffer.from(JSON.stringify(value)).toString('base64url');
+    const jwt = `${part({ alg: 'HS256' })}.${part({
+      'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/sid': 'new-buyer',
+      MemberId: '2',
+    })}.signature`;
+    mockUserCreate.mockResolvedValue({
+      succeeded: true,
+      tokens: { token: jwt, refreshToken: 'refresh-token', expiresIn: 3600 },
+      user: { id: 1 },
+    });
+    const { pageIdentityOf } =
+      await import('../../../../server/utils/page-identity');
+
+    const handler = (await import('../../../../server/api/auth/register.post'))
+      .default;
+    const result = await handler(mockEvent);
+
+    expect(result.identity).toBe(pageIdentityOf(jwt));
+    expect(result.identity).toMatch(/^[0-9a-f]{16}\.[0-9a-f]{16}$/);
+  });
 });

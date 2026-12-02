@@ -82,8 +82,15 @@ vi.stubGlobal('isExpiringSoon', isExpiringSoon);
 // ---------------------------------------------------------------------------
 // Import handler AFTER mocks are wired
 // ---------------------------------------------------------------------------
-const handler = (await import('../../../../server/api/auth/me.get'))
+const meHandler = (await import('../../../../server/api/auth/me.get'))
   .default as AnyFn;
+// The answer without `identity`, which me-rep-refused.test.ts covers.
+const handler = async (...args: unknown[]) => {
+  const answer = await meHandler(...args);
+  if (!answer || typeof answer !== 'object') return answer;
+  const { identity: _identity, ...rest } = answer as Record<string, unknown>;
+  return rest;
+};
 
 // ---------------------------------------------------------------------------
 // Helpers

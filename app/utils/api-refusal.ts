@@ -1,3 +1,5 @@
+import type { IdentityNow } from '#shared/types/identity-refusal';
+import { isIdentityNow } from '#shared/utils/page-identity';
 import { isSafeInternalPath } from '#shared/utils/redirect';
 
 /**
@@ -9,14 +11,22 @@ export type ApiRefusalReaction =
   /** A rep's customer is gone, or the rep is inactive: the picker says which. */
   | { kind: 'sales-rep-picker' }
   /** A rep's customer session could not be renewed just now. */
-  | { kind: 'sales-rep-retry' };
+  | { kind: 'sales-rep-retry' }
+  /** Another tab changed who is signed in: who it is now. */
+  | { kind: 'identity-changed'; now: IdentityNow };
+
+/** A row of the table; `now` is read from the answer. */
+type ReactionRow =
+  | Exclude<ApiRefusalReaction, { kind: 'identity-changed' }>
+  | { kind: 'identity-changed' };
 
 /** Error code (the error body's `data.code`) → the reaction. */
-const REACTIONS: Readonly<Record<string, ApiRefusalReaction>> = {
+const REACTIONS: Readonly<Record<string, ReactionRow>> = {
   SESSION_EXPIRED: { kind: 'sign-in' },
   SALES_REP_CUSTOMER_GONE: { kind: 'sales-rep-picker' },
   SALES_REP_INACTIVE: { kind: 'sales-rep-picker' },
   SALES_REP_SESSION_UNAVAILABLE: { kind: 'sales-rep-retry' },
+  IDENTITY_CHANGED: { kind: 'identity-changed' },
 };
 
 const WATCHED_STATUSES = new Set([401, 403, 409, 503]);
@@ -55,7 +65,10 @@ export function isWatchedResponse(
 export function reactionTo(data: unknown): ApiRefusalReaction | null {
   const code = (data as { code?: unknown } | null | undefined)?.code;
   if (typeof code !== 'string' || !Object.hasOwn(REACTIONS, code)) return null;
-  return REACTIONS[code] ?? null;
+  const row = REACTIONS[code];
+  if (row?.kind !== 'identity-changed') return row ?? null;
+  const now = (data as { now?: unknown }).now;
+  return isIdentityNow(now) ? { ...row, now } : null;
 }
 
 /**

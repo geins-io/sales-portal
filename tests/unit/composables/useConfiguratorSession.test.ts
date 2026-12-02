@@ -541,6 +541,21 @@ describe('useConfiguratorSession', () => {
         await vi.advanceTimersByTimeAsync(MINUTE / 2);
         expect(renewCalls()).toHaveLength(2);
       });
+
+      it('stops renewing, with no error face, once another tab changed who is signed in', async () => {
+        const { session } = await startedNearExpiry();
+        mockFetch.mockRejectedValue(
+          fetchError(409, 'Signed in as someone else', 'IDENTITY_CHANGED'),
+        );
+
+        await vi.advanceTimersByTimeAsync(10 * MINUTE);
+        expect(renewCalls()).toHaveLength(1);
+        expect(session.status.value).toBe('active');
+        expect(session.error.value).toBeNull();
+
+        await vi.advanceTimersByTimeAsync(10 * MINUTE);
+        expect(renewCalls()).toHaveLength(1);
+      });
     });
 
     describe('coming back to the tab', () => {

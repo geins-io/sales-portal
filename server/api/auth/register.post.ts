@@ -1,6 +1,7 @@
 import * as userService from '../../services/user';
 import { registerRateLimiter, getClientIp } from '../../utils/rate-limiter';
 import { RegisterSchema } from '../../schemas/api-input';
+import { pageIdentityOf } from '../../utils/page-identity';
 
 export default defineEventHandler(async (event) => {
   const clientIp = getClientIp(event);
@@ -54,6 +55,8 @@ export default defineEventHandler(async (event) => {
 
   return {
     user,
+    // The page stays as it is after register: it takes this as its identity.
+    identity: pageIdentityOf(tokens.token!),
     expiresAt: tokens.expiresIn
       ? new Date(Date.now() + tokens.expiresIn * 1000).toISOString()
       : null,

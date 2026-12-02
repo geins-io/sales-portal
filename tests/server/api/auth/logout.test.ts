@@ -196,8 +196,17 @@ describe('POST /api/auth/logout', () => {
     jar.set('cart_id', 'cart-a');
     mockLogout.mockRejectedValue(new Error('upstream down'));
 
-    await expect(handler(EVENT)).resolves.toEqual({ success: true });
+    await expect(handler(EVENT)).resolves.toEqual({
+      success: true,
+      identity: 'anon',
+    });
     expect(jar.has('cart_id')).toBe(false);
     expect(jar.get('cart_owner')).toBe(`${A}|cart-a`);
+  });
+
+  it('answers the anonymous identity, which the page adopts before it leaves', async () => {
+    jar.set('auth_token', tokenFor(A));
+
+    expect(await handler(EVENT)).toEqual({ success: true, identity: 'anon' });
   });
 });

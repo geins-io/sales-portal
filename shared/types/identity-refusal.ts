@@ -28,3 +28,19 @@ export interface SalesRepStanding {
   /** The rep or its organisation is deactivated, until a session starts again. */
   salesRepInactive?: true;
 }
+
+/** Who this browser is now, as the server sees it after a change in another tab. */
+export type IdentityNow =
+  | { kind: 'signed-out' }
+  /** A rep with no customer chosen. */
+  | { kind: 'rep'; name: string }
+  /** A rep working for a company. */
+  | { kind: 'customer'; companyId: string; name: string }
+  /** A buyer, or a rep buying for its own company. */
+  | { kind: 'buyer'; name: string };
+
+/** The `data` of a write refused because the page was rendered for someone else. */
+export interface IdentityChangedData {
+  code: 'IDENTITY_CHANGED';
+  now: IdentityNow;
+}

@@ -232,3 +232,43 @@ describe('refusal-redirect plugin', () => {
     });
   });
 });
+
+const mockIdentityReact = vi.fn();
+vi.mock('../../app/stores/identity-change', () => ({
+  useIdentityChangeStore: () => ({
+    react: (...args: unknown[]) => {
+      mockIdentityReact(...args);
+      return false;
+    },
+  }),
+}));
+
+describe('a write refused because another tab changed who is signed in', () => {
+  it('hands who the browser is now to the identity-change store, and stays', async () => {
+    const now = {
+      kind: 'customer',
+      companyId: '4',
+      name: 'Example Industri AB',
+    };
+    // A page of its own: the tests above left theirs.
+    listeners.get('pageshow')?.({ persisted: true });
+    assign.mockReset();
+    reload.mockReset();
+    original.mockImplementationOnce(
+      async () =>
+        new Response(
+          JSON.stringify({ data: { code: 'IDENTITY_CHANGED', now } }),
+          {
+            status: 409,
+            headers: { 'content-type': 'application/json' },
+          },
+        ),
+    );
+
+    await window.fetch('/api/cart/items', { method: 'POST' });
+
+    expect(mockIdentityReact).toHaveBeenCalledWith(now);
+    expect(assign).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
+  });
+});

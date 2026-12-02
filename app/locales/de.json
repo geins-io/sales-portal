@@ -1328,5 +1328,16 @@
       "unavailable": "{name} konnte gerade nicht geöffnet werden. Bitte versuchen Sie es erneut.",
       "unavailable_unnamed": "Das Kundenunternehmen konnte gerade nicht geöffnet werden. Bitte versuchen Sie es erneut."
     }
+  },
+  "identity_change": {
+    "customer": "Sie arbeiten jetzt in einem anderen Tab für {name}",
+    "customer_unnamed": "Sie arbeiten jetzt in einem anderen Tab für einen anderen Kunden",
+    "continue_for": "Weiter für {name}",
+    "signed_in_as": "Sie sind jetzt in einem anderen Tab als {name} angemeldet",
+    "signed_in_unnamed": "Sie sind jetzt in einem anderen Tab als jemand anderes angemeldet",
+    "continue_as": "Weiter als {name}",
+    "signed_out": "Sie wurden in einem anderen Tab abgemeldet",
+    "sign_in": "Anmelden",
+    "continue": "Weiter"
   }
 }
