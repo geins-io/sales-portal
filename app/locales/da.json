@@ -1328,5 +1328,14 @@
       "unavailable": "{name} kunne ikke åbnes lige nu. Prøv igen.",
       "unavailable_unnamed": "Kundevirksomheden kunne ikke åbnes lige nu. Prøv igen."
     }
+  },
+  "identity_change": {
+    "customer": "Du arbejder nu for {name} i en anden fane",
+    "customer_unnamed": "Du arbejder nu for en anden kunde i en anden fane",
+    "continue_for": "Fortsæt for {name}",
+    "signed_in_as": "Du er nu logget ind som {name} i en anden fane",
+    "signed_in_unnamed": "Du er nu logget ind som en anden i en anden fane",
+    "continue_as": "Fortsæt som {name}",
+    "continue": "Fortsæt"
   }
 }

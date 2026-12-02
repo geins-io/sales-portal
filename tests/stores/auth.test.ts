@@ -845,4 +845,72 @@ describe('useAuthStore', () => {
       expect(store.error).toBe('auth.reset_failed');
     });
   });
+
+  describe('pageIdentity: who the page was rendered for', () => {
+    it('is null until /api/auth/me answers', () => {
+      expect(useAuthStore().pageIdentity).toBeNull();
+    });
+
+    it('is the identity of the first /api/auth/me answer', async () => {
+      const store = useAuthStore();
+      mockFetchImpl.mockResolvedValueOnce({ user: mockUser, identity: 'p.c' });
+
+      await store.fetchUser();
+
+      expect(store.pageIdentity).toBe('p.c');
+    });
+
+    it('is never moved by a later /api/auth/me answer: another tab caused that', async () => {
+      const store = useAuthStore();
+      mockFetchImpl.mockResolvedValueOnce({ user: mockUser, identity: 'p.c' });
+      await store.fetchUser();
+      mockFetchImpl.mockResolvedValueOnce({ user: mockUser, identity: 'q.d' });
+
+      await store.fetchUser();
+
+      expect(store.pageIdentity).toBe('p.c');
+    });
+
+    it('stays null when /api/auth/me fails: no header, so nothing is refused', async () => {
+      const store = useAuthStore();
+      mockFetchImpl.mockRejectedValueOnce(new Error('down'));
+
+      await store.fetchUser();
+
+      expect(store.pageIdentity).toBeNull();
+    });
+
+    it("is the register answer's: the page does not reload after register", async () => {
+      const store = useAuthStore();
+      mockFetchImpl.mockResolvedValueOnce({ user: mockUser, identity: 'anon' });
+      await store.fetchUser();
+      mockFetchImpl.mockResolvedValueOnce({ user: mockUser, identity: 'n.o' });
+
+      await store.register({ username: 'new@example.com', password: 'pw' });
+
+      expect(store.pageIdentity).toBe('n.o');
+    });
+
+    it("is the logout answer's before the page leaves", async () => {
+      const store = useAuthStore();
+      mockFetchImpl.mockResolvedValueOnce({ user: mockUser, identity: 'p.c' });
+      await store.fetchUser();
+      mockFetchImpl.mockResolvedValueOnce({ success: true, identity: 'anon' });
+
+      await store.logout();
+
+      expect(store.pageIdentity).toBe('anon');
+    });
+
+    it('is null after a failed logout: the cookies are not known', async () => {
+      const store = useAuthStore();
+      mockFetchImpl.mockResolvedValueOnce({ user: mockUser, identity: 'p.c' });
+      await store.fetchUser();
+      mockFetchImpl.mockRejectedValueOnce(new Error('down'));
+
+      await store.logout();
+
+      expect(store.pageIdentity).toBeNull();
+    });
+  });
 });

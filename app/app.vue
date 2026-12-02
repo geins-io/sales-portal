@@ -11,5 +11,6 @@ useHead({
     <NuxtLayout>
       <NuxtPage />
     </NuxtLayout>
+    <AuthIdentityChangedDialog />
   </div>
 </template>

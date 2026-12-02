@@ -3,6 +3,8 @@ import {
   createRefusalReactor,
   watchApiResponses,
 } from '~/utils/api-refusal';
+import type { Pinia } from 'pinia';
+import { useIdentityChangeStore } from '~/stores/identity-change';
 import { resolveLocalePrefix } from '~/utils/locale-prefix';
 import { pickerPathFor, retryReloads } from '~/utils/sales-rep-refusal';
 
@@ -39,6 +41,12 @@ export default defineNuxtPlugin({
         else window.location.assign(picker);
         return true;
       },
+      // The dialog stays on the page; a guest page back from history reloads.
+      'identity-changed': (reaction) =>
+        reaction.kind === 'identity-changed' &&
+        useIdentityChangeStore(nuxtApp.$pinia as Pinia | undefined).react(
+          reaction.now,
+        ),
       'sales-rep-retry': () => {
         if (!retryReloads(currentPath())) return false;
         window.location.reload();

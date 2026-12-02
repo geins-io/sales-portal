@@ -330,3 +330,77 @@ describe('GET /api/auth/me when the session read finds the session ended', () =>
     },
   );
 });
+
+describe('GET /api/auth/me answers the identity the page is rendered for', () => {
+  it.each([
+    ['rep only', OWN_H],
+    ['rep who buys', OWN_I],
+  ])(
+    "reads a refused session's own pair, never anon (%s)",
+    async (_label, own) => {
+      const { pageIdentityOf } =
+        await import('../../../../server/utils/page-identity');
+
+      const result = await handler(refused('SALES_REP_CUSTOMER_GONE', own));
+
+      expect(result).toHaveProperty('identity', pageIdentityOf(own));
+      expect((result as { identity: string }).identity).not.toBe('anon');
+    },
+  );
+
+  it('answers anon for a browser with no sign-in', async () => {
+    mockOptionalAuth.mockResolvedValue(null);
+
+    const result = await handler(eventWith({ status: 'anonymous' }));
+
+    expect(result).toEqual({ user: null, identity: 'anon' });
+  });
+
+  it('answers no identity for an expired sign-in: nothing is compared', async () => {
+    mockOptionalAuth.mockResolvedValue(null);
+
+    const result = await handler(eventWith({ status: 'expired' }));
+
+    expect(result).toEqual({ user: null, identity: null });
+  });
+
+  it.each([
+    [
+      'answers it did not succeed',
+      () => mockGetUser.mockResolvedValue({ succeeded: false }),
+    ],
+    ['fails', () => mockGetUser.mockRejectedValue(new Error('gone'))],
+  ])(
+    'answers anon when getUser %s and the cookies are cleared: the page renders signed out',
+    async (_label, arrange) => {
+      const buyer = fakeJwt({ [SID]: 'buyer-sid', MemberId: '2', exp: exp() });
+      const tokens = { authToken: buyer, refreshToken: 'r' };
+      mockOptionalAuth.mockResolvedValue(tokens);
+      arrange();
+
+      const result = await handler(eventWith({ status: 'active', tokens }));
+
+      expect(clearAuthCookies).toHaveBeenCalled();
+      expect(result).toEqual({ user: null, identity: 'anon' });
+    },
+  );
+
+  it("answers the customer session's identity for a rep at work", async () => {
+    const { pageIdentityOf } =
+      await import('../../../../server/utils/page-identity');
+    mockOptionalAuth.mockResolvedValue({
+      authToken: SESSION_3,
+      refreshToken: '',
+    });
+
+    const result = await handler(
+      eventWith({
+        status: 'active',
+        tokens: { authToken: SESSION_3, refreshToken: '' },
+        own: { authToken: OWN_H, refreshToken: 'r' },
+      }),
+    );
+
+    expect(result).toHaveProperty('identity', pageIdentityOf(SESSION_3));
+  });
+});

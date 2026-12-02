@@ -1,4 +1,5 @@
 import * as authService from '../../services/auth';
+import { ANONYMOUS_PAGE_IDENTITY } from '#shared/utils/page-identity';
 import { rememberCartUnlessOthers } from '../../utils/cart-owner';
 
 export default defineEventHandler(async (event) => {
@@ -21,5 +22,5 @@ export default defineEventHandler(async (event) => {
     // Ignore — cookies are already cleared
   }
 
-  return { success: true };
+  return { success: true, identity: ANONYMOUS_PAGE_IDENTITY };
 });

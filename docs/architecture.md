@@ -107,6 +107,7 @@ The Sales Portal is a multi-tenant storefront application built on Nuxt 4, desig
 │   │   └── logger.ts              # Client-side structured logging
 │   └── plugins/
 │       ├── 00.refusal-redirect.client.ts # window.fetch watcher — SESSION_EXPIRED → sign-in, with the way back
+│       ├── identity-watch.client.ts # Learns of a sign-in, sign-out or customer switch in another tab
 │       ├── auth-init.ts        # Early auth session check (parallel with tenant)
 │       ├── cart-init.ts        # SSR cart hydration; client reuses Nuxt payload
 │       ├── cms-preview-listener.client.ts # PostMessage listener for CMS Studio iframe preview
@@ -125,6 +126,7 @@ The Sales Portal is a multi-tenant storefront application built on Nuxt 4, desig
 │   ├── middleware/             # runs AFTER plugin request hooks — see Request Flow
 │   │   ├── 00.locale-market.ts # Parses /{market}/{locale}/, cookies, root redirect
 │   │   ├── 01.buyer-market.ts  # 302s a buyer off a market their pricelist disallows
+│   │   ├── 02.identity-guard.ts # 409s a write from a page rendered for another identity
 │   │   ├── cache-headers.ts    # Vary + s-maxage + stale-while-revalidate
 │   │   └── csrf-guard.ts       # Rejects non-JSON content types on mutating requests (415)
 │   ├── schemas/
@@ -289,6 +291,7 @@ The system identifies tenants based on the request hostname. Each tenant is mapp
 │  00.locale-market     parse /{market}/{locale}/, cookies, │
 │                       trailing-slash + root redirects     │
 │  01.buyer-market      block buyer on disallowed market    │
+│  02.identity-guard    refuse a write from a stale tab     │
 │  cache-headers        Vary + Cache-Control for page routes│
 │  csrf-guard           reject non-JSON mutating /api/ calls│
 │  seo-config           per-tenant site config: URL,        │
@@ -962,6 +965,28 @@ The `nuxt-security` module enforces strict CSP with nonce-based script/style loa
 ### CSRF Protection
 
 `server/middleware/csrf-guard.ts` rejects non-JSON content types on mutating API requests (returns 415). Combined with `SameSite=Lax` cookies, this eliminates CSRF without tokens.
+
+### Writes from a stale tab
+
+Tabs share the session cookies. Every write to our own `/api/` routes carries
+`x-portal-identity`, the opaque identity the page was rendered for (from
+`/api/auth/me`; `app/utils/page-locale-fetch.ts`). `server/middleware/02.identity-guard.ts`
+answers 409 `IDENTITY_CHANGED`, naming who is signed in now, when the cookies
+hold another identity, so a tab showing customer A never writes for customer B.
+A request without the header, with no decided session, or with an expired
+sign-in passes: it is a safety net, not access control. For the same cookies,
+the identity `/api/auth/me` renders and the one the guard and
+`/api/auth/identity` compare with are always the same, so a page never
+disagrees with itself; `tests/server/page-identity-agrees-with-itself.test.ts`
+runs every session state through both. `identity-watch.client.ts`
+also tells the page without a click, by a `BroadcastChannel` and a check when
+it becomes visible or comes back with Back.
+
+A page signed out in another tab reloads in place at once, also in a hidden
+tab: a public page then shows signed out, a portal page goes to sign-in. The
+reloaded page is rendered signed out, so it holds the browser's identity and
+nothing tells it to reload again. Someone else signed in, or another customer,
+gets a blocking dialog (`AuthIdentityChangedDialog`) that names them.
 
 ### Rate Limiting
 

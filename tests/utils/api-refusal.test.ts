@@ -409,3 +409,62 @@ describe('api-refusal', () => {
     });
   });
 });
+
+describe('IDENTITY_CHANGED', () => {
+  const now = { kind: 'customer', companyId: '4', name: 'Example Industri AB' };
+
+  it('reacts with who the browser is now', () => {
+    expect(reactionTo({ code: 'IDENTITY_CHANGED', now })).toEqual({
+      kind: 'identity-changed',
+      now,
+    });
+  });
+
+  it.each([undefined, null, { kind: 'someone' }, { kind: 'buyer' }])(
+    'has no reaction without a readable `now`: %j',
+    (bad) => {
+      expect(reactionTo({ code: 'IDENTITY_CHANGED', now: bad })).toBeNull();
+    },
+  );
+
+  it('is read from a 409 by the fetch watcher', async () => {
+    const { target, react } = watched(async () =>
+      jsonResponse(409, { data: { code: 'IDENTITY_CHANGED', now } }),
+    );
+
+    await target.fetch('/api/cart/items', { method: 'POST' });
+
+    expect(react).toHaveBeenCalledWith({ kind: 'identity-changed', now });
+  });
+
+  it('a dialog that stays leaves the page open to a later sign-in', () => {
+    const handlers = {
+      'identity-changed': vi.fn(() => false),
+      'sign-in': vi.fn(() => true),
+    };
+    const { react } = createRefusalReactor(handlers);
+    const changed: ApiRefusalReaction = {
+      kind: 'identity-changed',
+      now: { kind: 'signed-out' },
+    };
+
+    react(changed);
+    react({ kind: 'sign-in' });
+
+    expect(handlers['identity-changed']).toHaveBeenCalledWith(changed);
+    expect(handlers['sign-in']).toHaveBeenCalledOnce();
+  });
+
+  it('a silent reload leaves: nothing after it acts', () => {
+    const handlers = {
+      'identity-changed': vi.fn(() => true),
+      'sign-in': vi.fn(() => true),
+    };
+    const { react } = createRefusalReactor(handlers);
+
+    react({ kind: 'identity-changed', now: { kind: 'signed-out' } });
+    react({ kind: 'sign-in' });
+
+    expect(handlers['sign-in']).not.toHaveBeenCalled();
+  });
+});
