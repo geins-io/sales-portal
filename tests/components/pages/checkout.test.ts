@@ -604,6 +604,44 @@ describe('checkout page', () => {
     ).toBe('true');
   });
 
+  describe('leaving the page', () => {
+    it('clears the checkout fields once the page is left after a placed order', async () => {
+      const reset = vi.fn();
+      const { useCheckoutStore } = await import('../../../app/stores/checkout');
+      vi.mocked(useCheckoutStore).mockReturnValueOnce(
+        checkoutStoreStub({
+          customerOrderNumber: 'PO-1',
+          orderResult: { orderId: '1001', publicId: 'pub-1' },
+          fetchCheckout: mockFetchCheckout,
+          reset,
+        }),
+      );
+
+      const wrapper = await mountCheckoutPage();
+      expect(reset).not.toHaveBeenCalled();
+
+      wrapper.unmount();
+      expect(reset).toHaveBeenCalledOnce();
+    });
+
+    it('keeps the checkout fields when the page is left without an order', async () => {
+      const reset = vi.fn();
+      const { useCheckoutStore } = await import('../../../app/stores/checkout');
+      vi.mocked(useCheckoutStore).mockReturnValueOnce(
+        checkoutStoreStub({
+          customerOrderNumber: 'PO-1',
+          error: 'checkout.error.order_failed',
+          fetchCheckout: mockFetchCheckout,
+          reset,
+        }),
+      );
+
+      const wrapper = await mountCheckoutPage();
+      wrapper.unmount();
+      expect(reset).not.toHaveBeenCalled();
+    });
+  });
+
   it('calls fetchCheckout on load when cart cookie is present', async () => {
     await mountCheckoutPage();
     expect(mockFetchCheckout).toHaveBeenCalledWith('cart-test-001');

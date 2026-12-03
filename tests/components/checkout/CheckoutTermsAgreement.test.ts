@@ -98,6 +98,30 @@ describe('CheckoutTermsAgreement', () => {
     ).toBeGreaterThan(0);
   });
 
+  it('centres the checkbox vertically against its label', () => {
+    const wrapper = mountComponent(CheckoutTermsAgreement, {
+      props: { modelValue: false },
+      global: { stubs },
+    });
+
+    const row = wrapper.find('[data-testid="checkout-terms"]');
+    expect(row.classes()).toContain('items-center');
+    expect(row.classes()).not.toContain('items-start');
+  });
+
+  // The shared Label is a flex row: without `block` the prefix and the link
+  // wrap as two columns instead of one sentence.
+  it('lets a long label wrap as one sentence', () => {
+    const wrapper = mountComponent(CheckoutTermsAgreement, {
+      props: { modelValue: false },
+      global: { stubs },
+    });
+
+    expect(
+      wrapper.find('[data-testid="checkout-terms"] label').classes(),
+    ).toContain('block');
+  });
+
   it('disables the checkbox when disabled=true', () => {
     const wrapper = mountComponent(CheckoutTermsAgreement, {
       props: { modelValue: false, disabled: true },
