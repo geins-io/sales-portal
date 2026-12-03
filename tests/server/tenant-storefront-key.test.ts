@@ -12,6 +12,7 @@ import { getTenantSDK, type TenantSDK } from '../../server/services/_sdk';
 import { resolveTenantCacheKey } from '../../server/services/categories';
 import { resolveConfigCacheKey } from '../../server/api/config.get';
 import '../../server/api/markets.get';
+import '../../server/utils/channel-markets';
 import type { TenantConfig } from '#shared/types/tenant-config';
 
 // The registry answers the account name as `tenantId` for every channel of an
@@ -19,32 +20,46 @@ import type { TenantConfig } from '#shared/types/tenant-config';
 // invalidate as two storefronts.
 
 // Hoisted: the modules under test read these Nitro auto-imports at load time.
-const { mockUseStorage, mockUseRuntimeConfig, cachedHandlerOptions } =
-  vi.hoisted(() => {
-    const mocks = {
-      mockUseStorage: vi.fn(),
-      mockUseRuntimeConfig: vi.fn(() => ({
-        geins: { tenantApiUrl: 'https://merchant.example/store-settings' },
-      })),
-      // Each cached handler's options, so a test can read a route's own key.
-      cachedHandlerOptions: [] as Array<{
-        name?: string;
-        getKey?: (event: H3Event) => string;
-      }>,
-    };
-    vi.stubGlobal('useStorage', mocks.mockUseStorage);
-    vi.stubGlobal('useRuntimeConfig', mocks.mockUseRuntimeConfig);
-    vi.stubGlobal(
-      'defineCachedEventHandler',
-      (fn: unknown, options: (typeof mocks.cachedHandlerOptions)[number]) => {
-        mocks.cachedHandlerOptions.push(options ?? {});
-        return fn;
-      },
-    );
-    vi.stubGlobal('defineCachedFunction', (fn: unknown) => fn);
-    vi.stubGlobal('getQuery', () => ({}));
-    return mocks;
-  });
+const {
+  mockUseStorage,
+  mockUseRuntimeConfig,
+  cachedHandlerOptions,
+  cachedFunctionOptions,
+} = vi.hoisted(() => {
+  const mocks = {
+    mockUseStorage: vi.fn(),
+    mockUseRuntimeConfig: vi.fn(() => ({
+      geins: { tenantApiUrl: 'https://merchant.example/store-settings' },
+    })),
+    // Each cached handler's options, so a test can read a route's own key.
+    cachedHandlerOptions: [] as Array<{
+      name?: string;
+      getKey?: (event: H3Event) => string;
+    }>,
+    cachedFunctionOptions: [] as Array<{
+      name?: string;
+      getKey?: (event: H3Event) => string;
+    }>,
+  };
+  vi.stubGlobal('useStorage', mocks.mockUseStorage);
+  vi.stubGlobal('useRuntimeConfig', mocks.mockUseRuntimeConfig);
+  vi.stubGlobal(
+    'defineCachedEventHandler',
+    (fn: unknown, options: (typeof mocks.cachedHandlerOptions)[number]) => {
+      mocks.cachedHandlerOptions.push(options ?? {});
+      return fn;
+    },
+  );
+  vi.stubGlobal(
+    'defineCachedFunction',
+    (fn: unknown, options: (typeof mocks.cachedFunctionOptions)[number]) => {
+      mocks.cachedFunctionOptions.push(options ?? {});
+      return fn;
+    },
+  );
+  vi.stubGlobal('getQuery', () => ({}));
+  return mocks;
+});
 vi.mock('#imports', async (importOriginal) => {
   const actual = (await importOriginal()) as Record<string, unknown>;
   return {
@@ -398,7 +413,7 @@ describe('two channels on one account', () => {
       storage.store.get(tenantConfigKey(storefrontKey(configB, b.host))),
     ).toBe(configB);
     expect(storage.store.has(tenantIdKey(b.host))).toBe(true);
-    expect(cacheStorage.removeItem).toHaveBeenCalledTimes(2);
+    expect(cacheStorage.removeItem).toHaveBeenCalledTimes(3);
     expect(cacheStorage.removeItem).toHaveBeenCalledWith(
       `nitro/handlers:_:${resolveConfigCacheKey(eventFor(a.host, configA)).replace(/\W/g, '')}.json`,
     );
@@ -438,6 +453,40 @@ describe('two channels on one account', () => {
     );
     expect(cacheStorage.removeItem).toHaveBeenCalledWith(
       marketsEntry(a.alias, configA),
+    );
+  });
+
+  it("a config refresh clears that storefront's channel-markets entry", async () => {
+    const storage = memoryStorage();
+    const { a, b } = storefronts('channel-markets');
+    const configB = await resolved(b.host);
+    const configA = await resolved(a.host);
+    const channelMarkets = cachedFunctionOptions.find(
+      (o) => o.name === 'channel-markets',
+    );
+    const entry = (host: string, config: TenantConfig) =>
+      `nitro/functions:channel-markets:${channelMarkets?.getKey?.(eventFor(host, config))}.json`;
+    const cacheStorage = { removeItem: vi.fn(async () => {}) };
+
+    await processConfigRefresh(
+      {
+        clientIp: '203.0.113.7',
+        secrets: [],
+        rawBody: JSON.stringify({ hostname: a.alias }),
+        signatureHeader: undefined,
+        webhookId: undefined,
+        contentLength: 0,
+      },
+      storage,
+      cacheStorage,
+    );
+
+    expect(channelMarkets?.getKey).toBeTypeOf('function');
+    expect(cacheStorage.removeItem).toHaveBeenCalledWith(
+      entry(a.host, configA),
+    );
+    expect(cacheStorage.removeItem).not.toHaveBeenCalledWith(
+      entry(b.host, configB),
     );
   });
 });

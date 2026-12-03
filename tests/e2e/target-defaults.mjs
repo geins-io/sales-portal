@@ -107,6 +107,21 @@ export function hasRepCredentials(rep) {
 }
 
 /**
+ * Test buyers with one market each, for the market specs: `C` on a tenant
+ * whose markets share an alias, `J` on one whose aliases are unique.
+ */
+export const singleMarketBuyerCredentials = {
+  C: {
+    username: process.env.E2E_USERNAME_C ?? '',
+    password: process.env.E2E_PASSWORD_C ?? '',
+  },
+  J: {
+    username: process.env.E2E_USERNAME_J ?? '',
+    password: process.env.E2E_PASSWORD_J ?? '',
+  },
+};
+
+/**
  * The hostname a run targets. Read by `infra/scripts/local-dev.sh` for its DNS
  * check and its "access the app at" lines.
  *

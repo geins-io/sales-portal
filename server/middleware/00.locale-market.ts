@@ -4,6 +4,7 @@ import { ROUTE_PATHS } from '#shared/constants/route-paths';
 import { isPagePath } from '../utils/is-page-path';
 import { encodeRedirectPath } from '../utils/redirect-path';
 import { sendPageLocaleWithApiCalls } from '../utils/page-locale-fetch';
+import { resolveMarketId } from '../utils/market-id';
 import {
   interpretLocaleMarketPrefix,
   resolvableLocaleCodes,
@@ -94,7 +95,10 @@ export default defineEventHandler((event) => {
     );
     adoptPageLocaleMarket(event, resolved.market, resolved.locale);
     event.context.localeMarket = { market, locale };
-    event.context.resolvedLocaleMarket = resolved;
+    event.context.resolvedLocaleMarket = {
+      ...resolved,
+      marketId: adoptPageMarketId(event, resolved.market),
+    };
     return;
   }
 
@@ -206,18 +210,45 @@ function adoptPageLocaleMarket(
   sendPageLocaleWithApiCalls(event, locale);
 }
 
-function writeLocaleMarketCookies(
+/**
+ * The channel market the page's alias stands for, remembered in `market-id`.
+ * Undefined when the channel markets are unknown (the read failed) or lack
+ * the alias: the alias then serves as the market id, and `market-id` keeps
+ * whatever it held.
+ */
+function adoptPageMarketId(
   event: import('h3').H3Event,
-  market: string,
-  locale: string,
-): void {
-  const opts = {
+  alias: string,
+): string | undefined {
+  const markets = event.context.channelMarkets;
+  if (!markets) return undefined;
+  const id = resolveMarketId({
+    alias,
+    marketIdCookie: getCookie(event, COOKIE_NAMES.MARKET_ID),
+    markets,
+    buyerMarketIds: null,
+  });
+  if (!id) return undefined;
+  setCookie(event, COOKIE_NAMES.MARKET_ID, id, localeMarketCookieOptions());
+  return id;
+}
+
+function localeMarketCookieOptions() {
+  return {
     httpOnly: false,
     secure: !import.meta.dev,
     sameSite: 'lax' as const,
     path: '/',
     maxAge: 365 * 24 * 60 * 60,
   };
+}
+
+function writeLocaleMarketCookies(
+  event: import('h3').H3Event,
+  market: string,
+  locale: string,
+): void {
+  const opts = localeMarketCookieOptions();
   setCookie(event, COOKIE_NAMES.MARKET, market, opts);
   setCookie(event, COOKIE_NAMES.LOCALE, locale, opts);
 }

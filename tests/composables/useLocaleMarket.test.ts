@@ -5,6 +5,15 @@ import { ref, computed } from 'vue';
 const mockSetLocale = vi.fn();
 const mockNavigateTo = vi.fn();
 const mockMarketCookieValue = ref<string | null>('se');
+const mockMarketIdCookie = ref<string | null>(null);
+const mockMarketIdState = ref<{ id: string; alias: string } | null>(null);
+const cookieOptions: Record<string, unknown> = {};
+const cookieFor = (name: string, options?: unknown) => {
+  cookieOptions[name] = options;
+  return name === 'market-id' ? mockMarketIdCookie : mockMarketCookieValue;
+};
+const stateFor = (key: string, init?: () => unknown) =>
+  key === 'market-id' ? mockMarketIdState : ref(init?.());
 const mockLocaleRef = ref('sv');
 const mockRouteFullPath = ref('/se/sv/foder');
 const mockRouteName = ref<string>('slug');
@@ -48,12 +57,16 @@ vi.mock('#app/composables/router', () => ({
 
 // Mock Nuxt cookie composable
 vi.mock('#app/composables/cookie', () => ({
-  useCookie: () => mockMarketCookieValue,
+  useCookie: (name: string, options?: unknown) => cookieFor(name, options),
+}));
+vi.mock('#app/composables/state', () => ({
+  useState: (key: string, init?: () => unknown) => stateFor(key, init),
 }));
 
 vi.mock('#shared/constants/storage', () => ({
   COOKIE_NAMES: {
     MARKET: 'market',
+    MARKET_ID: 'market-id',
     LOCALE: 'locale',
   },
 }));
@@ -65,7 +78,8 @@ vi.stubGlobal('useRoute', () => ({
   fullPath: mockRouteFullPath.value,
   name: mockRouteName.value,
 }));
-vi.stubGlobal('useCookie', () => mockMarketCookieValue);
+vi.stubGlobal('useCookie', cookieFor);
+vi.stubGlobal('useState', stateFor);
 vi.stubGlobal('useI18n', () => ({
   locale: mockLocaleRef,
   setLocale: mockSetLocale,
@@ -85,6 +99,8 @@ describe('useLocaleMarket', () => {
 
     // Reset refs
     mockMarketCookieValue.value = 'se';
+    mockMarketIdCookie.value = null;
+    mockMarketIdState.value = null;
     mockLocaleRef.value = 'sv';
     mockRouteFullPath.value = '/se/sv/foder';
     mockRouteName.value = 'slug';
@@ -102,7 +118,8 @@ describe('useLocaleMarket', () => {
       params: mockRouteParams.value,
       name: mockRouteName.value,
     }));
-    vi.stubGlobal('useCookie', () => mockMarketCookieValue);
+    vi.stubGlobal('useCookie', cookieFor);
+    vi.stubGlobal('useState', stateFor);
     vi.stubGlobal('useI18n', () => ({
       locale: mockLocaleRef,
       setLocale: mockSetLocale,
@@ -359,6 +376,71 @@ describe('useLocaleMarket', () => {
       expect(mockNavigateTo).toHaveBeenCalledWith('/se/en/', {
         external: true,
       });
+    });
+  });
+
+  describe('the market id', () => {
+    it('carries the market id the page was rendered for', () => {
+      mockRouteFullPath.value = '/dk/sv/c/kategori';
+      mockMarketIdState.value = { id: 'DK|DKK', alias: 'dk' };
+      const { localeQuery, currentMarketId } = useLocaleMarket();
+      expect(currentMarketId.value).toBe('DK|DKK');
+      expect(localeQuery.value).toEqual({ locale: 'sv', market: 'DK|DKK' });
+    });
+
+    // The page was rendered on `se`; a client navigation moved to `/dk/`.
+    it('carries the alias, not a market id resolved for another alias', () => {
+      mockRouteFullPath.value = '/dk/sv/c/kategori';
+      mockMarketIdState.value = { id: 'SE|SEK', alias: 'se' };
+      const { localeQuery, currentMarketId } = useLocaleMarket();
+      expect(currentMarketId.value).toBeNull();
+      expect(localeQuery.value).toEqual({ locale: 'sv', market: 'dk' });
+    });
+
+    it('carries the alias while the market id is unknown', () => {
+      mockRouteFullPath.value = '/dk/sv/c/kategori';
+      const { localeQuery } = useLocaleMarket();
+      expect(localeQuery.value).toEqual({ locale: 'sv', market: 'dk' });
+    });
+
+    it('remembers the chosen market id before the reload', async () => {
+      const { switchMarket } = useLocaleMarket();
+      await switchMarket('dk', 'DK|DKK');
+
+      expect(mockMarketIdCookie.value).toBe('DK|DKK');
+      expect(mockNavigateTo).toHaveBeenCalledWith('/dk/sv/', {
+        external: true,
+      });
+    });
+
+    // Two markets share `se`; the page reloads on the same alias.
+    it('switches between markets of one alias', async () => {
+      mockRouteFullPath.value = '/se/sv/cart';
+      mockRouteName.value = 'cart';
+      const { switchMarket } = useLocaleMarket();
+      await switchMarket('se', 'SE|EUR');
+
+      expect(mockMarketIdCookie.value).toBe('SE|EUR');
+      expect(mockNavigateTo).toHaveBeenCalledWith('/se/sv/cart', {
+        external: true,
+      });
+    });
+
+    it('keeps the market id for a year, sent on top-level navigation', () => {
+      useLocaleMarket();
+
+      expect(cookieOptions['market-id']).toEqual({
+        maxAge: 365 * 24 * 60 * 60,
+        sameSite: 'lax',
+      });
+    });
+
+    it('leaves the market-id cookie alone without an id', async () => {
+      mockMarketIdCookie.value = 'SE|SEK';
+      const { switchMarket } = useLocaleMarket();
+      await switchMarket('dk');
+
+      expect(mockMarketIdCookie.value).toBe('SE|SEK');
     });
   });
 

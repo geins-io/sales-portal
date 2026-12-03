@@ -23,7 +23,7 @@ const route = useRoute();
 const authStore = useAuthStore();
 const { canAccess } = useFeatureAccess();
 const { hasFeature } = useTenant();
-const { localePath, currentLocale, currentMarket } = useLocaleMarket();
+const { localePath, localeQuery } = useLocaleMarket();
 const { logout } = useLogout();
 const favoritesStore = useFavoritesStore();
 
@@ -38,8 +38,7 @@ const { data: heroArea } = useFetch<ContentAreaType>('/api/cms/area', {
       ? {
           family: heroSlot.value.family,
           areaName: heroSlot.value.areaName,
-          ...(currentLocale.value ? { locale: currentLocale.value } : {}),
-          ...(currentMarket.value ? { market: currentMarket.value } : {}),
+          ...localeQuery.value,
         }
       : { skip: '1' },
   ),

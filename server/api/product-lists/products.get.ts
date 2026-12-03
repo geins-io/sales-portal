@@ -1,6 +1,7 @@
 import { ProductListSchema } from '../../schemas/api-input';
 import { withConfigurableFlags } from '../../services/configurator';
 import { getProducts } from '../../services/product-lists';
+import { varyByMarketCookies } from '../../utils/private-cache';
 
 type ProductListResult = {
   products?: { productId?: number; type?: string | null }[] | null;
@@ -17,6 +18,7 @@ export default defineEventHandler(async (event) => {
       ? 'private, no-cache'
       : 'public, s-maxage=60, stale-while-revalidate=600',
   );
+  varyByMarketCookies(event);
 
   return withErrorHandling(
     async () => {

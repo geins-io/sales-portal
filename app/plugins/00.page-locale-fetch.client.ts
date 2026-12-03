@@ -1,9 +1,13 @@
 import type { Pinia } from 'pinia';
 import { useAuthStore } from '~/stores/auth';
-import { sendPageLocaleWithFetch } from '~/utils/page-locale-fetch';
+import {
+  sendPageLocaleWithFetch,
+  type PageMarket,
+} from '~/utils/page-locale-fetch';
 
 // First, so every fetch to our own /api routes, the plugins' included, carries
-// the page's language, and a write the identity the page was rendered for.
+// the page's language and market id, and a write the identity the page was
+// rendered for.
 // ofetch, and with it useFetch and $fetch, calls the global fetch on each
 // request.
 export default defineNuxtPlugin({
@@ -19,6 +23,16 @@ export default defineNuxtPlugin({
         return null;
       }
     };
-    sendPageLocaleWithFetch(window, () => window.location, identity);
+    // The market the server rendered the page for (useLocaleMarket).
+    const pageMarket = useState<PageMarket | null>('market-id', () => null);
+    sendPageLocaleWithFetch(
+      window,
+      () => ({
+        origin: window.location.origin,
+        pathname: window.location.pathname,
+        market: pageMarket.value,
+      }),
+      identity,
+    );
   },
 });

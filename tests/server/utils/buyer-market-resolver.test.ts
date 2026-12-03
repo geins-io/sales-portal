@@ -2,14 +2,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import { resolveBuyerMarket } from '../../../server/utils/buyer-market-resolver';
 
-const mockGetChannel = vi.fn();
-vi.mock('../../../server/services/channels', () => ({
-  getChannel: (...args: unknown[]) => mockGetChannel(...args),
-}));
-
-const mockGetCompany = vi.fn();
-vi.mock('../../../server/services/company', () => ({
-  getCompany: (...args: unknown[]) => mockGetCompany(...args),
+const mockLoadUser = vi.fn();
+vi.mock('../../../server/services/user', () => ({
+  getUser: (...args: unknown[]) => mockLoadUser(...args),
 }));
 
 const { mockLoggerWarn } = vi.hoisted(() => ({ mockLoggerWarn: vi.fn() }));
@@ -24,9 +19,13 @@ vi.mock('../../../server/utils/logger', () => ({
 
 const mockSetMarketCookie = vi.fn();
 const mockGetMarketCookie = vi.fn();
+const mockSetMarketIdCookie = vi.fn();
+const mockGetMarketIdCookie = vi.fn();
 vi.mock('../../../server/utils/cookies', () => ({
   setMarketCookie: (...args: unknown[]) => mockSetMarketCookie(...args),
   getMarketCookie: (...args: unknown[]) => mockGetMarketCookie(...args),
+  setMarketIdCookie: (...args: unknown[]) => mockSetMarketIdCookie(...args),
+  getMarketIdCookie: (...args: unknown[]) => mockGetMarketIdCookie(...args),
 }));
 
 function makeEvent() {
@@ -42,126 +41,152 @@ function makeEvent() {
   } as never;
 }
 
-// se (SEK) + fi (EUR), as a live channel catalog returns.
-const channelCatalog = {
-  markets: [
-    {
-      id: 'SE|SEK',
-      alias: 'se',
-      country: { code: 'SE', name: 'Sweden' },
-      currency: { code: 'SEK' },
-    },
-    {
-      id: 'FI|EUR',
-      alias: 'fi',
-      country: { code: 'FI', name: 'Finland' },
-      currency: { code: 'EUR' },
-    },
-  ],
-};
+/** A buyer whose `availableChannels` lists these market ids on channel 1|se. */
+function buyer(ids: string[]) {
+  return {
+    availableChannels: [
+      {
+        channelId: '1|se',
+        availableMarkets: ids.map((id) => ({
+          id,
+          alias: id.split('|')[0]!.toLowerCase(),
+        })),
+      },
+    ],
+  };
+}
 
-const finnishCompany = {
-  addresses: [{ addressId: '37', country: 'FI', addressType: 'shipping' }],
-};
+const NO_SWITCH = { market: null, marketId: null };
 
-describe('resolveBuyerMarket (orchestrator)', () => {
+describe('resolveBuyerMarket', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetMarketCookie.mockReturnValue('se');
+    mockGetMarketIdCookie.mockReturnValue('SE|SEK');
   });
 
-  it('switches a Finnish-company buyer off SE to FI (the restricted-buyer repro)', async () => {
-    mockGetCompany.mockResolvedValue(finnishCompany);
-    mockGetChannel.mockResolvedValue(channelCatalog);
-
-    const result = await resolveBuyerMarket(makeEvent(), 'token');
-
-    expect(mockGetCompany).toHaveBeenCalledWith(expect.anything(), 'token');
-    expect(mockSetMarketCookie).toHaveBeenCalledWith(expect.anything(), 'fi');
-    expect(result).toBe('fi');
-  });
-
-  it('is a no-op when the buyer is already on the company-country market', async () => {
-    mockGetMarketCookie.mockReturnValue('fi');
-    mockGetCompany.mockResolvedValue(finnishCompany);
-    mockGetChannel.mockResolvedValue(channelCatalog);
-
-    const result = await resolveBuyerMarket(makeEvent(), 'token');
-
-    expect(mockSetMarketCookie).not.toHaveBeenCalled();
-    expect(result).toBeNull();
-  });
-
-  it('does not fetch the channel or switch when there is no company', async () => {
-    mockGetCompany.mockResolvedValue(null);
-
-    const result = await resolveBuyerMarket(makeEvent(), 'token');
-
-    expect(mockGetChannel).not.toHaveBeenCalled();
-    expect(mockSetMarketCookie).not.toHaveBeenCalled();
-    expect(result).toBeNull();
-  });
-
-  it('stays on the market and says so once when the company cannot be read', async () => {
-    mockGetCompany.mockRejectedValue(new Error('502'));
-
-    const result = await resolveBuyerMarket(makeEvent(), 'token');
-
-    expect(result).toBeNull();
-    expect(mockGetChannel).not.toHaveBeenCalled();
-    expect(mockSetMarketCookie).not.toHaveBeenCalled();
-    expect(mockLoggerWarn).toHaveBeenCalledOnce();
-    expect(mockLoggerWarn).toHaveBeenCalledWith(
-      '[buyer-market] company read failed; buyer stays on market se',
-      { hostname: 'acme.example.test' },
-    );
-  });
-
-  it('stays on the market and says so once when the channel cannot be read', async () => {
-    mockGetCompany.mockResolvedValue(finnishCompany);
-    mockGetChannel.mockRejectedValue(new Error('400'));
-
-    const result = await resolveBuyerMarket(makeEvent(), 'token');
-
-    expect(result).toBeNull();
-    expect(mockSetMarketCookie).not.toHaveBeenCalled();
-    expect(mockLoggerWarn).toHaveBeenCalledOnce();
-    expect(mockLoggerWarn).toHaveBeenCalledWith(
-      '[buyer-market] channel read failed; buyer stays on market se',
-      { hostname: 'acme.example.test' },
-    );
-  });
-
-  it.each([
-    ['no context', {}],
-    ['no tenant', { context: {} }],
-    ['a tenant without config', { context: { tenant: { hostname: 'x' } } }],
-  ])('fails open on an event with %s', async (_, event) => {
-    mockGetMarketCookie.mockReturnValue(undefined);
-    mockGetCompany.mockRejectedValue(new Error('502'));
-
-    await expect(resolveBuyerMarket(event as never, 'token')).resolves.toBe(
-      null,
-    );
-    expect(mockLoggerWarn).toHaveBeenCalledOnce();
-  });
-
-  it('logs no warning when both reads succeed', async () => {
-    mockGetCompany.mockResolvedValue(finnishCompany);
-    mockGetChannel.mockResolvedValue(channelCatalog);
+  it("reads the buyer's markets with the token it is given", async () => {
+    mockLoadUser.mockResolvedValue(buyer(['SE|SEK']));
 
     await resolveBuyerMarket(makeEvent(), 'token');
 
-    expect(mockLoggerWarn).not.toHaveBeenCalled();
+    expect(mockLoadUser).toHaveBeenCalledWith('token', expect.anything());
   });
 
-  it('does not switch when the channel catalog is empty', async () => {
-    mockGetCompany.mockResolvedValue(finnishCompany);
-    mockGetChannel.mockResolvedValue({ markets: [] });
+  it('stays put when the current market id is one of the buyer markets', async () => {
+    mockLoadUser.mockResolvedValue(buyer(['SE|SEK', 'DE|EUR']));
 
     const result = await resolveBuyerMarket(makeEvent(), 'token');
 
+    expect(result).toEqual({ ...NO_SWITCH, markets: ['SE|SEK', 'DE|EUR'] });
     expect(mockSetMarketCookie).not.toHaveBeenCalled();
-    expect(result).toBeNull();
+    expect(mockSetMarketIdCookie).not.toHaveBeenCalled();
+  });
+
+  // Measured step 1: a company delivering to DE gets [DE|EUR].
+  it('moves the buyer to their first market when the alias is not theirs', async () => {
+    mockLoadUser.mockResolvedValue(buyer(['DE|EUR']));
+
+    const result = await resolveBuyerMarket(makeEvent(), 'token');
+
+    expect(result).toEqual({
+      market: 'de',
+      marketId: 'DE|EUR',
+      markets: ['DE|EUR'],
+    });
+    expect(mockSetMarketCookie).toHaveBeenCalledWith(expect.anything(), 'de');
+    expect(mockSetMarketIdCookie).toHaveBeenCalledWith(
+      expect.anything(),
+      'DE|EUR',
+    );
+  });
+
+  // A buyer allowed on SE|SEK, signing in from SE|EUR.
+  it('switches within the alias without touching the market cookie', async () => {
+    mockGetMarketIdCookie.mockReturnValue('SE|EUR');
+    mockLoadUser.mockResolvedValue(buyer(['SE|SEK']));
+
+    const result = await resolveBuyerMarket(makeEvent(), 'token');
+
+    expect(result).toEqual({
+      market: 'se',
+      marketId: 'SE|SEK',
+      markets: ['SE|SEK'],
+    });
+    expect(mockSetMarketCookie).not.toHaveBeenCalled();
+    expect(mockSetMarketIdCookie).toHaveBeenCalledWith(
+      expect.anything(),
+      'SE|SEK',
+    );
+  });
+
+  it("prefers the buyer's markets of the current alias", async () => {
+    mockGetMarketCookie.mockReturnValue('dk');
+    mockGetMarketIdCookie.mockReturnValue('DK|SEK');
+    mockLoadUser.mockResolvedValue(buyer(['SE|SEK', 'DK|DKK']));
+
+    const result = await resolveBuyerMarket(makeEvent(), 'token');
+
+    expect(result.marketId).toBe('DK|DKK');
+    expect(mockSetMarketCookie).not.toHaveBeenCalled();
+  });
+
+  it('resolves the tenant default market without cookies', async () => {
+    mockGetMarketCookie.mockReturnValue(undefined);
+    mockGetMarketIdCookie.mockReturnValue(undefined);
+    mockLoadUser.mockResolvedValue(buyer(['SE|SEK']));
+
+    const result = await resolveBuyerMarket(makeEvent(), 'token');
+
+    expect(result).toEqual({
+      market: 'se',
+      marketId: 'SE|SEK',
+      markets: ['SE|SEK'],
+    });
+  });
+
+  // Measured step 2b: a restricted company with no market in its currency.
+  it('switches nothing when Geins lists no markets', async () => {
+    mockLoadUser.mockResolvedValue({ availableChannels: [] });
+
+    const result = await resolveBuyerMarket(makeEvent(), 'token');
+
+    expect(result).toEqual({ ...NO_SWITCH, markets: null });
+    expect(mockSetMarketCookie).not.toHaveBeenCalled();
+    expect(mockSetMarketIdCookie).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a tenant config', {}],
+    ['channel settings', { config: {} }],
+  ])('switches nothing without %s', async (_case, tenant) => {
+    mockGetMarketCookie.mockReturnValue(undefined);
+    mockLoadUser.mockResolvedValue(buyer(['SE|SEK']));
+
+    const result = await resolveBuyerMarket(
+      { context: { tenant } } as never,
+      'token',
+    );
+
+    expect(result).toEqual({ ...NO_SWITCH, markets: null });
+  });
+
+  it('switches nothing and warns once when the user read fails', async () => {
+    mockLoadUser.mockRejectedValue(new Error('Geins down'));
+
+    const result = await resolveBuyerMarket(makeEvent(), 'token');
+
+    expect(result).toEqual({ ...NO_SWITCH, markets: null });
+    expect(mockLoggerWarn).toHaveBeenCalledTimes(1);
+    expect(mockSetMarketIdCookie).not.toHaveBeenCalled();
+  });
+
+  it('switches nothing, quietly, when Geins answers no user', async () => {
+    mockLoadUser.mockResolvedValue(undefined);
+
+    const result = await resolveBuyerMarket(makeEvent(), 'token');
+
+    expect(result).toEqual({ ...NO_SWITCH, markets: null });
+    expect(mockLoggerWarn).not.toHaveBeenCalled();
   });
 });

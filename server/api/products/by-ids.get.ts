@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { getProductsByIds } from '../../services/products';
+import { varyByMarketCookies } from '../../utils/private-cache';
 
 // `type` is selected for the related route's configurable flag and goes no
 // further than the server.
@@ -37,6 +38,7 @@ export default defineEventHandler(async (event) => {
       ? 'private, no-cache'
       : 'public, s-maxage=60, stale-while-revalidate=600',
   );
+  varyByMarketCookies(event);
 
   return withErrorHandling(
     async () => {

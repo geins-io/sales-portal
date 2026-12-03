@@ -1,0 +1,260 @@
+import { describe, it, expect } from 'vitest';
+import {
+  aliasOfMarket,
+  isChannelMarketId,
+  resolveMarketId,
+  toChannelMarkets,
+  type ChannelMarket,
+} from '../../../server/utils/market-id';
+
+function market(id: string, name = ''): ChannelMarket {
+  const [country = '', currency = ''] = id.split('|');
+  return {
+    id,
+    alias: country.toLowerCase(),
+    countryCode: country,
+    countryName: name || null,
+    currencyCode: currency,
+  };
+}
+
+// A channel in channel order: three Danish markets share `dk`.
+const sharedAlias: ChannelMarket[] = [
+  'SE|SEK',
+  'DK|SEK',
+  'NO|SEK',
+  'FI|SEK',
+  'FI|EUR',
+  'DE|EUR',
+  'NO|EUR',
+  'DK|EUR',
+  'AU|EUR',
+  'DK|DKK',
+  'NO|NOK',
+].map((id) => market(id));
+
+describe('toChannelMarkets', () => {
+  it('keeps id, alias, country and currency in channel order', () => {
+    expect(
+      toChannelMarkets({
+        markets: [
+          {
+            id: 'DK|DKK',
+            alias: 'dk',
+            country: { code: 'DK', name: 'Denmark' },
+            currency: { code: 'DKK' },
+          },
+          { id: 'SE|SEK', alias: 'se', currency: { code: 'SEK' } },
+        ],
+      }),
+    ).toEqual([
+      {
+        id: 'DK|DKK',
+        alias: 'dk',
+        countryCode: 'DK',
+        countryName: 'Denmark',
+        currencyCode: 'DKK',
+      },
+      {
+        id: 'SE|SEK',
+        alias: 'se',
+        countryCode: null,
+        countryName: null,
+        currencyCode: 'SEK',
+      },
+    ]);
+  });
+
+  it('lowercases the alias, as the URL carries it', () => {
+    expect(
+      toChannelMarkets({ markets: [{ id: 'SE|SEK', alias: 'SE' }] })?.[0]
+        ?.alias,
+    ).toBe('se');
+  });
+
+  it('drops a market without an id or an alias', () => {
+    expect(
+      toChannelMarkets({
+        markets: [{ alias: 'se' }, { id: 'DE|EUR' }, null],
+      }),
+    ).toBeNull();
+  });
+
+  it.each([null, undefined, {}, { markets: null }, { markets: [] }])(
+    'answers null for %j',
+    (channel) => {
+      expect(toChannelMarkets(channel)).toBeNull();
+    },
+  );
+});
+
+describe('resolveMarketId', () => {
+  it('takes the market-id cookie when it is one of the alias markets', () => {
+    expect(
+      resolveMarketId({
+        alias: 'dk',
+        marketIdCookie: 'DK|DKK',
+        markets: sharedAlias,
+        buyerMarketIds: null,
+      }),
+    ).toBe('DK|DKK');
+  });
+
+  it('takes the first market of the alias, in channel order, without a cookie', () => {
+    expect(
+      resolveMarketId({
+        alias: 'dk',
+        marketIdCookie: undefined,
+        markets: sharedAlias,
+        buyerMarketIds: null,
+      }),
+    ).toBe('DK|SEK');
+  });
+
+  it("ignores a cookie of another alias: the URL's alias wins", () => {
+    expect(
+      resolveMarketId({
+        alias: 'dk',
+        marketIdCookie: 'SE|SEK',
+        markets: sharedAlias,
+        buyerMarketIds: null,
+      }),
+    ).toBe('DK|SEK');
+  });
+
+  it('ignores a cookie that names no channel market', () => {
+    expect(
+      resolveMarketId({
+        alias: 'no',
+        marketIdCookie: 'NO|USD',
+        markets: sharedAlias,
+        buyerMarketIds: null,
+      }),
+    ).toBe('NO|SEK');
+  });
+
+  it('matches the alias without regard to case', () => {
+    expect(
+      resolveMarketId({
+        alias: 'DK',
+        marketIdCookie: undefined,
+        markets: sharedAlias,
+        buyerMarketIds: null,
+      }),
+    ).toBe('DK|SEK');
+  });
+
+  it('answers null for an alias the channel does not have', () => {
+    expect(
+      resolveMarketId({
+        alias: 'us',
+        marketIdCookie: undefined,
+        markets: sharedAlias,
+        buyerMarketIds: null,
+      }),
+    ).toBeNull();
+  });
+
+  describe('with the buyer markets', () => {
+    it("narrows to the buyer's markets of the alias", () => {
+      expect(
+        resolveMarketId({
+          alias: 'dk',
+          marketIdCookie: undefined,
+          markets: sharedAlias,
+          buyerMarketIds: ['DK|DKK'],
+        }),
+      ).toBe('DK|DKK');
+    });
+
+    it("replaces a cookie that is not the buyer's", () => {
+      // A buyer allowed on SE|SEK only, arriving with SE|EUR.
+      const twoSe = ['SE|SEK', 'FI|EUR', 'SE|EUR'].map((id) => market(id));
+      expect(
+        resolveMarketId({
+          alias: 'se',
+          marketIdCookie: 'SE|EUR',
+          markets: twoSe,
+          buyerMarketIds: ['SE|SEK'],
+        }),
+      ).toBe('SE|SEK');
+    });
+
+    it("follows the buyer's list order, not the channel's", () => {
+      expect(
+        resolveMarketId({
+          alias: 'dk',
+          marketIdCookie: undefined,
+          markets: sharedAlias,
+          buyerMarketIds: ['DK|DKK', 'DK|EUR'],
+        }),
+      ).toBe('DK|DKK');
+    });
+
+    it("keeps a cookie that is one of the buyer's markets of the alias", () => {
+      expect(
+        resolveMarketId({
+          alias: 'dk',
+          marketIdCookie: 'DK|EUR',
+          markets: sharedAlias,
+          buyerMarketIds: ['DK|DKK', 'DK|EUR'],
+        }),
+      ).toBe('DK|EUR');
+    });
+
+    it('answers null when the buyer has no market with the alias', () => {
+      expect(
+        resolveMarketId({
+          alias: 'se',
+          marketIdCookie: undefined,
+          markets: sharedAlias,
+          buyerMarketIds: ['DK|DKK'],
+        }),
+      ).toBeNull();
+    });
+
+    it('ignores a buyer id the channel does not have', () => {
+      expect(
+        resolveMarketId({
+          alias: 'dk',
+          marketIdCookie: undefined,
+          markets: sharedAlias,
+          buyerMarketIds: ['DK|USD', 'DK|EUR'],
+        }),
+      ).toBe('DK|EUR');
+    });
+
+    it('treats an empty buyer list as no list (decision 3: fail open)', () => {
+      expect(
+        resolveMarketId({
+          alias: 'dk',
+          marketIdCookie: 'DK|EUR',
+          markets: sharedAlias,
+          buyerMarketIds: [],
+        }),
+      ).toBe('DK|EUR');
+    });
+  });
+});
+
+describe('isChannelMarketId', () => {
+  it.each([
+    ['DK|DKK', true],
+    ['dk', false],
+    ['DK|USD', false],
+    ['', false],
+    [undefined, false],
+  ])('%j → %s', (value, expected) => {
+    expect(isChannelMarketId(sharedAlias, value)).toBe(expected);
+  });
+});
+
+describe('aliasOfMarket', () => {
+  it('answers the alias of a market id', () => {
+    expect(aliasOfMarket(sharedAlias, 'DK|DKK')).toBe('dk');
+  });
+
+  it('answers null for an id the channel does not have', () => {
+    expect(aliasOfMarket(sharedAlias, 'DK|USD')).toBeNull();
+  });
+});

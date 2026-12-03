@@ -148,3 +148,53 @@ describe('sitemap urls', () => {
     expect(locs).not.toContain('/se/sv/c/epoxy/resin');
   });
 });
+
+// A channel can list `dk` three times. URLs carry the alias, so one pass per alias
+// is enough, under the market Geins serves for it: the first in channel order.
+describe('a channel whose markets share an alias', () => {
+  const sharedEvent = {
+    context: {
+      tenant: {
+        config: {
+          channelSettings: { markets: ['se', 'dk', 'dk'], locales: ['sv-SE'] },
+        },
+      },
+    },
+  } as unknown as H3Event;
+
+  beforeEach(() => {
+    mockGraphqlQuery.mockImplementation(
+      async (args: { queryAsString: string }) =>
+        args.queryAsString.includes('channels/channel')
+          ? {
+              markets: [
+                { id: 'SE|SEK', alias: 'se' },
+                { id: 'DK|SEK', alias: 'dk' },
+                { id: 'DK|DKK', alias: 'dk' },
+              ],
+            }
+          : [],
+    );
+  });
+
+  it('lists each alias once', async () => {
+    const roots = (await handler(sharedEvent)).filter((e) =>
+      /^\/\w\w\/\w\w\/$/.test(e.loc),
+    );
+
+    expect(roots.map((e) => e.loc)).toEqual(['/se/sv/', '/dk/sv/']);
+  });
+
+  it("reads each alias once, as its first market's id", async () => {
+    await handler(sharedEvent);
+
+    const markets = mockGraphqlQuery.mock.calls
+      .map(
+        ([args]) =>
+          args as { queryAsString: string; variables?: { marketId?: string } },
+      )
+      .filter((a) => a.queryAsString.includes('brands'))
+      .map((a) => a.variables?.marketId);
+    expect(markets).toEqual(['SE|SEK', 'DK|SEK']);
+  });
+});

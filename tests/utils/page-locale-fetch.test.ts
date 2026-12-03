@@ -59,6 +59,56 @@ describe('withPageLocale', () => {
   });
 });
 
+describe('withPageLocale and the market id of the page', () => {
+  const dkPage = {
+    ...page,
+    pathname: '/dk/en/',
+    market: { id: 'DK|DKK', alias: 'dk' },
+  };
+
+  it('adds the market id next to the locale', () => {
+    expect(withPageLocale('/api/cart', dkPage)).toBe(
+      '/api/cart?locale=en&market=DK%7CDKK',
+    );
+  });
+
+  it('keeps a market the call names itself', () => {
+    expect(withPageLocale('/api/cart?market=DK%7CEUR', dkPage)).toBe(
+      '/api/cart?market=DK%7CEUR&locale=en',
+    );
+  });
+
+  it('keeps a locale the call names itself, and still adds the market', () => {
+    expect(withPageLocale('/api/cart?locale=sv', dkPage)).toBe(
+      '/api/cart?locale=sv&market=DK%7CDKK',
+    );
+  });
+
+  it('adds no market while the market id is unknown', () => {
+    expect(withPageLocale('/api/cart', { ...dkPage, market: null })).toBe(
+      '/api/cart?locale=en',
+    );
+  });
+
+  it('returns a call that names both as the very same value', () => {
+    const url = new URL('https://shop.test/api/cart?locale=sv&market=DK%7CEUR');
+
+    expect(withPageLocale(url, dkPage)).toBe(url);
+  });
+
+  it("adds the URL's alias when the market id was resolved for another alias", () => {
+    expect(
+      withPageLocale('/api/cart', { ...dkPage, pathname: '/de/en/' }),
+    ).toBe('/api/cart?locale=en&market=de');
+  });
+
+  it('adds nothing on a page without a prefix', () => {
+    expect(withPageLocale('/api/cart', { ...dkPage, pathname: '/' })).toBe(
+      '/api/cart',
+    );
+  });
+});
+
 describe('sendPageLocaleWithFetch', () => {
   it("sends every fetch through with the current page's locale, its options untouched", async () => {
     const original = vi.fn(async () => new Response('ok'));

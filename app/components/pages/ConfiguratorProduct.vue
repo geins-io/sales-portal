@@ -102,8 +102,7 @@ const { product, alias } = defineProps<{
   alias: string;
 }>();
 
-const { localePath, localeQuery, currentLocale, currentMarket } =
-  useLocaleMarket();
+const { localePath, localeQuery } = useLocaleMarket();
 const { buildProductImageAlt } = useProductImageAlt();
 const { t, locale } = useI18n();
 const documents = computed(() =>
@@ -194,8 +193,7 @@ const { data: pdpCmsArea } = useFetch<ContentAreaType>('/api/cms/area', {
           family: pdpSlot.value.family,
           areaName: pdpSlot.value.areaName,
           ...pdpCmsContext.value,
-          ...(currentLocale.value ? { locale: currentLocale.value } : {}),
-          ...(currentMarket.value ? { market: currentMarket.value } : {}),
+          ...localeQuery.value,
         }
       : { skip: '1' },
   ),

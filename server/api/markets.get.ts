@@ -1,33 +1,24 @@
-import * as channelService from '../services/channels';
-import {
-  type ChannelMarketSource,
-  extractChannelMarkets,
-  marketCurrencies,
-} from '../utils/buyer-market';
-import { createExternalApiError } from '../utils/errors';
+import { getChannelMarkets } from '../utils/channel-markets';
 import {
   MARKETS_CACHE_NAME,
   marketsResponseCacheKey,
   storefrontCacheKey,
 } from '../utils/tenant';
+import type { StoreMarket } from '#shared/types/common';
 
 /**
- * The currency of each channel market, by alias: `{ se: 'SEK', de: 'EUR' }`.
- * The market switcher shows it; the store settings carry no currency.
- *
- * A failed channel read throws instead of returning: Nitro caches only what a
- * handler returns, so a failure is never stored and the next request reads
- * the channel again.
+ * Every channel market, one entry per id, in channel order. The market
+ * switcher shows them; the store settings carry only aliases, which are not
+ * unique per channel.
  */
 export default defineCachedEventHandler(
-  async (event) => {
-    const channel = (await channelService.getChannel(
-      event,
-    )) as ChannelMarketSource | null;
-    const markets = extractChannelMarkets(channel);
-    if (!markets) throw createExternalApiError('channels');
-    return marketCurrencies(markets);
-  },
+  async (event): Promise<StoreMarket[]> =>
+    (await getChannelMarkets(event)).map((m) => ({
+      id: m.id,
+      alias: m.alias,
+      country: m.countryCode,
+      currency: m.currencyCode,
+    })),
   {
     name: MARKETS_CACHE_NAME,
     getKey: (event) => marketsResponseCacheKey(storefrontCacheKey(event)),

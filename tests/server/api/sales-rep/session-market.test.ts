@@ -4,7 +4,7 @@ import type { H3Event } from 'h3';
 // ---------------------------------------------------------------------------
 // Opening a customer while the current session is refused still answers the
 // customer's market: the market read uses the new session's token, never the
-// refused request's own. Real route, resolver and company service; the SDK is
+// refused request's own. Real route, resolver and user service; the SDK is
 // the boundary.
 // ---------------------------------------------------------------------------
 interface FakeEvent {
@@ -49,16 +49,14 @@ vi.mock('../../../../server/utils/logger', () => ({
   logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
-const query = vi.fn();
+const userGet = vi.fn();
 const requestContext = vi.fn(() => {
   throw errors.createAppError(errors.ErrorCode.SALES_REP_SESSION_UNAVAILABLE);
 });
 vi.mock('../../../../server/services/_sdk', () => ({
   getTenantSDK: async () => ({
-    core: {
-      geinsSettings: { channel: '1', tld: 'se' },
-      graphql: { query: (...args: unknown[]) => query(...args) },
-    },
+    core: { geinsSettings: { channel: '1', tld: 'se' } },
+    crm: { user: { get: (...args: unknown[]) => userGet(...args) } },
   }),
   getRequestChannelVariables: () => ({}),
   buildRequestContext: () => requestContext(),
@@ -93,36 +91,15 @@ const handler = (await import('../../../../server/api/sales-rep/session.post'))
 
 describe('POST /api/sales-rep/session while the current session is refused', () => {
   it("answers the new company's market, read with the new session", async () => {
-    query.mockImplementation(async ({ queryAsString, userToken }) => {
-      if (String(queryAsString).includes('getCompany')) {
-        expect(userToken).toBe(SESSION_3);
-        return {
-          getCompany: {
-            id: '3',
-            name: 'Example Industri AB',
-            addresses: [
-              { addressId: 'a', country: 'FI', addressType: 'shipping' },
-            ],
-          },
-        };
-      }
+    userGet.mockImplementation(async (userToken: string) => {
+      expect(userToken).toBe(SESSION_3);
       return {
-        channel: {
-          markets: [
-            {
-              id: 'SE|SEK',
-              alias: 'se',
-              country: { code: 'SE' },
-              currency: { code: 'SEK' },
-            },
-            {
-              id: 'FI|EUR',
-              alias: 'fi',
-              country: { code: 'FI' },
-              currency: { code: 'EUR' },
-            },
-          ],
-        },
+        availableChannels: [
+          {
+            channelId: '1|se',
+            availableMarkets: [{ id: 'FI|EUR', alias: 'fi' }],
+          },
+        ],
       };
     });
     const event = {

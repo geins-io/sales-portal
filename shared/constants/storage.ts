@@ -46,6 +46,8 @@ export const COOKIE_NAMES = {
   TENANT_ID: 'tenant_id',
   LOCALE: 'locale',
   MARKET: 'market',
+  /** The market id (`DK|DKK`) among the markets that share the URL's alias. */
+  MARKET_ID: 'market-id',
   CART_ID: 'cart_id',
   /** Server-only: which signed-in buyer in this browser had which cart. */
   CART_OWNER: 'cart_owner',

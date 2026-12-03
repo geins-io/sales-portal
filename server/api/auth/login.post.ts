@@ -2,6 +2,7 @@ import * as authService from '../../services/auth';
 import { loginRateLimiter, getClientIp } from '../../utils/rate-limiter';
 import { LoginSchema } from '../../schemas/api-input';
 import { resolveBuyerMarket } from '../../utils/buyer-market-resolver';
+import { NO_MARKET_MOVE } from '../../utils/buyer-market';
 import { settleSignInCart } from '../../utils/sign-in-cart';
 import { isRepOnlyToken } from '../../utils/sales-rep';
 
@@ -42,7 +43,7 @@ export default defineEventHandler(async (event) => {
     rememberMe: body.rememberMe !== false,
   });
 
-  let resolvedMarket: string | null = null;
+  let buyerMarket = NO_MARKET_MOVE;
   if (isRepOnlyToken(tokens.token!)) {
     // A rep who buys for no company gets no cart: Geins refuses every cart
     // and company read for this token until a customer session starts.
@@ -50,12 +51,12 @@ export default defineEventHandler(async (event) => {
   } else {
     await settleSignInCart(event, tokens.token!);
 
-    // Land the buyer on the market whose country matches their company's
-    // delivery address, so Geins's catalog resolves to a currency they can see
-    // prices in. The freshly minted auth cookie is on the response, not the
-    // inbound request, so the token is passed explicitly.
-    resolvedMarket = await resolveBuyerMarket(event, tokens.token!).catch(
-      () => null,
+    // Land the buyer on one of their own markets, so Geins's catalog resolves
+    // to a currency they can see prices in. The freshly minted auth cookie is
+    // on the response, not the inbound request, so the token is passed
+    // explicitly.
+    buyerMarket = await resolveBuyerMarket(event, tokens.token!).catch(
+      () => NO_MARKET_MOVE,
     );
   }
 
@@ -70,6 +71,6 @@ export default defineEventHandler(async (event) => {
     expiresAt: tokens.expiresIn
       ? new Date(Date.now() + tokens.expiresIn * 1000).toISOString()
       : null,
-    market: resolvedMarket,
+    ...buyerMarket,
   };
 });

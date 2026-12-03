@@ -371,7 +371,6 @@ const variantProductsByAlias = computed<Record<string, VariantRowMeta>>(() => {
 // Rendered below the related-products row when the slot is configured
 // and the area has content. Missing slot or empty area simply omits
 // the zone — product info is the primary content.
-const { currentLocale, currentMarket } = useLocaleMarket();
 const pdpSlot = useCmsSlot(CMS_SLOTS.PRODUCT_DETAIL);
 
 // Page context for the CMS container filters; see buildAreaFilters in
@@ -396,8 +395,7 @@ const { data: pdpCmsArea } = useFetch<ContentAreaType>('/api/cms/area', {
           family: pdpSlot.value.family,
           areaName: pdpSlot.value.areaName,
           ...pdpCmsContext.value,
-          ...(currentLocale.value ? { locale: currentLocale.value } : {}),
-          ...(currentMarket.value ? { market: currentMarket.value } : {}),
+          ...localeQuery.value,
         }
       : { skip: '1' },
   ),

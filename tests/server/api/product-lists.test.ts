@@ -92,6 +92,7 @@ vi.stubGlobal(
   }),
 );
 vi.stubGlobal('setResponseHeader', vi.fn());
+vi.stubGlobal('getResponseHeader', vi.fn());
 
 // Breadcrumb ancestors are resolved by a server/utils auto-import. These tests
 // mock at the SDK boundary, so stub it to the empty chain — a top-level entity
@@ -487,6 +488,50 @@ describe('Product List API Routes', () => {
         'Brand page not found',
       );
       expect(mockGraphqlQuery).not.toHaveBeenCalled();
+    });
+  });
+
+  // An anonymous answer is cached by URL; without a market id in it, the
+  // market comes from the cookies, and the cache must key on them.
+  describe.each([
+    [
+      'GET /api/product-lists/products',
+      '../../../server/api/product-lists/products.get',
+    ],
+    [
+      'GET /api/product-lists/filters',
+      '../../../server/api/product-lists/filters.get',
+    ],
+  ])('%s and the market', (_name, path) => {
+    async function run(query: Record<string, unknown>) {
+      vi.resetModules();
+      const handler = (await import(path)).default as (
+        event: H3Event,
+      ) => Promise<unknown>;
+      (getQuery as ReturnType<typeof vi.fn>).mockReturnValue(query);
+      mockGraphqlQuery.mockResolvedValue({});
+      const event = createMockEvent();
+      (event.context as Record<string, unknown>).channelMarkets = [
+        { id: 'DK|DKK', alias: 'dk' },
+      ];
+      await handler(event).catch(() => undefined);
+      return event;
+    }
+
+    it('varies on Cookie when the call names no market id', async () => {
+      const event = await run({});
+
+      expect(setResponseHeader).toHaveBeenCalledWith(event, 'Vary', 'Cookie');
+    });
+
+    it('keeps one answer per URL when the call names a market id', async () => {
+      const event = await run({ market: 'DK|DKK' });
+
+      expect(setResponseHeader).not.toHaveBeenCalledWith(
+        event,
+        'Vary',
+        expect.anything(),
+      );
     });
   });
 });

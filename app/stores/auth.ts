@@ -30,6 +30,8 @@ export const useAuthStore = defineStore('auth', () => {
    * by a later read: another tab's change must not move it.
    */
   const pageIdentity = ref<string | null>(null);
+  /** The buyer's market ids on this channel; null when unknown or empty. */
+  const buyerMarkets = ref<string[] | null>(null);
   const isLoading = ref(false);
   const isInitialized = ref(false);
   const error = ref<string | null>(null);
@@ -172,6 +174,7 @@ export const useAuthStore = defineStore('auth', () => {
       pageIdentity.value = null;
     } finally {
       user.value = null;
+      buyerMarkets.value = null;
       salesRep.value = null;
       salesRepUnavailable.value = false;
       salesRepRefusal.value = null;
@@ -192,6 +195,8 @@ export const useAuthStore = defineStore('auth', () => {
           {
             user: AuthUser | null;
             market?: string | null;
+            marketId?: string | null;
+            markets?: string[] | null;
             salesRep?: SalesRepProfile;
             salesRepUnavailable?: boolean;
             identity?: string | null;
@@ -206,19 +211,21 @@ export const useAuthStore = defineStore('auth', () => {
         salesRepRefusedCompany.value = response.salesRepRefusedCompany ?? null;
         salesRepLost.value = response.salesRepLost ?? null;
         salesRepInactive.value = response.salesRepInactive === true;
-        // Session restore detected a market mismatch: full reload to the
-        // market the buyer is allowed on. Skip on SSR (no window). Guard
-        // against loops by short-circuiting when the swapped target equals
-        // the current pathname.
-        if (response.market && import.meta.client) {
-          const current = window.location.pathname;
-          const target = swapMarketInPath(current, response.market);
-          if (target !== current) {
-            await navigateTo(target, { external: true, replace: true });
-          }
+        buyerMarkets.value = response.markets ?? null;
+        // The server moved the buyer to one of their markets: full reload
+        // onto it, even on the same URL when two markets share the alias.
+        // The server answers a market id only on a move and has already set
+        // the cookie, so the reloaded page answers none. Skip on SSR.
+        if (response.market && response.marketId && import.meta.client) {
+          const target = swapMarketInPath(
+            window.location.pathname,
+            response.market,
+          );
+          await navigateTo(target, { external: true, replace: true });
         }
       } catch {
         user.value = null;
+        buyerMarkets.value = null;
         salesRep.value = null;
         salesRepUnavailable.value = false;
         salesRepRefusal.value = null;
@@ -284,6 +291,7 @@ export const useAuthStore = defineStore('auth', () => {
     salesRep,
     salesRepUnavailable,
     pageIdentity,
+    buyerMarkets,
     isLoading,
     isInitialized,
     error,

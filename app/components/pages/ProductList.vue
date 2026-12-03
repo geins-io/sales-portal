@@ -79,8 +79,7 @@ const currentPage = ref(Number(route.query.page) || 1);
 const skip = computed(() => (currentPage.value - 1) * take);
 
 const { t } = useI18n();
-const { localePath, currentLocale, currentMarket, localeQuery } =
-  useLocaleMarket();
+const { localePath, localeQuery } = useLocaleMarket();
 const { settle } = useEntityUrlRecovery();
 // --- Build filter object for GraphQL FilterInputType ---
 const filterInput = computed(() =>
@@ -346,8 +345,7 @@ function clearAllFilters() {
 // Rendered only when the tenant has configured the slot AND the area
 // returns at least one container. A missing slot or empty area simply
 // omits the zone; the product grid itself is the primary content and
-// still renders regardless. Uses the existing `currentLocale` /
-// `currentMarket` destructured above.
+// still renders regardless. Uses `localeQuery` from above.
 const topSlot = useCmsSlot(CMS_SLOTS.PRODUCT_LIST_TOP);
 const bottomSlot = useCmsSlot(CMS_SLOTS.PRODUCT_LIST_BOTTOM);
 
@@ -369,8 +367,7 @@ function buildAreaQuery(slot: typeof topSlot) {
           family: slot.value.family,
           areaName: slot.value.areaName,
           ...listCmsContext.value,
-          ...(currentLocale.value ? { locale: currentLocale.value } : {}),
-          ...(currentMarket.value ? { market: currentMarket.value } : {}),
+          ...localeQuery.value,
         }
       : { skip: '1' },
   );

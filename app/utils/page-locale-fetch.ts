@@ -2,17 +2,24 @@ import { parseLocaleMarketPrefix } from '#shared/utils/locale-market';
 import { PAGE_IDENTITY_HEADER } from '#shared/utils/page-identity';
 import { isOwnApiCall } from './api-refusal';
 
+/** The market id the server resolved for a page, with the alias it was for. */
+export interface PageMarket {
+  id: string;
+  alias: string;
+}
+
 interface PageLocation {
   origin: string;
   pathname: string;
+  /** The market the page was rendered for; null when unknown. */
+  market?: PageMarket | null;
 }
 
 /**
- * The fetch input with the locale of the page's URL added as `?locale=`, for
- * a call to our own `/api` routes on this site. The market is not added: it
- * binds the currency and stays the cookie's. Any other call, one that names
- * its own locale, a page without a prefix and a `Request` object are left as
- * they are.
+ * The fetch input with the locale of the page's URL added as `?locale=`, and
+ * the page's market id as `?market=`, for a call to our own `/api` routes on
+ * this site (ADR-026). A value the call names itself is kept. Any other call,
+ * a page without a prefix and a `Request` object are left as they are.
  */
 export function withPageLocale<T extends RequestInfo | URL>(
   input: T,
@@ -23,14 +30,21 @@ export function withPageLocale<T extends RequestInfo | URL>(
   if (!pair) return input;
 
   const url = new URL(input, page.origin);
-  if (
-    url.origin !== page.origin ||
-    !url.pathname.startsWith('/api/') ||
-    url.searchParams.has('locale')
-  ) {
+  if (url.origin !== page.origin || !url.pathname.startsWith('/api/')) {
     return input;
   }
-  url.searchParams.set('locale', pair.locale);
+  // The id holds only for the alias it was resolved for; after a client
+  // navigation to another alias, the URL's alias goes instead.
+  const market = !page.market
+    ? undefined
+    : page.market.alias === pair.market
+      ? page.market.id
+      : pair.market;
+  const addLocale = !url.searchParams.has('locale');
+  const addMarket = !!market && !url.searchParams.has('market');
+  if (!addLocale && !addMarket) return input;
+  if (addLocale) url.searchParams.set('locale', pair.locale);
+  if (addMarket) url.searchParams.set('market', market!);
 
   if (input instanceof URL) return url as T;
   return (
@@ -66,9 +80,10 @@ export function withPageIdentity(
 }
 
 /**
- * Sends the current page's locale, and for a write its identity, with every
- * fetch to our own `/api` routes. The cookie cannot carry the locale: it holds the language of the last page any tab
- * loaded, and the browser caches an answer by its URL.
+ * Sends the current page's locale and market id, and for a write its
+ * identity, with every fetch to our own `/api` routes. The cookies cannot
+ * carry them: they hold the choice of the last page any tab loaded, and the
+ * browser caches an answer by its URL.
  */
 export function sendPageLocaleWithFetch(
   target: { fetch: typeof fetch },

@@ -263,6 +263,9 @@ export function configResponseCacheKey(storefront: string): string {
 /** The `/api/markets` handler-cache name; the config webhook clears it too. */
 export const MARKETS_CACHE_NAME = 'markets';
 
+/** The `getChannelMarkets` function-cache name; the config webhook clears it too. */
+export const CHANNEL_MARKETS_CACHE_NAME = 'channel-markets';
+
 /** The `/api/markets` response-cache key for a storefront. Hex, as above. */
 export function marketsResponseCacheKey(storefront: string): string {
   return Buffer.from(storefront).toString('hex');

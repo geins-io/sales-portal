@@ -8,10 +8,46 @@ vi.mock('../../app/composables/useTenant', () => ({
   useTenant: () => ({ availableMarkets: computed(() => mockMarkets.value) }),
 }));
 
+const mockCurrentMarket = ref('se');
+const mockCurrentMarketId = ref<string | null>(null);
+const mockSwitchMarket = vi.fn();
+vi.mock('../../app/composables/useLocaleMarket', () => ({
+  useLocaleMarket: () => ({
+    currentMarket: mockCurrentMarket,
+    currentMarketId: mockCurrentMarketId,
+    switchMarket: mockSwitchMarket,
+  }),
+}));
+
+const mockLocale = ref('en');
+vi.mock('vue-i18n', () => ({
+  useI18n: () => ({ t: (key: string) => key, locale: mockLocale }),
+}));
+
+const mockBuyerMarkets = ref<string[] | null>(null);
+vi.mock('../../app/stores/auth', () => ({
+  useAuthStore: () => ({
+    get buyerMarkets() {
+      return mockBuyerMarkets.value;
+    },
+  }),
+}));
+
+interface Row {
+  id: string;
+  alias: string;
+  country: string | null;
+  currency: string | null;
+}
+function row(id: string): Row {
+  const [country = '', currency = ''] = id.split('|');
+  return { id, alias: country.toLowerCase(), country, currency };
+}
+
 // null = the route failed (useFetch leaves data null on an error).
-const mockCurrencies = ref<Record<string, string> | null>(null);
+const mockRows = ref<Row[] | null>(null);
 const mockUseFetch = vi.fn(() => ({
-  data: mockCurrencies,
+  data: mockRows,
   error: ref(null),
 }));
 vi.mock('#app/composables/fetch', () => ({
@@ -27,7 +63,9 @@ const stubs = {
   DropdownMenuLabel: slot,
   DropdownMenuSeparator: slot,
   DropdownMenuItem: {
-    template: '<div data-testid="market-option"><slot /></div>',
+    template:
+      '<div data-testid="market-option" @click="$emit(\'click\')"><slot /></div>',
+    emits: ['click'],
   },
   Button: { template: '<button><slot /></button>' },
 };
@@ -43,13 +81,33 @@ function optionTexts(wrapper: ReturnType<typeof mountText>): string[] {
   return wrapper.findAll('[data-testid="market-option"]').map((o) => o.text());
 }
 
+// A channel whose three Danish markets share `dk`, in channel order.
+const SHARED_ALIAS_MARKETS = [
+  'SE|SEK',
+  'DK|SEK',
+  'NO|SEK',
+  'FI|SEK',
+  'FI|EUR',
+  'DE|EUR',
+  'NO|EUR',
+  'DK|EUR',
+  'AU|EUR',
+  'DK|DKK',
+  'NO|NOK',
+];
+
 describe('MarketSwitcher render', () => {
   beforeEach(() => {
     mockMarkets.value = ['se', 'de'];
-    mockCurrencies.value = { se: 'SEK', de: 'EUR' };
+    mockRows.value = [row('SE|SEK'), row('DE|EUR')];
+    mockCurrentMarket.value = 'se';
+    mockCurrentMarketId.value = null;
+    mockBuyerMarkets.value = null;
+    mockLocale.value = 'en';
+    mockSwitchMarket.mockReset();
   });
 
-  it('reads the currencies from /api/markets', () => {
+  it('reads the markets from /api/markets', () => {
     mountText();
 
     // Nuxt's key transform appends a generated key argument; check the first two.
@@ -63,34 +121,151 @@ describe('MarketSwitcher render', () => {
   });
 
   it('shows each market as country name with its currency', () => {
-    expect(optionTexts(mountText())).toEqual(['Sweden (SEK)', 'Germany (EUR)']);
+    expect(optionTexts(mountText())).toEqual(['Germany (EUR)', 'Sweden (SEK)']);
   });
 
-  it("shows today's labels when the route failed", () => {
-    mockCurrencies.value = null;
+  it('shows one row per market, each with its own currency', () => {
+    mockMarkets.value = [
+      ...new Set(SHARED_ALIAS_MARKETS.map((id) => id.slice(0, 2))),
+    ].map((c) => c.toLowerCase());
+    mockRows.value = SHARED_ALIAS_MARKETS.map(row);
+    const options = optionTexts(mountText());
+
+    expect(options).toHaveLength(11);
+    expect(new Set(options).size).toBe(11);
+    expect(options.filter((o) => o.startsWith('Denmark'))).toEqual([
+      'Denmark (DKK)',
+      'Denmark (EUR)',
+      'Denmark (SEK)',
+    ]);
+  });
+
+  // Display order only: the server keeps channel order for its defaults.
+  it('lists the markets by country name, then currency', () => {
+    mockRows.value = SHARED_ALIAS_MARKETS.map(row);
+
+    expect(optionTexts(mountText())).toEqual([
+      'Australia (EUR)',
+      'Denmark (DKK)',
+      'Denmark (EUR)',
+      'Denmark (SEK)',
+      'Finland (EUR)',
+      'Finland (SEK)',
+      'Germany (EUR)',
+      'Norway (EUR)',
+      'Norway (NOK)',
+      'Norway (SEK)',
+      'Sweden (SEK)',
+    ]);
+  });
+
+  it('sorts by the page language, so Swedish puts Å and Ö last', () => {
+    mockLocale.value = 'sv';
+    mockRows.value = ['AT|EUR', 'AX|EUR', 'SE|SEK', 'DK|DKK'].map(row);
+
+    expect(optionTexts(mountText())).toEqual([
+      'Danmark (DKK)',
+      'Sverige (SEK)',
+      'Åland (EUR)',
+      'Österrike (EUR)',
+    ]);
+  });
+
+  it('gives the inline buttons the same order', () => {
+    mockRows.value = [row('SE|SEK'), row('DK|EUR'), row('DK|DKK')];
+    const wrapper = mountComponent(MarketSwitcher, {
+      props: { variant: 'inline' },
+      global: { stubs },
+    });
+
+    expect(wrapper.findAll('button').map((b) => b.text())).toEqual([
+      'DK (DKK)',
+      'DK (EUR)',
+      'SE (SEK)',
+    ]);
+  });
+
+  it('marks the current market by id, not by alias', () => {
+    mockRows.value = SHARED_ALIAS_MARKETS.map(row);
+    mockCurrentMarket.value = 'dk';
+    mockCurrentMarketId.value = 'DK|DKK';
+    const wrapper = mountText();
+
+    expect(wrapper.find('button').text()).toBe('DK (DKK)');
+    const bold = wrapper
+      .findAll('[data-testid="market-option"]')
+      .filter((o) => o.classes().includes('font-semibold'))
+      .map((o) => o.text());
+    expect(bold).toEqual(['Denmark (DKK)']);
+  });
+
+  it('switches to the alias and id of the chosen row', async () => {
+    mockRows.value = SHARED_ALIAS_MARKETS.map(row);
+    const wrapper = mountText();
+
+    const dkk = wrapper
+      .findAll('[data-testid="market-option"]')
+      .find((o) => o.text() === 'Denmark (DKK)')!;
+    await dkk.trigger('click');
+
+    expect(mockSwitchMarket).toHaveBeenCalledWith('dk', 'DK|DKK');
+  });
+
+  it('shows a signed-in buyer only their markets', () => {
+    mockRows.value = SHARED_ALIAS_MARKETS.map(row);
+    mockBuyerMarkets.value = ['DK|DKK', 'DK|EUR'];
+
+    expect(optionTexts(mountText())).toEqual([
+      'Denmark (DKK)',
+      'Denmark (EUR)',
+    ]);
+  });
+
+  it('shows no switcher to a buyer with one market', () => {
+    mockRows.value = SHARED_ALIAS_MARKETS.map(row);
+    mockBuyerMarkets.value = ['DK|DKK'];
+
+    expect(mountText().find('button').exists()).toBe(false);
+  });
+
+  it('shows every market to a buyer whose list is unknown', () => {
+    mockBuyerMarkets.value = null;
+
+    expect(optionTexts(mountText())).toHaveLength(2);
+  });
+
+  it('shows the store aliases, without currency, when the route failed', () => {
+    mockRows.value = null;
     const wrapper = mountText();
 
     expect(wrapper.find('button').text()).toBe('SE');
-    expect(optionTexts(wrapper)).toEqual(['Sweden (SE)', 'Germany (DE)']);
+    expect(optionTexts(wrapper)).toEqual(['Germany (DE)', 'Sweden (SE)']);
   });
 
-  it('shows the code for a market the route has no currency for', () => {
-    mockCurrencies.value = { de: 'EUR' };
+  it('switches by alias alone when the route failed', async () => {
+    mockRows.value = null;
     const wrapper = mountText();
 
-    expect(wrapper.find('button').text()).toBe('SE');
-    expect(optionTexts(wrapper)).toEqual(['Sweden (SE)', 'Germany (EUR)']);
+    await wrapper.findAll('[data-testid="market-option"]')[0]!.trigger('click');
+
+    expect(mockSwitchMarket).toHaveBeenCalledWith('de', undefined);
+  });
+
+  it('shows the code for a market without a currency', () => {
+    mockRows.value = [row('SE|SEK'), { ...row('DE|EUR'), currency: null }];
+
+    expect(optionTexts(mountText())).toEqual(['Germany (DE)', 'Sweden (SEK)']);
   });
 
   it('shows the bare code when the region cannot be named', () => {
-    mockMarkets.value = ['se', 'x1'];
-    mockCurrencies.value = { se: 'SEK', x1: 'EUR' };
+    mockRows.value = [row('SE|SEK'), { ...row('X1|EUR'), alias: 'x1' }];
 
     expect(optionTexts(mountText())).toEqual(['Sweden (SEK)', 'X1']);
   });
 
   it('renders nothing with a single market', () => {
     mockMarkets.value = ['se'];
+    mockRows.value = [row('SE|SEK')];
 
     expect(mountText().find('button').exists()).toBe(false);
   });

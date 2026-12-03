@@ -1,5 +1,6 @@
 import type { TenantConfig } from '#shared/types/tenant-config';
 import { COOKIE_NAMES } from '#shared/constants/storage';
+import { aliasOfMarket, type ChannelMarket } from '../../utils/market-id';
 
 /**
  * Dev-only debug endpoint that returns current cookie state and tenant context.
@@ -15,6 +16,7 @@ export default defineEventHandler((event) => {
 
   const locale = getCookie(event, COOKIE_NAMES.LOCALE);
   const market = getCookie(event, COOKIE_NAMES.MARKET);
+  const marketId = getCookie(event, COOKIE_NAMES.MARKET_ID);
   const tenantId = getCookie(event, COOKIE_NAMES.TENANT_ID);
   const cartId = getCookie(event, COOKIE_NAMES.CART_ID);
 
@@ -34,11 +36,20 @@ export default defineEventHandler((event) => {
 
   const localeValid = !locale || validShortLocales.includes(locale);
   const marketValid = !market || availableMarkets.includes(market);
+  // A market id is valid when it is one of the channel's markets and shares
+  // the `market` cookie's alias. Unknown without the channel markets.
+  const channelMarkets: ChannelMarket[] | undefined =
+    event.context.channelMarkets;
+  const marketIdValid =
+    !marketId || !channelMarkets
+      ? true
+      : aliasOfMarket(channelMarkets, marketId) === (market ?? null);
 
   return {
     cookies: {
       locale: locale ?? null,
       market: market ?? null,
+      'market-id': marketId ?? null,
       tenant_id: tenantId ?? null,
       cart_id: cartId ?? null,
     },
@@ -49,11 +60,13 @@ export default defineEventHandler((event) => {
     supported: {
       locales: availableLocales,
       markets: availableMarkets,
+      marketIds: channelMarkets?.map((m) => m.id) ?? null,
     },
     valid: {
       locale: localeValid,
       market: marketValid,
-      all: localeValid && marketValid,
+      marketId: marketIdValid,
+      all: localeValid && marketValid && marketIdValid,
     },
   };
 });

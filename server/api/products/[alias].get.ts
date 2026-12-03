@@ -4,6 +4,7 @@ import { ProductAliasSchema } from '../../schemas/api-input';
 import { isConfigurableProduct } from '../../services/configurator';
 import { getProduct } from '../../services/products';
 import { sanitizeWidgetHtml } from '../../utils/cms-sanitize';
+import { varyByMarketCookies } from '../../utils/private-cache';
 
 function sanitizeProductTexts<
   T extends { texts?: { text1?: string; text2?: string; text3?: string } },
@@ -37,6 +38,7 @@ export default defineEventHandler(async (event) => {
       ? 'private, no-cache'
       : 'public, s-maxage=60, stale-while-revalidate=600',
   );
+  varyByMarketCookies(event);
 
   return withErrorHandling(
     async () => {
