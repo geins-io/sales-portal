@@ -188,6 +188,19 @@ describe('FilterGroup', () => {
     });
   });
 
+  // The accordion trigger renders inside an <h3>, which carries the heading
+  // font; the group title belongs to the filter controls, in the body font.
+  it('sets the body font on the group title', () => {
+    const wrapper = mountFilterGroup(
+      makeFacet([
+        makeValue({ _id: 'small', facetId: 'small', label: 'Small' }),
+      ]),
+    );
+    const trigger = wrapper.find('[data-stub="accordion-trigger"]');
+    expect(trigger.exists()).toBe(true);
+    expect(trigger.classes()).toContain('font-sans');
+  });
+
   it('gives each option row py-3 touch padding and tightens the row gap to gap-1', () => {
     const wrapper = mountFilterGroup(
       makeFacet([
