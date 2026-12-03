@@ -8,6 +8,7 @@ import {
   waitForHydration,
 } from './helpers';
 import { apiGet } from './api-call';
+import { openCompany } from './sales-rep';
 import type { SalesRepProfile } from '../../shared/types/sales-rep';
 
 /**
@@ -17,7 +18,6 @@ import type { SalesRepProfile } from '../../shared/types/sales-rep';
  */
 
 const PICKER = '/se/sv/sales-rep/choose-customer';
-const PORTAL = '/se/sv/portal';
 const START = '/se/sv/';
 const CHECKOUT = '/se/sv/checkout';
 const FIRST = { name: 'Sonora Lab AB', customerNumber: '888888' };
@@ -50,20 +50,13 @@ async function salesRepOf(page: Page): Promise<SalesRepProfile | null> {
 
 /** Picks `name` in a picker on the page and waits for its customer portal. */
 async function pick(page: Page, name: string): Promise<void> {
-  const [started] = await Promise.all([
-    page.waitForResponse(
-      (r) =>
-        r.url().includes('/api/sales-rep/session') &&
-        r.request().method() === 'POST',
-    ),
+  await openCompany(
+    page,
     page
       .getByTestId('sales-rep-picker')
       .locator('button[data-company-id]', { hasText: name })
-      .first()
-      .click(),
-  ]);
-  expect(started.ok(), `the session for ${name} did not start`).toBe(true);
-  await settledOn(page, PORTAL);
+      .first(),
+  );
 }
 
 async function expectBarFor(

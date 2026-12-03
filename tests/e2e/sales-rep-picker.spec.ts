@@ -6,6 +6,7 @@ import {
   waitForHydration,
 } from './helpers';
 import { apiGet } from './api-call';
+import { PORTAL, isSessionStart, loadedOn, openCompany } from './sales-rep';
 import type {
   SalesRepAccess,
   SalesRepCompaniesResponse,
@@ -120,8 +121,7 @@ test.describe('Sales rep company picker', () => {
   }) => {
     const [, picked] = await onPicker(page);
 
-    await row(page, picked!.id).click();
-    await expect(page).toHaveURL(/\/se\/sv\/portal$/);
+    await openCompany(page, row(page, picked!.id));
 
     // Working for it, the picker shows it as the current company.
     await page.goto(PICKER);
@@ -156,9 +156,11 @@ test.describe('Sales rep company picker', () => {
   test('a direct link opens a company the rep reaches', async ({ page }) => {
     const [company] = await onPicker(page);
 
-    await page.goto(`${OPEN}?company=${company!.id}&to=/se/sv/portal`);
+    const started = page.waitForResponse(isSessionStart);
+    await page.goto(`${OPEN}?company=${company!.id}&to=${PORTAL}`);
 
-    await expect(page).toHaveURL(/\/se\/sv\/portal$/);
+    expect((await started).ok(), 'the session did not start').toBe(true);
+    await loadedOn(page, PORTAL);
   });
 
   test('a direct link while signed out goes through sign-in and back to the link', async ({
@@ -167,16 +169,18 @@ test.describe('Sales rep company picker', () => {
   }) => {
     const [company] = await onPicker(page);
     await context.clearCookies();
-    const link = `${OPEN}?company=${company!.id}&to=/se/sv/portal`;
+    const link = `${OPEN}?company=${company!.id}&to=${PORTAL}`;
 
     await page.goto(link);
     await expect(page).toHaveURL(/\/se\/sv\/login\?redirect=/);
     await waitForHydration(page);
     await page.getByTestId('login-email').fill(repCredentials.H.username);
     await page.getByTestId('login-password').fill(repCredentials.H.password);
+    const started = page.waitForResponse(isSessionStart);
     await page.getByTestId('login-submit').click();
 
-    await expect(page).toHaveURL(/\/se\/sv\/portal$/);
+    expect((await started).ok(), 'the session did not start').toBe(true);
+    await loadedOn(page, PORTAL);
   });
 
   test('a direct link to another company says nothing about it', async ({

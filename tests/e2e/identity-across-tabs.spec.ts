@@ -8,6 +8,7 @@ import {
   waitForHydration,
 } from './helpers';
 import { apiGet, apiRoute, isApiCall } from './api-call';
+import { PORTAL, loadedOn, openCompany } from './sales-rep';
 import type {
   SalesRepCompaniesResponse,
   SalesRepCompany,
@@ -21,7 +22,6 @@ import type {
  */
 
 const PICKER = '/se/sv/sales-rep/choose-customer';
-const PORTAL = '/se/sv/portal';
 const FIRST = 'Sonora Lab AB';
 const SECOND = 'Example Industri AB';
 /** A product both test companies and the test buyers can buy. */
@@ -66,12 +66,21 @@ async function companyNamed(page: Page, name: string) {
 async function workFor(page: Page, company: SalesRepCompany): Promise<void> {
   await page.goto(PICKER);
   await settledOn(page, PICKER);
-  await page
-    .getByTestId('sales-rep-picker')
-    .locator(`[data-company-id="${company.id}"]`)
-    .first()
-    .click();
-  await settledOn(page, PORTAL);
+  await openCompany(
+    page,
+    page
+      .getByTestId('sales-rep-picker')
+      .locator(`[data-company-id="${company.id}"]`)
+      .first(),
+  );
+}
+
+/** Continues from the dialog: the newest identity's portal loads. */
+async function continueToPortal(page: Page): Promise<void> {
+  const loaded = page.waitForEvent('load');
+  await page.getByTestId('identity-changed-continue').click();
+  await loaded;
+  await loadedOn(page, PORTAL);
 }
 
 /**
@@ -426,8 +435,7 @@ test.describe('A rep tab after the rep switched customer in another tab', () => 
     ).toEqual({ status: 409, code: 'IDENTITY_CHANGED' });
     expect(await cartLines(context, other)).toBe(linesBefore);
 
-    await page.getByTestId('identity-changed-continue').click();
-    await settledOn(page, PORTAL);
+    await continueToPortal(page);
     await expect(page.getByTestId('sales-rep-banner')).toContainText(SECOND);
   });
 
@@ -457,8 +465,7 @@ test.describe('A rep tab after the rep switched customer in another tab', () => 
       `Fortsätt för ${third!.name}`,
     );
 
-    await page.getByTestId('identity-changed-continue').click();
-    await settledOn(page, PORTAL);
+    await continueToPortal(page);
     await expect(page.getByTestId('sales-rep-banner')).toContainText(
       third!.name,
     );

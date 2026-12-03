@@ -8,6 +8,7 @@ import {
   waitForHydration,
 } from './helpers';
 import { apiGet, apiRoute } from './api-call';
+import { PORTAL, openCompany } from './sales-rep';
 import type {
   SalesRepCompaniesResponse,
   SalesRepCompany,
@@ -25,7 +26,6 @@ import type {
  */
 
 const PICKER = '/se/sv/sales-rep/choose-customer';
-const PORTAL = '/se/sv/portal';
 const COMPANY = 'Example Industri AB';
 const PRODUCT = 'kopparror-12-mm-5-m-en-1057';
 /** No company has this id: Geins refuses a session for it as not the rep's. */
@@ -139,12 +139,13 @@ test.describe("A rep's customer session over time", () => {
     await settledOn(page, PICKER);
     const company = await companyNamed(page, COMPANY);
 
-    await page
-      .getByTestId('sales-rep-picker')
-      .locator(`[data-company-id="${company.id}"]`)
-      .first()
-      .click();
-    await settledOn(page, PORTAL);
+    await openCompany(
+      page,
+      page
+        .getByTestId('sales-rep-picker')
+        .locator(`[data-company-id="${company.id}"]`)
+        .first(),
+    );
     await addToCart(page, PRODUCT);
     const cartId = (await cookieOf(context, 'cart_id'))?.value;
     expect(cartId, 'nothing reached the cart').toBeTruthy();
@@ -207,12 +208,13 @@ test.describe("A rep's customer session over time", () => {
     await login(page, repCredentials.H);
     await settledOn(page, PICKER);
     const company = await companyNamed(page, COMPANY);
-    await page
-      .getByTestId('sales-rep-picker')
-      .locator(`[data-company-id="${company.id}"]`)
-      .first()
-      .click();
-    await settledOn(page, PORTAL);
+    await openCompany(
+      page,
+      page
+        .getByTestId('sales-rep-picker')
+        .locator(`[data-company-id="${company.id}"]`)
+        .first(),
+    );
     await page.goto(`/p/${PRODUCT}`);
     await waitForHydration(page);
     const addButton = page
