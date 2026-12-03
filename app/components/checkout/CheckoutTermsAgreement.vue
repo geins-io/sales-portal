@@ -23,7 +23,7 @@ const { to: termsTo, isResolved: termsResolved } = useCmsPageLink(
 </script>
 
 <template>
-  <div data-testid="checkout-terms" class="flex items-start gap-3">
+  <div data-testid="checkout-terms" class="flex items-center gap-3">
     <Checkbox
       id="checkout-terms-checkbox"
       :model-value="modelValue"
@@ -32,7 +32,7 @@ const { to: termsTo, isResolved: termsResolved } = useCmsPageLink(
     />
     <Label
       for="checkout-terms-checkbox"
-      class="cursor-pointer text-sm leading-relaxed select-none"
+      class="block cursor-pointer text-sm leading-relaxed select-none"
     >
       {{ t('checkout.terms_prefix') }}
       <NuxtLink

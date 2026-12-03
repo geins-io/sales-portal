@@ -230,6 +230,13 @@ watch(
   },
 );
 
+// Each order is new: once the page is left after one, the next checkout in this
+// tab starts empty. Not earlier, or the fields blank while the page leaves; not
+// on a failed order, which keeps what the buyer typed.
+onUnmounted(() => {
+  if (checkoutStore.orderResult) checkoutStore.reset();
+});
+
 async function handlePlaceOrder() {
   if (!cartStore.cartId || !checkoutStore.canPlaceOrder) return;
   // An order placed mid-change would carry the line's old quantity.
