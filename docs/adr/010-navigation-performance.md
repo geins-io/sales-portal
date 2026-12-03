@@ -2,7 +2,7 @@
 title: Navigation performance optimizations
 status: accepted
 created: 2026-02-16
-updated: 2026-08-27
+updated: 2026-12-03
 tags: [performance, navigation, caching]
 ---
 
@@ -64,3 +64,4 @@ Preview requests are excluded and sent `private, no-store`. Their HTML is render
 
 - The server-side `await` in auth init adds latency to SSR for the first request of a session. This is deliberate — correct HTML is worth more than a faster wrong one.
 - Two places now influence page caching: this middleware and any per-handler `defineCachedEventHandler`. Neither is aware of the other.
+- A page whose market alias is shared by several markets is sent `private, no-cache`: the `market-id` cookie, not the URL, chooses its market and currency ([ADR-020](020-buyer-market-selection.md)).

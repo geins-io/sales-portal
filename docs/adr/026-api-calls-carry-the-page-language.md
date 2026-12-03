@@ -2,6 +2,7 @@
 title: API calls carry the language of the page that makes them
 status: accepted
 created: 2026-11-12
+updated: 2026-12-03
 author: '@geins'
 tags: [i18n, locale, api, ssr]
 ---
@@ -39,9 +40,16 @@ calling page sends (checked against the tenant's locales, or its shape when the
 tenant has none), the cookie, the tenant default. A call that names its own
 locale keeps it.
 
-The market is not carried. It binds the currency and the buyer's market
-([ADR-020](020-buyer-market-selection.md)), so `getRequestMarket` reads it as
-before: an explicit `?market=`, the cookie, the tenant default.
+The market is carried the same way, as `?market=` with the page's market id
+([ADR-020](020-buyer-market-selection.md)). Several markets can share the URL
+alias, so the id is what tells them apart, and it fails the same three ways
+the locale did when read from a cookie: SSR forwards the previous value, the
+browser caches an answer without it, and one cookie is shared by every tab.
+SSR takes the id middleware 00 resolved; the browser takes the one the page
+was rendered with. `getRequestMarket` reads, in order: the page request's own
+market, a `?market=` that names a channel market id, then the alias from
+`?market=`, the cookie or the tenant default, narrowed by the `market-id`
+cookie. A call that names its own market keeps it.
 
 ## Consequences
 
@@ -50,11 +58,12 @@ before: an explicit `?market=`, the cookie, the tenant default.
   language, because the language is in the URL.
 - New calls need nothing; the transport adds the locale.
 - The cookie only decides the language for a request no page made.
-- Every browser `/api/` URL now carries `?locale=`. Anything that matches an
+- Every browser `/api/` URL now carries `?locale=`, and `?market=` when the
+  page's market is known. Anything that matches an
   API URL exactly, such as an e2e intercept, must match its pathname instead;
   `tests/e2e` does this through one helper, and a lint rule rejects a literal
   `/api/` URL there.
 - The browser hook replaces the global `fetch` for same-origin `/api/` URLs
   only. `localeQuery` stays where a `useFetch` must refetch on an in-app
   language change, since the locale the transport adds is not part of the
-  fetch key.
+  fetch key. It carries the market id too.

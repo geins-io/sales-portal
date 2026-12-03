@@ -1,93 +1,103 @@
 ---
-title: Buyer market selection on login by company delivery country
+title: Buyer markets from getUser.availableChannels, by market id
 status: accepted
 created: 2026-06-04
+updated: 2026-12-03
 author: '@geins-io'
 tags: [auth, market, currency, multi-market]
 ---
 
-# ADR-020: Buyer market selection on login by company delivery country
+# ADR-020: Buyer markets from getUser.availableChannels, by market id
 
 ## Context
 
 A business buyer's product catalog and prices resolve per market, and each
-market is bound to a currency. A buyer whose company is priced in one currency
-but who is left on a market with a different currency sees an empty catalog (no
-products, no prices).
+market is bound to a currency. A buyer left on a market whose currency none of
+their prices are in sees an empty catalog.
 
-On login the storefront must land the buyer on the market that matches their
-company so the catalog resolves to prices they can see. Example: a buyer whose
-company delivers to Finland and is priced in EUR must land on the FI market, not
-the default SE (SEK) market.
+A Geins market has an **id** (`DK|DKK`: country and currency) and an **alias**
+(`dk`: the country only). Aliases are not unique per channel: one channel can
+hold `DK|SEK`, `DK|EUR` and `DK|DKK`, all with alias `dk`. The Merchant API
+takes either as `marketId`; for a shared alias it serves the first market with
+it, in channel order. The store settings list the aliases only.
 
-An earlier attempt read `getUser.availableChannels[].availableMarkets[]` and
-kept the buyer on their current market whenever it was in that list, otherwise
-picked the first entry. Verified against the live API, that approach is wrong
-for the exact buyers this ticket is about:
+Geins builds `getUser.availableChannels[].availableMarkets[]` as follows:
 
-- For a **price-list-restricted organization buyer** (the repro case),
-  `getUser.availableChannels` comes back **empty**. There is no market list to
-  pick from, so the market never switches and the buyer is stranded on the
-  default market.
-- Even when the list is populated, it is not restricted to the buyer's pricelist
-  currency, so currency alone cannot disambiguate two allowed markets.
+1. It starts from every active market of the user's channel.
+2. For an active buyer, the markets are filtered by the company's set-up:
+   - one of the company's channels must match;
+   - the country of a shipping, or billing-and-shipping, address must match
+     (a billing-only address does not count);
+   - with "Restrict to assigned price lists" on the company, the currency must
+     match one of the company's price lists;
+   - with "Restrict to assigned price lists" on the buyer, the currency must
+     match one of the buyer's assigned price lists.
+3. A price list without a currency matches every currency.
+4. An empty list is possible by design.
 
-So the buyer's own available-market list cannot be the source of truth.
+Measured on a test company (2026-12-03), the list follows a change in Studio
+at once; product prices from a changed price list can take a few minutes.
 
-Two inputs ARE reliable:
+### History: the delivery-country match
 
-- The company delivery country, from `getCompany.addresses[]`. Live data: the
-  `country` field is the ISO-2 code (e.g. `"FI"`) and the delivery address has
-  `addressType: "shipping"`.
-- The channel's market catalog, from `getChannel`, which lists every market on
-  the channel with its `country { code name }` and `currency { code name }`,
-  independent of the buyer.
+The first version of this decision matched the company's delivery-address
+country (`getCompany`) against the channel's markets (`getChannel`), because
+`availableChannels` had come back empty for a price-list-restricted buyer.
+The rule above explains that case: the buyer's price-list currency had no
+market in its delivery country, so the list was correctly empty. The match also
+worked by alias, so a buyer could not land on the second market of a shared
+alias, and it ignored price lists, so a restricted buyer could land on a market
+with no products.
 
 ## Decision
 
-On login, and re-affirmed on `/api/auth/me` so a stale cookie self-heals, select
-the market whose **country equals the company's delivery-address country**, from
-the **channel's market catalog**. That market's currency is the buyer's
-effective currency.
+**A buyer's markets are `getUser.availableChannels` for the tenant channel, by
+market id** (`server/utils/buyer-market.ts`). The delivery-country match is
+removed.
 
-The choice is country-first against the channel catalog, NOT the buyer's
-available-market list (empty for restricted org buyers) and NOT currency (the
-delivery country uniquely identifies the market; its currency follows).
+**Markets are identified by id; the alias stays the URL segment.** The URL and
+the `market` cookie keep the alias. A `market-id` cookie chooses among the
+markets that share it (`server/utils/market-id.ts`):
 
-Rules:
+- The URL's alias always wins. `market-id` counts only when it is one of the
+  alias's markets; otherwise the first market with the alias, in channel order,
+  is used and `market-id` is rewritten.
+- For a signed-in buyer, only the buyer's markets count, in the buyer's order.
+- Every Geins call sends the resolved id (`getRequestMarket`), and every call to
+  our own `/api` routes carries it as `?market=`
+  ([ADR-026](026-api-calls-carry-the-page-language.md)).
 
-- The delivery address is the first address whose `addressType` contains
-  `shipping` or `delivery` (case-insensitive); failing that, the first address
-  carrying a country.
-- Country comparison normalizes both sides and matches on either the ISO-2 code
-  (`FI`) or the English name (`Finland`), since `getCompany` returns the code
-  while the channel catalog carries both.
-- Only buyers tied to a company have a delivery country. Person buyers and
-  anyone without a company resolve to no country and are never force-switched.
-- Fallback when no confident match exists (no company, no delivery country, or
-  no channel market for that country): keep the buyer on their current market.
-  The no-match case is logged (`BUYER_MARKET_NO_MATCH`), never silently
-  defaulted.
+**Sign-in** (`server/utils/buyer-market-resolver.ts`, also run on
+`/api/auth/me` and at the start of a rep's customer session) keeps the buyer
+on the current market when it is theirs. Otherwise it moves them to their first
+market of the current alias, else to their first market, and sets the cookies.
+It answers `market` and `marketId` only on a move, so the client reloads only
+then, and always answers the buyer's `markets` for the switcher.
 
-The selection logic (`selectBuyerMarket` and helpers in
-`server/utils/buyer-market.ts`) is pure and unit-tested. The data fetching and
-cookie write live in `server/utils/buyer-market-resolver.ts`
-(`getCompany` + `getChannel`), called by the two auth handlers.
+**The deep-link guard** (`server/middleware/01.buyer-market.ts`) narrows the
+market id of a page to the buyer's market with that alias, without a redirect.
+A URL whose alias has no buyer market is redirected to the buyer's first market.
 
-No SDK change and no new GraphQL query are needed: the fix composes the existing
-`getCompany` and `getChannel` services.
+**The switcher** shows one row per market id, labelled with its own currency.
+A signed-in buyer sees only their markets, and no switcher with one.
+
+**An empty or unreadable list fails open** everywhere: no move, no redirect,
+every market in the switcher.
 
 ## Consequences
 
-- The market lands correctly for price-list-restricted organization buyers, the
-  case the previous attempt missed entirely.
-- For organization buyers, login and session restore each issue `getCompany` and
-  (only when a delivery country is found) `getChannel`. Person buyers stop after
-  `getCompany` returns null. These are low-frequency auth paths; the channel
-  catalog is a candidate for per-tenant caching if needed.
-- The deep-link redirect middleware still reads `getUser` for its membership
-  guard and fails open (no redirect) when the list is empty, so it does not
-  interfere with the resolved market.
-- Country matching depends on the company delivery address carrying a
-  recognizable country. When it does not, the buyer is left on their current
-  market and the gap is logged rather than guessed.
+- Every channel market is reachable, including markets that share a country,
+  and the label always matches the currency the page is served in.
+- A restricted buyer lands on a market their price lists cover, not merely the
+  one in their country.
+- A buyer whose set-up matches no market gets an empty list, and sees every
+  market. That is a set-up gap in Studio, not something the storefront can
+  resolve. The portal reads the list as given and does not rebuild the rule.
+- The minutes after a Studio change can disagree: the list moves at once,
+  prices follow later.
+- Page URLs whose alias names several markets are not shared-cacheable
+  ([ADR-010](010-navigation-performance.md)).
+- Each page and each `/api` call that names a market reads the channel markets
+  from a per-storefront cache (`server/utils/channel-markets.ts`), cleared by
+  the config webhook. A failed read falls back to the alias, which Geins serves
+  as the first market with it.
