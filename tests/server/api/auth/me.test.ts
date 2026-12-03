@@ -12,15 +12,26 @@ vi.mock('../../../../server/services/auth', () => ({
   getUser: (...args: unknown[]) => mockGetUser(...args),
 }));
 
-const mockGetCompany = vi.fn().mockResolvedValue(null);
-vi.mock('../../../../server/services/company', () => ({
-  getCompany: (...args: unknown[]) => mockGetCompany(...args),
+// The buyer's markets: getUser.availableChannels, read with the token.
+const mockReadUser = vi.fn().mockResolvedValue(null);
+vi.mock('../../../../server/services/user', () => ({
+  getUser: (...args: unknown[]) => mockReadUser(...args),
 }));
 
-const mockGetChannel = vi.fn().mockResolvedValue(null);
-vi.mock('../../../../server/services/channels', () => ({
-  getChannel: (...args: unknown[]) => mockGetChannel(...args),
-}));
+/** A buyer whose markets on channel 1|se are these ids. */
+function buyerWith(ids: string[]) {
+  return {
+    availableChannels: [
+      {
+        channelId: '1|se',
+        availableMarkets: ids.map((id) => ({
+          id,
+          alias: id.split('|')[0]!.toLowerCase(),
+        })),
+      },
+    ],
+  };
+}
 
 const mockGetSalesRep = vi.fn();
 vi.mock('../../../../server/services/sales-rep', () => ({
@@ -39,9 +50,13 @@ vi.mock('../../../../server/utils/logger', () => ({
 
 const mockSetMarketCookie = vi.fn();
 const mockGetMarketCookie = vi.fn();
+const mockSetMarketIdCookie = vi.fn();
+const mockGetMarketIdCookie = vi.fn();
 vi.mock('../../../../server/utils/cookies', () => ({
   setMarketCookie: (...args: unknown[]) => mockSetMarketCookie(...args),
   getMarketCookie: (...args: unknown[]) => mockGetMarketCookie(...args),
+  setMarketIdCookie: (...args: unknown[]) => mockSetMarketIdCookie(...args),
+  getMarketIdCookie: (...args: unknown[]) => mockGetMarketIdCookie(...args),
   getSalesRepCompanyCookie: () => null,
 }));
 
@@ -198,10 +213,12 @@ describe('GET /api/auth/me', () => {
       user: { id: 1, email: 'user@example.com' },
       expiresAt: expect.any(String),
       market: null,
+      marketId: null,
+      markets: null,
     });
   });
 
-  it('self-heals the market on session restore to the company-country market', async () => {
+  it("self-heals the market on session restore to the buyer's own market", async () => {
     mockOptionalAuth.mockResolvedValue({
       authToken: 'access-token',
       refreshToken: 'refresh-token',
@@ -216,30 +233,47 @@ describe('GET /api/auth/me', () => {
       channelId: '1|se',
       defaultMarket: 'se',
     });
-    mockGetCompany.mockResolvedValue({
-      addresses: [{ addressId: '37', country: 'FI', addressType: 'shipping' }],
-    });
-    mockGetChannel.mockResolvedValue({
-      markets: [
-        {
-          id: 'SE|SEK',
-          alias: 'se',
-          country: { code: 'SE' },
-          currency: { code: 'SEK' },
-        },
-        {
-          id: 'FI|EUR',
-          alias: 'fi',
-          country: { code: 'FI' },
-          currency: { code: 'EUR' },
-        },
-      ],
-    });
+    mockReadUser.mockResolvedValue(buyerWith(['FI|EUR']));
 
     const result = await handler(eventWithTenant);
 
     expect(mockSetMarketCookie).toHaveBeenCalledWith(eventWithTenant, 'fi');
-    expect(result).toMatchObject({ market: 'fi' });
+    expect(mockSetMarketIdCookie).toHaveBeenCalledWith(
+      eventWithTenant,
+      'FI|EUR',
+    );
+    expect(result).toMatchObject({
+      market: 'fi',
+      marketId: 'FI|EUR',
+      markets: ['FI|EUR'],
+    });
+  });
+
+  // The client reloads on a returned marketId; it must not on every load.
+  it('answers no market when market-id is already one of the buyer markets', async () => {
+    mockOptionalAuth.mockResolvedValue({
+      authToken: 'access-token',
+      refreshToken: 'refresh-token',
+    });
+    mockGetUser.mockResolvedValue({
+      succeeded: true,
+      tokens: { expiresIn: 3600 },
+      user: { id: 1, email: 'buyer@example.com' },
+    });
+    mockGetMarketCookie.mockReturnValue('dk');
+    mockGetMarketIdCookie.mockReturnValue('DK|EUR');
+    mockReadUser.mockResolvedValue(buyerWith(['DK|DKK', 'DK|EUR']));
+
+    const result = await handler(
+      eventWithChannelSettings({ channelId: '1|se', defaultMarket: 'se' }),
+    );
+
+    expect(result).toMatchObject({
+      market: null,
+      marketId: null,
+      markets: ['DK|DKK', 'DK|EUR'],
+    });
+    expect(mockSetMarketIdCookie).not.toHaveBeenCalled();
   });
 
   it('clears the cookies when getUser does not succeed', async () => {
@@ -280,8 +314,7 @@ describe('GET /api/auth/me', () => {
 
     beforeEach(() => {
       // clearAllMocks keeps implementations; an earlier test answers a company.
-      mockGetCompany.mockResolvedValue(null);
-      mockGetChannel.mockResolvedValue(null);
+      mockReadUser.mockResolvedValue(null);
       mockGetMarketCookie.mockReturnValue(undefined);
     });
 
@@ -312,6 +345,8 @@ describe('GET /api/auth/me', () => {
         user: { userId: 'u-1', username: 'rep@example.com' },
         expiresAt: expect.any(String),
         market: null,
+        marketId: null,
+        markets: null,
       });
     });
 
@@ -356,11 +391,13 @@ describe('GET /api/auth/me', () => {
       const result = await handler(mockEvent);
 
       expect(mockGetSalesRep).toHaveBeenCalledWith(mockEvent, token);
-      expect(mockGetCompany).not.toHaveBeenCalled();
+      expect(mockReadUser).not.toHaveBeenCalled();
       expect(result).toEqual({
         user: { userId: 'u-1', username: 'rep@example.com' },
         expiresAt: expect.any(String),
         market: null,
+        marketId: null,
+        markets: null,
         salesRep: PROFILE,
       });
       expect(mockClearAuthCookies).not.toHaveBeenCalled();
@@ -376,6 +413,8 @@ describe('GET /api/auth/me', () => {
         user: { userId: 'u-1', username: 'rep@example.com' },
         expiresAt: expect.any(String),
         market: null,
+        marketId: null,
+        markets: null,
         salesRepUnavailable: true,
       });
       expect(mockClearAuthCookies).not.toHaveBeenCalled();
@@ -433,7 +472,7 @@ describe('GET /api/auth/me', () => {
 
       const result = await handler(mockEvent);
 
-      expect(mockGetCompany).toHaveBeenCalled();
+      expect(mockReadUser).toHaveBeenCalled();
       expect(result).toMatchObject({ salesRep: repBuyer, market: null });
     });
 
@@ -447,6 +486,8 @@ describe('GET /api/auth/me', () => {
         user: { userId: 'u-1', username: 'rep@example.com' },
         expiresAt: expect.any(String),
         market: null,
+        marketId: null,
+        markets: null,
       });
       expect(mockWarn).toHaveBeenCalledTimes(1);
     });
@@ -470,8 +511,7 @@ describe('GET /api/auth/me', () => {
     };
 
     beforeEach(() => {
-      mockGetCompany.mockResolvedValue(null);
-      mockGetChannel.mockResolvedValue(null);
+      mockReadUser.mockResolvedValue(null);
       mockGetMarketCookie.mockReturnValue(undefined);
       mockGetSalesRep.mockResolvedValue(PROFILE);
     });
@@ -508,6 +548,8 @@ describe('GET /api/auth/me', () => {
         },
         expiresAt: new Date(exp * 1000).toISOString(),
         market: null,
+        marketId: null,
+        markets: null,
         salesRep: PROFILE,
       });
       expect(mockClearAuthCookies).not.toHaveBeenCalled();
@@ -545,25 +587,7 @@ describe('GET /api/auth/me', () => {
     it("takes the market from the session's company", async () => {
       const { token } = inSession(3600);
       mockGetMarketCookie.mockReturnValue('se');
-      mockGetCompany.mockResolvedValue({
-        addresses: [{ addressId: '1', country: 'FI', addressType: 'shipping' }],
-      });
-      mockGetChannel.mockResolvedValue({
-        markets: [
-          {
-            id: 'SE|SEK',
-            alias: 'se',
-            country: { code: 'SE' },
-            currency: { code: 'SEK' },
-          },
-          {
-            id: 'FI|EUR',
-            alias: 'fi',
-            country: { code: 'FI' },
-            currency: { code: 'EUR' },
-          },
-        ],
-      });
+      mockReadUser.mockResolvedValue(buyerWith(['FI|EUR']));
       const event = eventWithChannelSettings({
         channelId: '1|se',
         defaultMarket: 'se',
@@ -571,7 +595,7 @@ describe('GET /api/auth/me', () => {
 
       const result = await handler(event);
 
-      expect(mockGetCompany).toHaveBeenCalledWith(event, token);
+      expect(mockReadUser).toHaveBeenCalledWith(token, event);
       expect(result).toMatchObject({ market: 'fi' });
     });
 

@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { MapPin } from 'lucide-vue-next';
+import type { StoreMarket } from '#shared/types/common';
+import { useAuthStore } from '~/stores/auth';
 
 const props = withDefaults(
   defineProps<{
@@ -11,17 +13,66 @@ const props = withDefaults(
 
 const { availableMarkets } = useTenant();
 const { t, locale: currentLocale } = useI18n();
-const { currentMarket, switchMarket: switchMarketNav } = useLocaleMarket();
+const {
+  currentMarket,
+  currentMarketId,
+  switchMarket: switchMarketNav,
+} = useLocaleMarket();
+const authStore = useAuthStore();
 
-async function switchMarket(m: string) {
-  await switchMarketNav(m);
+/** One row: a market id with its alias, or an alias alone (no id known). */
+interface MarketRow {
+  id: string | null;
+  alias: string;
+  currency: string | null;
 }
 
-// Markets arrive as bare 2-letter region codes (e.g. "se"). The trigger shows
-// the short code with the market's currency, "SE (SEK)"; the option list the
-// localized country name with it, "Sverige (SEK)". Without a known currency
-// the code takes its place, and without a resolvable region (custom market
-// codes, missing ICU data) the bare uppercase code is shown.
+// One row per market id: two markets can share an alias (`DK|SEK`,
+// `DK|DKK`), and each row is labelled with its own currency. A failed request
+// leaves `data` null: the rows fall back to the store aliases, unlabelled.
+const { data: channelMarkets } = useFetch<StoreMarket[]>('/api/markets', {
+  dedupe: 'defer',
+});
+
+const rows = computed<MarketRow[]>(() => {
+  if (!channelMarkets.value?.length) {
+    return [...new Set(availableMarkets.value as string[])].map((alias) => ({
+      id: null,
+      alias,
+      currency: null,
+    }));
+  }
+  const all = channelMarkets.value.map((m) => ({
+    id: m.id,
+    alias: m.alias,
+    currency: m.currency,
+  }));
+  // A signed-in buyer sees only their own markets; an unknown or empty list
+  // shows every market (the buyer guard fails open the same way).
+  const own = authStore.buyerMarkets;
+  return own?.length ? all.filter((m) => own.includes(m.id)) : all;
+});
+
+/** The row the page is on: by market id, else the first row of the alias. */
+const currentRow = computed(
+  () =>
+    rows.value.find((m) => m.id && m.id === currentMarketId.value) ??
+    rows.value.find((m) => m.alias === currentMarket.value) ??
+    null,
+);
+
+function isCurrent(m: MarketRow): boolean {
+  return m === currentRow.value;
+}
+
+async function switchMarket(m: MarketRow) {
+  await switchMarketNav(m.alias, m.id ?? undefined);
+}
+
+// The trigger shows the code with the market's currency, "DK (DKK)"; the
+// option list the localized country name with it, "Danmark (DKK)". Without a
+// known currency the code takes its place, and without a resolvable region
+// (custom market codes, missing ICU data) the bare uppercase code is shown.
 const regionNames = computed(() => {
   try {
     return new Intl.DisplayNames([currentLocale.value], { type: 'region' });
@@ -30,47 +81,56 @@ const regionNames = computed(() => {
   }
 });
 
-// A failed request leaves `data` null: every label falls back to the code.
-const { data: currencies } = useFetch<Record<string, string>>('/api/markets', {
-  dedupe: 'defer',
-});
-
-function currencyOf(code: string): string | undefined {
-  return currencies.value?.[code.toLowerCase()];
+/** The trigger: "DK (DKK)", or "DK" when the currency is unknown. */
+function marketShortLabel(m: MarketRow | null): string {
+  const upper = (m?.alias ?? currentMarket.value).toUpperCase();
+  return m?.currency ? `${upper} (${m.currency})` : upper;
 }
 
-/** The trigger: "SE (SEK)", or "SE" when the currency is unknown. */
-function marketShortLabel(code: string): string {
-  const upper = code.toUpperCase();
-  const currency = currencyOf(code);
-  return currency ? `${upper} (${currency})` : upper;
-}
-
-function marketLabel(code: string): string {
-  const upper = code.toUpperCase();
+/** The localized country name, or null when the region cannot be named. */
+function countryName(m: MarketRow): string | null {
+  const upper = m.alias.toUpperCase();
   try {
     const name = regionNames.value?.of(upper);
-    if (name && name !== upper) return `${name} (${currencyOf(code) ?? upper})`;
+    return name && name !== upper ? name : null;
   } catch {
-    // Malformed region code: fall through to the bare code below.
+    // Malformed region code: no name.
+    return null;
   }
-  return upper;
 }
 
-const showSwitcher = computed(() => availableMarkets.value.length > 1);
+function marketLabel(m: MarketRow): string {
+  const upper = m.alias.toUpperCase();
+  const name = countryName(m);
+  return name ? `${name} (${m.currency ?? upper})` : upper;
+}
+
+// Display order: country name as shown, in the page language, then currency.
+// The server's defaults keep channel order.
+const sortedRows = computed(() => {
+  const collator = new Intl.Collator(currentLocale.value);
+  const name = (m: MarketRow) => countryName(m) ?? m.alias.toUpperCase();
+  return [...rows.value].sort(
+    (a, b) =>
+      collator.compare(name(a), name(b)) ||
+      (a.currency ?? '').localeCompare(b.currency ?? ''),
+  );
+});
+
+const showSwitcher = computed(() => rows.value.length > 1);
 </script>
 
 <template>
   <!-- Inline: flat button row -->
   <div v-if="showSwitcher && props.variant === 'inline'" class="flex gap-1">
     <Button
-      v-for="m in availableMarkets as string[]"
-      :key="m"
-      :variant="m === currentMarket ? 'secondary' : 'ghost'"
+      v-for="m in sortedRows"
+      :key="m.id ?? m.alias"
+      :variant="isCurrent(m) ? 'secondary' : 'ghost'"
       size="sm"
       @click="switchMarket(m)"
     >
-      {{ m.toUpperCase() }}
+      {{ marketShortLabel(m) }}
     </Button>
   </div>
 
@@ -86,7 +146,7 @@ const showSwitcher = computed(() => availableMarkets.value.length > 1);
         data-testid="market-switcher-trigger"
       >
         <MapPin class="mr-2 hidden size-4 sm:block" />
-        {{ marketShortLabel(currentMarket) }}
+        {{ marketShortLabel(currentRow) }}
       </Button>
       <Button
         v-else
@@ -104,10 +164,11 @@ const showSwitcher = computed(() => availableMarkets.value.length > 1);
       <DropdownMenuLabel>{{ t('common.market') }}</DropdownMenuLabel>
       <DropdownMenuSeparator />
       <DropdownMenuItem
-        v-for="m in availableMarkets as string[]"
-        :key="m"
+        v-for="m in sortedRows"
+        :key="m.id ?? m.alias"
         class="border-border border-b py-3 last:border-b-0 md:border-b-0 md:py-1.5"
-        :class="{ 'font-semibold': m === currentMarket }"
+        :class="{ 'font-semibold': isCurrent(m) }"
+        :data-market-id="m.id ?? undefined"
         @click="switchMarket(m)"
       >
         {{ marketLabel(m) }}

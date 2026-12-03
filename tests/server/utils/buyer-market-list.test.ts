@@ -31,7 +31,7 @@ describe('listBuyerMarkets', () => {
     ['channelSettings', { tenant: { config: {} } }],
   ])('returns null on an event without %s', (_, context) => {
     const user = makeUser([
-      { channelId: '1|se', availableMarkets: [{ alias: 'se' }] },
+      { channelId: '1|se', availableMarkets: [{ id: 'SE|SEK', alias: 'se' }] },
     ]);
     expect(
       listBuyerMarkets({ context } as unknown as H3Event, user),
@@ -44,14 +44,14 @@ describe('listBuyerMarkets', () => {
 
   it('returns null when tenant has no channel', () => {
     const user = makeUser([
-      { channelId: '1|se', availableMarkets: [{ alias: 'se' }] },
+      { channelId: '1|se', availableMarkets: [{ id: 'SE|SEK', alias: 'se' }] },
     ]);
     expect(listBuyerMarkets(makeEvent(undefined, 'se'), user)).toBeNull();
   });
 
   it('returns null when tenant has no tld', () => {
     const user = makeUser([
-      { channelId: '1|se', availableMarkets: [{ alias: 'se' }] },
+      { channelId: '1|se', availableMarkets: [{ id: 'SE|SEK', alias: 'se' }] },
     ]);
     expect(listBuyerMarkets(makeEvent('1', undefined), user)).toBeNull();
   });
@@ -63,7 +63,7 @@ describe('listBuyerMarkets', () => {
 
   it('returns null when no channel matches', () => {
     const user = makeUser([
-      { channelId: '2|no', availableMarkets: [{ alias: 'no' }] },
+      { channelId: '2|no', availableMarkets: [{ id: 'NO|NOK', alias: 'no' }] },
     ]);
     expect(listBuyerMarkets(makeEvent('1', 'se'), user)).toBeNull();
   });
@@ -73,20 +73,58 @@ describe('listBuyerMarkets', () => {
     expect(listBuyerMarkets(makeEvent('1', 'se'), user)).toBeNull();
   });
 
-  it('returns aliases when alias present', () => {
+  it('returns each market by id and alias, in the order Geins lists them', () => {
     const user = makeUser([
       {
         channelId: '1|se',
-        availableMarkets: [{ alias: 'se' }, { alias: 'no' }],
+        availableMarkets: [
+          { id: 'DK|DKK', alias: 'dk' },
+          { id: 'DK|EUR', alias: 'dk' },
+        ],
       },
     ]);
-    expect(listBuyerMarkets(makeEvent('1', 'se'), user)).toEqual(['se', 'no']);
+    expect(listBuyerMarkets(makeEvent('1', 'se'), user)).toEqual([
+      { id: 'DK|DKK', alias: 'dk' },
+      { id: 'DK|EUR', alias: 'dk' },
+    ]);
   });
 
-  it('falls back to id when alias is missing', () => {
+  it('lowercases the alias, as the URL carries it', () => {
     const user = makeUser([
-      { channelId: '1|se', availableMarkets: [{ id: 'm1' }] },
+      { channelId: '1|se', availableMarkets: [{ id: 'SE|SEK', alias: 'SE' }] },
     ]);
-    expect(listBuyerMarkets(makeEvent('1', 'se'), user)).toEqual(['m1']);
+    expect(listBuyerMarkets(makeEvent('1', 'se'), user)).toEqual([
+      { id: 'SE|SEK', alias: 'se' },
+    ]);
+  });
+
+  it('drops a market without an id or an alias', () => {
+    const user = makeUser([
+      {
+        channelId: '1|se',
+        availableMarkets: [{ id: 'm1' }, { alias: 'no' }],
+      },
+    ]);
+    expect(listBuyerMarkets(makeEvent('1', 'se'), user)).toBeNull();
+  });
+
+  it('returns null when the user has no availableChannels', () => {
+    expect(
+      listBuyerMarkets(makeEvent('1', 'se'), { availableChannels: null }),
+    ).toBeNull();
+  });
+
+  it('skips null channel and market entries', () => {
+    expect(
+      listBuyerMarkets(makeEvent('1', 'se'), {
+        availableChannels: [
+          null,
+          {
+            channelId: '1|se',
+            availableMarkets: [null, { id: 'SE|SEK', alias: 'se' }],
+          },
+        ],
+      }),
+    ).toEqual([{ id: 'SE|SEK', alias: 'se' }]);
   });
 });

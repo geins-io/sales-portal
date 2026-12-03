@@ -402,7 +402,11 @@ describe('useAuthStore', () => {
     it('navigates externally on market mismatch during session restore', async () => {
       const store = useAuthStore();
       setLocation('/se/sv/portal');
-      mockFetchImpl.mockResolvedValueOnce({ user: mockUser, market: 'fi' });
+      mockFetchImpl.mockResolvedValueOnce({
+        user: mockUser,
+        market: 'fi',
+        marketId: 'FI|EUR',
+      });
 
       await store.fetchUser();
 
@@ -421,6 +425,36 @@ describe('useAuthStore', () => {
 
       expect(mockNavigateTo).not.toHaveBeenCalled();
       expect(mockReloadNuxtApp).not.toHaveBeenCalled();
+    });
+
+    // SE|EUR and SE|SEK share `se`; the URL stays, the page reloads.
+    it('reloads in place when the server moved the buyer within the alias', async () => {
+      const store = useAuthStore();
+      setLocation('/se/sv/portal');
+      mockFetchImpl.mockResolvedValueOnce({
+        user: mockUser,
+        market: 'se',
+        marketId: 'SE|SEK',
+      });
+
+      await store.fetchUser();
+
+      expect(mockNavigateTo).toHaveBeenCalledWith('/se/sv/portal', {
+        external: true,
+        replace: true,
+      });
+    });
+
+    it("keeps the buyer's market ids for the market switcher", async () => {
+      const store = useAuthStore();
+      mockFetchImpl.mockResolvedValueOnce({
+        user: mockUser,
+        markets: ['SE|SEK', 'DE|EUR'],
+      });
+
+      await store.fetchUser();
+
+      expect(store.buyerMarkets).toEqual(['SE|SEK', 'DE|EUR']);
     });
 
     it('does not navigate when fetchUser returns no market', async () => {

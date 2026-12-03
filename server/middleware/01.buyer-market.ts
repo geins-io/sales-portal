@@ -1,4 +1,6 @@
-import { listBuyerMarkets } from '../utils/buyer-market';
+import { type BuyerMarketRef, listBuyerMarkets } from '../utils/buyer-market';
+import { setMarketIdCookie } from '../utils/cookies';
+import { resolveMarketId } from '../utils/market-id';
 import { loadUserForToken } from '../utils/load-user';
 import { isPagePath } from '../utils/is-page-path';
 import { encodeRedirectPath } from '../utils/redirect-path';
@@ -7,11 +9,13 @@ import { isRepOnlyToken } from '../utils/sales-rep';
 import { getSessionToken } from '../utils/session';
 
 /**
- * Server-side guard that intercepts deep-link requests where an authenticated
- * buyer hits a market URL their pricelist isn't allowed on (e.g. pasting
- * `/no/sv/portal` while bound to the `se` market). Without this, SSR runs
- * against the wrong catalog and the first paint shows empty / wrong-currency
- * pages until the client-side self-heal fires a full reload.
+ * Server-side guard that keeps a signed-in buyer on their own markets
+ * (`getUser.availableChannels`). A URL whose alias has a buyer market renders
+ * on it, `market-id` and `resolvedLocaleMarket.marketId` narrowed to it (two
+ * markets can share an alias). A URL whose alias has none (e.g. pasting
+ * `/no/sv/portal` while bound to `se`) is redirected to the buyer's first
+ * market. Without this, SSR runs against the wrong catalog and the first
+ * paint shows empty / wrong-currency pages.
  *
  * Runs AFTER `00.locale-market.ts` (filename order), so `event.context.localeMarket`
  * has already been populated for prefixed URLs. Anonymous users (no session
@@ -23,7 +27,7 @@ import { getSessionToken } from '../utils/session';
  * the long-running Nitro process from accumulating unbounded state.
  */
 
-type CacheEntry = { markets: string[]; expires: number };
+type CacheEntry = { markets: BuyerMarketRef[]; expires: number };
 
 const CACHE = new Map<string, CacheEntry>();
 const TTL_MS = 30_000;
@@ -99,7 +103,7 @@ export default defineEventHandler(async (event) => {
   const key = `${hashToken(token)}:${tenantId}:${channelId}`;
   const now = Date.now();
 
-  let markets: string[] | null;
+  let markets: BuyerMarketRef[] | null;
   const cached = getCacheEntry(key, now);
   if (cached) {
     markets = cached.markets;
@@ -117,11 +121,26 @@ export default defineEventHandler(async (event) => {
   }
 
   if (!markets || markets.length === 0) return;
-  if (markets.includes(urlMarket)) return;
 
-  const targetMarket = markets[0]!;
+  const resolved = event.context.resolvedLocaleMarket;
+  const marketId = resolveMarketId({
+    alias: urlMarket,
+    marketIdCookie: resolved?.marketId,
+    markets,
+    buyerMarketIds: markets.map((m) => m.id),
+  });
+  if (marketId) {
+    if (resolved && marketId !== resolved.marketId) {
+      resolved.marketId = marketId;
+      setMarketIdCookie(event, marketId);
+    }
+    return;
+  }
+
+  const target = markets[0]!;
+  setMarketIdCookie(event, target.id);
   const segments = path.split('/').filter(Boolean);
   const rest = segments.slice(2).join('/');
-  const target = `/${targetMarket}/${urlLocale}${rest ? '/' + rest : '/'}${query}`;
-  return sendRedirect(event, encodeRedirectPath(target), 302);
+  const location = `/${target.alias}/${urlLocale}${rest ? '/' + rest : '/'}${query}`;
+  return sendRedirect(event, encodeRedirectPath(location), 302);
 });

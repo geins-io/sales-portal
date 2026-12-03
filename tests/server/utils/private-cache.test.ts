@@ -14,7 +14,11 @@ vi.stubGlobal(
   },
 );
 
-const { setPrivateCache } = await import('../../../server/utils/private-cache');
+let query: Record<string, unknown>;
+vi.stubGlobal('getQuery', () => query);
+
+const { setPrivateCache, varyByMarketCookies } =
+  await import('../../../server/utils/private-cache');
 
 const EVENT = {} as H3Event;
 
@@ -75,5 +79,60 @@ describe('setPrivateCache', () => {
     setPrivateCache(EVENT, 30);
 
     expect(headers.vary).toBe('host, accept-encoding, Cookie');
+  });
+});
+
+// An anonymous answer is cached by URL. A page's call names its market id,
+// so the URL differs per market; any other call takes the market from the
+// `market` and `market-id` cookies, and the cache must key on them.
+describe('varyByMarketCookies', () => {
+  const channelMarkets = [
+    { id: 'DK|SEK', alias: 'dk' },
+    { id: 'DK|DKK', alias: 'dk' },
+  ];
+  const event = (markets: unknown = channelMarkets) =>
+    ({ context: { channelMarkets: markets } }) as unknown as H3Event;
+
+  beforeEach(() => {
+    headers = { vary: 'accept-encoding' };
+    query = {};
+  });
+
+  it('leaves Vary alone when the call names a channel market id', () => {
+    query = { market: 'DK|DKK' };
+
+    varyByMarketCookies(event());
+
+    expect(headers.vary).toBe('accept-encoding');
+  });
+
+  it.each([
+    ['names no market', {}],
+    ['names an alias', { market: 'dk' }],
+    ['names an id the channel lacks', { market: 'DK|USD' }],
+  ])('varies on Cookie when the call %s', (_case, q) => {
+    query = q;
+
+    varyByMarketCookies(event());
+
+    expect(headers.vary).toBe('accept-encoding, Cookie');
+  });
+
+  it('varies on Cookie when the channel markets are unknown', () => {
+    query = { market: 'DK|DKK' };
+
+    varyByMarketCookies(event(null));
+
+    expect(headers.vary).toBe('accept-encoding, Cookie');
+  });
+
+  // A first visit sends no cookies at all; its answer is the default
+  // market's, and a later visitor with a market-id must not get it.
+  it('varies on Cookie for a request without cookies', () => {
+    headers = {};
+
+    varyByMarketCookies(event());
+
+    expect(headers.vary).toBe('Cookie');
   });
 });

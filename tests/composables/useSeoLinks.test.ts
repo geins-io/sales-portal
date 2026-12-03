@@ -66,10 +66,16 @@ vi.mock('#app/composables/cookie', () => ({
   useCookie: () => mockMarketCookieValue,
 }));
 
+// The market id useLocaleMarket hands to API calls; the links never read it.
+vi.mock('#app/composables/state', () => ({
+  useState: () => ({ value: null }),
+}));
+
 vi.mock('#shared/constants/storage', () => ({
   COOKIE_NAMES: {
     MARKET: 'market',
     LOCALE: 'locale',
+    MARKET_ID: 'market-id',
   },
 }));
 

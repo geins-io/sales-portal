@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { withConfigurableFlags } from '../../services/configurator';
 import { getProductsByAliases } from '../../services/products';
+import { varyByMarketCookies } from '../../utils/private-cache';
 
 type FavoriteProducts = { productId?: number; type?: string | null }[];
 
@@ -45,6 +46,7 @@ export default defineEventHandler(async (event) => {
           ? 'private, no-cache'
           : 'public, s-maxage=60, stale-while-revalidate=600',
       );
+      varyByMarketCookies(event);
       return { products: withConfigurableFlags(event, products) };
     },
     { operation: 'products.by-aliases' },

@@ -114,6 +114,7 @@ const readResolvedLocaleMarket = (event: H3Event) =>
           market: string;
           locale: string;
           localeBcp47: string;
+          marketId?: string;
         };
       };
     }
@@ -347,6 +348,32 @@ describe('GET /api/resolve-url', () => {
     expect(resolved!.market).toBe('se');
     expect(resolved!.locale).toBe('en');
     expect(resolved!.localeBcp47).toBe('en-US');
+  });
+
+  // The answer is cached by host and path, so no cookie may pick the market:
+  // a shared alias resolves to its first market, as Geins serves the alias.
+  it("resolves the path's alias to its first channel market", async () => {
+    (getQuery as ReturnType<typeof vi.fn>).mockReturnValue({
+      path: '/dk/sv/l/categoryone',
+    });
+    mockResolveEntityUrl.mockResolvedValue({
+      type: 'category',
+      canonicalAppPath: '/dk/sv/c/categoryone',
+    });
+    const event = createMockEventWithSettings();
+    const context = event.context as unknown as Record<string, unknown>;
+    (
+      context.tenant as { config: { channelSettings: { markets: string[] } } }
+    ).config.channelSettings.markets = ['se', 'dk', 'dk'];
+    context.channelMarkets = [
+      { id: 'SE|SEK', alias: 'se' },
+      { id: 'DK|SEK', alias: 'dk' },
+      { id: 'DK|DKK', alias: 'dk' },
+    ];
+
+    await handler(event);
+
+    expect(readResolvedLocaleMarket(event)?.marketId).toBe('DK|SEK');
   });
 
   it('leaves resolvedLocaleMarket unset for a prefix-less path (default-locale behaviour preserved)', async () => {

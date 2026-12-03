@@ -2,6 +2,7 @@ import type { TenantConfig } from '#shared/types/tenant-config';
 import type { ResolvedLocaleMarket } from '#shared/utils/locale-market';
 import type { TenantResolutionOutcome } from './utils/tenant';
 import type { SessionState } from './utils/session';
+import type { ChannelMarket } from './utils/market-id';
 
 declare module 'h3' {
   interface H3EventContext {
@@ -26,8 +27,15 @@ declare module 'h3' {
     tenantResolution?: string;
     /** Raw market/locale parsed from URL prefix by middleware 00. */
     localeMarket: { market: string; locale: string } | undefined;
-    /** Validated locale/market with BCP-47 expansion, set by middleware 00. */
-    resolvedLocaleMarket: ResolvedLocaleMarket | undefined;
+    /**
+     * Validated locale/market with BCP-47 expansion, set by middleware 00.
+     * `marketId` is the channel market the alias resolved to (`DK|DKK`),
+     * narrowed to the buyer's markets by the buyer guard.
+     */
+    resolvedLocaleMarket:
+      (ResolvedLocaleMarket & { marketId?: string }) | undefined;
+    /** The channel's markets, set by `00.channel-markets` when needed. */
+    channelMarkets?: ChannelMarket[];
     /** The session `resolveSession` decided for this request; see `SessionState`. */
     session?: SessionState;
   }

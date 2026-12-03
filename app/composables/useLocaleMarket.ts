@@ -1,6 +1,7 @@
 import { COOKIE_NAMES } from '#shared/constants/storage';
 import { hasLocaleMarketPrefix } from '#shared/utils/locale-market';
 import { routeLocaleMarket } from '~/utils/locale-prefix';
+import type { PageMarket } from '~/utils/page-locale-fetch';
 
 /**
  * Composable for URL-based locale and market routing.
@@ -23,6 +24,28 @@ export function useLocaleMarket() {
 
   const marketCookie = useCookie(COOKIE_NAMES.MARKET, {
     maxAge: 365 * 24 * 60 * 60,
+  });
+  const marketIdCookie = useCookie<string | null>(COOKIE_NAMES.MARKET_ID, {
+    maxAge: 365 * 24 * 60 * 60,
+    sameSite: 'lax',
+  });
+
+  /**
+   * The market id the server rendered the page for (`DK|DKK`), with the alias
+   * it was resolved for: the URL's alias resolved with `market-id`, narrowed to
+   * a signed-in buyer's markets. Seeded during SSR and hydrated, never read
+   * from the `market-id` cookie, which on the server still holds the request's
+   * old value.
+   */
+  const pageMarket = useState<PageMarket | null>('market-id', () => {
+    if (!import.meta.server) return null;
+    const context = useRequestEvent()?.context as
+      | { resolvedLocaleMarket?: { market: string; marketId?: string } }
+      | undefined;
+    const resolved = context?.resolvedLocaleMarket;
+    return resolved?.marketId
+      ? { id: resolved.marketId, alias: resolved.market }
+      : null;
   });
 
   /**
@@ -71,6 +94,17 @@ export function useLocaleMarket() {
     }
     return marketCookie.value || tenantMarket.value || 'se';
   });
+
+  /**
+   * The page's market id while the route is on the alias it was resolved
+   * for; null after a client navigation to another alias (the alias then
+   * stands in, and the server resolves it) or when none was resolved.
+   */
+  const currentMarketId = computed(() =>
+    pageMarket.value?.alias === currentMarket.value
+      ? pageMarket.value.id
+      : null,
+  );
 
   /** Current locale code (from i18n state). */
   const currentLocale = computed(() => i18nLocale.value);
@@ -230,10 +264,14 @@ export function useLocaleMarket() {
    * categories, prices). Dynamic routes drop to the homepage of the new
    * market because the current alias is unlikely to resolve there; only
    * static routes (cart, checkout, portal) carry over.
+   *
+   * Markets that share an alias share the URL, so the chosen market id goes
+   * into `market-id` first; the server picks it among the alias's markets.
    */
-  async function switchMarket(market: string) {
+  async function switchMarket(market: string, marketId?: string) {
     if (!validMarkets.value.has(market)) return;
 
+    if (marketId) marketIdCookie.value = marketId;
     const locale = currentLocale.value;
     const target = isStaticRoute()
       ? `/${market}/${locale}${getCleanPath()}`
@@ -242,13 +280,17 @@ export function useLocaleMarket() {
   }
 
   /** Guarded locale/market query params for useFetch calls. */
-  const localeQuery = computed(() => ({
-    ...(currentLocale.value ? { locale: currentLocale.value } : {}),
-    ...(currentMarket.value ? { market: currentMarket.value } : {}),
-  }));
+  const localeQuery = computed(() => {
+    const market = currentMarketId.value || currentMarket.value;
+    return {
+      ...(currentLocale.value ? { locale: currentLocale.value } : {}),
+      ...(market ? { market } : {}),
+    };
+  });
 
   return {
     currentMarket,
+    currentMarketId,
     currentLocale,
     validLocales,
     validMarkets,

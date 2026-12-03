@@ -7,6 +7,7 @@ import {
 } from '#shared/utils/locale-market';
 import type { TenantConfig } from '#shared/types/tenant-config';
 import { RESOLVE_URL_CACHE_BASE } from '../utils/resolve-url-cache';
+import { resolveMarketId } from '../utils/market-id';
 
 /**
  * Inbound URL resolver endpoint: the 404-miss safety net.
@@ -98,7 +99,21 @@ const cachedResolver = defineCachedEventHandler(
         defaultLocale: channelSettings.defaultLocale,
         defaultMarket: channelSettings.defaultMarket,
       });
-      event.context.resolvedLocaleMarket = resolved;
+      // Cached by host and path, so no cookie may choose among markets that
+      // share the alias: the first one, which is what Geins serves for it.
+      const markets = event.context.channelMarkets;
+      const marketId = markets
+        ? resolveMarketId({
+            alias: resolved.market,
+            marketIdCookie: undefined,
+            markets,
+            buyerMarketIds: null,
+          })
+        : null;
+      event.context.resolvedLocaleMarket = {
+        ...resolved,
+        ...(marketId ? { marketId } : {}),
+      };
     }
 
     const segments = path.split('/').filter(Boolean);

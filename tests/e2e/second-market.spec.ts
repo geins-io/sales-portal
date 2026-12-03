@@ -125,8 +125,10 @@ test.describe('Second-market category page', () => {
     const { market, categoryPath } = target!;
     const response = await apiGet(request, '/api/markets');
     expect(response.ok(), 'GET /api/markets must succeed').toBe(true);
-    const currencies: Record<string, string> = await response.json();
-    const currency = currencies[market];
+    const markets: Array<{ alias: string; currency: string | null }> =
+      await response.json();
+    // A fresh visit lands on the first market with the alias.
+    const currency = markets.find((m) => m.alias === market)?.currency;
     expect(currency, `market ${market} must carry a currency`).toBeTruthy();
 
     await page.goto(categoryPath);

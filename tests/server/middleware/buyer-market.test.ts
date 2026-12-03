@@ -5,8 +5,10 @@ import type { H3Event } from 'h3';
 const getCookieMock = vi.fn();
 const getHeaderMock = vi.fn();
 const sendRedirectMock = vi.fn();
+const setCookieMock = vi.fn();
 
 vi.stubGlobal('getCookie', getCookieMock);
+vi.stubGlobal('setCookie', setCookieMock);
 vi.stubGlobal('getHeader', getHeaderMock);
 vi.stubGlobal('sendRedirect', sendRedirectMock);
 vi.stubGlobal('defineEventHandler', (fn: (e: H3Event) => unknown) => fn);
@@ -24,6 +26,7 @@ vi.mock('#shared/constants/storage', () => ({
     TENANT_ID: 'tenant_id',
     LOCALE: 'locale',
     MARKET: 'market',
+    MARKET_ID: 'market-id',
     CART_ID: 'cart_id',
     PREVIEW_MODE: 'preview_mode',
     SPOOFED_BY: 'geins-spoofed-by',
@@ -38,6 +41,8 @@ interface EventOpts {
   channel?: string;
   tld?: string;
   localeMarket?: { market: string; locale: string } | null;
+  /** The market id middleware 00 resolved for the URL. */
+  marketId?: string;
 }
 
 function makeEvent(opts: EventOpts = {}): H3Event {
@@ -78,19 +83,38 @@ function makeEvent(opts: EventOpts = {}): H3Event {
         opts.localeMarket === null
           ? undefined
           : (opts.localeMarket ?? { market: 'se', locale: 'sv' }),
+      resolvedLocaleMarket:
+        opts.localeMarket === null
+          ? undefined
+          : {
+              ...(opts.localeMarket ?? { market: 'se', locale: 'sv' }),
+              localeBcp47: 'sv-SE',
+              marketId: opts.marketId,
+            },
     },
   } as unknown as H3Event;
 }
 
-function makeUser(aliases: string[], channelId = '1|se') {
+/** Markets by alias (`se`) or by id (`SE|EUR`); an alias gets a made-up id. */
+function makeUser(markets: string[], channelId = '1|se') {
   return {
     availableChannels: [
       {
         channelId,
-        availableMarkets: aliases.map((alias) => ({ alias })),
+        availableMarkets: markets.map((m) =>
+          m.includes('|')
+            ? { id: m, alias: m.split('|')[0]!.toLowerCase() }
+            : { id: `${m.toUpperCase()}|XXX`, alias: m },
+        ),
       },
     ],
   };
+}
+
+function marketIdWrites() {
+  return setCookieMock.mock.calls
+    .filter(([, name]) => name === 'market-id')
+    .map(([, , value]) => value);
 }
 
 async function importHandler() {
@@ -104,6 +128,7 @@ describe('server/middleware/01.buyer-market', () => {
     getCookieMock.mockReset();
     getHeaderMock.mockReset();
     sendRedirectMock.mockReset();
+    setCookieMock.mockReset();
     loadUserMock.mockReset();
     sendRedirectMock.mockReturnValue(undefined);
   });
@@ -230,6 +255,30 @@ describe('server/middleware/01.buyer-market', () => {
     });
     await handler(event);
     expect(sendRedirectMock).toHaveBeenCalledWith(event, '/se/sv/portal', 302);
+  });
+
+  // A tenant without market and locale lists sets localeMarket only.
+  it('keeps a buyer on their alias when the page market is unresolved', async () => {
+    loadUserMock.mockResolvedValue(makeUser(['SE|SEK']));
+    const handler = await importHandler();
+    const event = makeEvent({ authCookie: 'tok' });
+    (event.context as { resolvedLocaleMarket?: unknown }).resolvedLocaleMarket =
+      undefined;
+
+    await expect(handler(event)).resolves.toBeUndefined();
+    expect(sendRedirectMock).not.toHaveBeenCalled();
+  });
+
+  it('redirects a market root to the root of the allowed market', async () => {
+    loadUserMock.mockResolvedValue(makeUser(['se']));
+    const handler = await importHandler();
+    const event = makeEvent({
+      authCookie: 'tok',
+      path: '/no/sv/',
+      localeMarket: { market: 'no', locale: 'sv' },
+    });
+    await handler(event);
+    expect(sendRedirectMock).toHaveBeenCalledWith(event, '/se/sv/', 302);
   });
 
   it('g) preserves deeper rest path segments', async () => {
@@ -370,6 +419,83 @@ describe('server/middleware/01.buyer-market', () => {
       }),
     );
     expect(loadUserMock).toHaveBeenCalledTimes(1);
+  });
+
+  describe('the market id', () => {
+    // A buyer allowed on SE|SEK only; SE|EUR shares the alias `se`.
+    it("narrows the URL's market to the buyer's, without a redirect", async () => {
+      loadUserMock.mockResolvedValue(makeUser(['SE|SEK']));
+      const handler = await importHandler();
+      const event = makeEvent({ authCookie: 'tok', marketId: 'SE|EUR' });
+
+      await handler(event);
+
+      expect(sendRedirectMock).not.toHaveBeenCalled();
+      expect(event.context.resolvedLocaleMarket?.marketId).toBe('SE|SEK');
+      expect(marketIdWrites()).toEqual(['SE|SEK']);
+    });
+
+    it("keeps a market id that is one of the buyer's", async () => {
+      loadUserMock.mockResolvedValue(makeUser(['DK|DKK', 'DK|EUR']));
+      const handler = await importHandler();
+      const event = makeEvent({
+        authCookie: 'tok',
+        path: '/dk/sv/portal',
+        localeMarket: { market: 'dk', locale: 'sv' },
+        marketId: 'DK|EUR',
+      });
+
+      await handler(event);
+
+      expect(event.context.resolvedLocaleMarket?.marketId).toBe('DK|EUR');
+      expect(marketIdWrites()).toEqual([]);
+    });
+
+    it("takes the buyer's first market of the alias, in the buyer's order", async () => {
+      loadUserMock.mockResolvedValue(makeUser(['DK|DKK', 'DK|EUR']));
+      const handler = await importHandler();
+      const event = makeEvent({
+        authCookie: 'tok',
+        path: '/dk/sv/portal',
+        localeMarket: { market: 'dk', locale: 'sv' },
+        marketId: 'DK|SEK',
+      });
+
+      await handler(event);
+
+      expect(event.context.resolvedLocaleMarket?.marketId).toBe('DK|DKK');
+      expect(marketIdWrites()).toEqual(['DK|DKK']);
+    });
+
+    it("sets the buyer's first market id with the redirect", async () => {
+      loadUserMock.mockResolvedValue(makeUser(['DK|DKK', 'SE|SEK']));
+      const handler = await importHandler();
+      const event = makeEvent({
+        authCookie: 'tok',
+        path: '/no/sv/portal',
+        localeMarket: { market: 'no', locale: 'sv' },
+      });
+
+      await handler(event);
+
+      expect(sendRedirectMock).toHaveBeenCalledWith(
+        event,
+        '/dk/sv/portal',
+        302,
+      );
+      expect(marketIdWrites()).toEqual(['DK|DKK']);
+    });
+
+    it('leaves the market id alone when Geins lists no markets', async () => {
+      loadUserMock.mockResolvedValue({ availableChannels: [] });
+      const handler = await importHandler();
+      const event = makeEvent({ authCookie: 'tok', marketId: 'SE|EUR' });
+
+      await handler(event);
+
+      expect(event.context.resolvedLocaleMarket?.marketId).toBe('SE|EUR');
+      expect(marketIdWrites()).toEqual([]);
+    });
   });
 
   it('skips when localeMarket context is missing (unprefixed)', async () => {

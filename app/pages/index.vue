@@ -6,7 +6,7 @@ import { resolveDefaultTitle } from '#shared/utils/seo-title';
 
 const { t } = useI18n();
 const { tenant, brandName } = useTenant();
-const { currentLocale, currentMarket } = useLocaleMarket();
+const { localeQuery } = useLocaleMarket();
 
 // Resolve the frontpage CMS slot from tenant config. The slot is null
 // when the tenant has not configured it; the empty-state branch below
@@ -23,8 +23,7 @@ const { data: area, status } = useFetch<ContentAreaType>('/api/cms/area', {
       ? {
           family: frontpageSlot.value.family,
           areaName: frontpageSlot.value.areaName,
-          ...(currentLocale.value ? { locale: currentLocale.value } : {}),
-          ...(currentMarket.value ? { market: currentMarket.value } : {}),
+          ...localeQuery.value,
         }
       : { skip: '1' },
   ),

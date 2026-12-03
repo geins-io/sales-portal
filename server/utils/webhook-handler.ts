@@ -11,6 +11,7 @@ import {
   tenantConfigKey,
   configResponseCacheKey,
   MARKETS_CACHE_NAME,
+  CHANNEL_MARKETS_CACHE_NAME,
   marketsResponseCacheKey,
   collectAllHostnames,
   clearNegativeCache,
@@ -202,7 +203,12 @@ export async function processConfigRefresh(
   // (hex, so escapeKey leaves it unchanged).
   const nitroCacheKey = `nitro/handlers:_:${configResponseCacheKey(tid)}.json`;
   await cacheStorage.removeItem(nitroCacheKey);
-  // The same storefront's /api/markets entry, under its own handler name.
+  // The same storefront's channel markets, then /api/markets, which is
+  // built from them: the other order lets a request in between refill
+  // /api/markets from the stale function entry.
+  await cacheStorage.removeItem(
+    `nitro/functions:${CHANNEL_MARKETS_CACHE_NAME}:${marketsResponseCacheKey(tid)}.json`,
+  );
   await cacheStorage.removeItem(
     `nitro/handlers:${MARKETS_CACHE_NAME}:${marketsResponseCacheKey(tid)}.json`,
   );

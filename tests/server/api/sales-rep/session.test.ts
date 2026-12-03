@@ -163,7 +163,11 @@ function decidedInSession(companyId: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   headers.clear();
-  mockResolveMarket.mockResolvedValue(null);
+  mockResolveMarket.mockResolvedValue({
+    market: null,
+    marketId: null,
+    markets: null,
+  });
 });
 
 function started(companyId: string, company = COMPANY_3) {
@@ -240,7 +244,11 @@ describe('POST /api/sales-rep/session', () => {
 
   it('answers the company and the market of the session', async () => {
     const token = started('3');
-    mockResolveMarket.mockResolvedValue('fi');
+    mockResolveMarket.mockResolvedValue({
+      market: 'fi',
+      marketId: 'FI|EUR',
+      markets: ['FI|EUR'],
+    });
     const event = makeEvent({ auth_token: OWN }, decidedOwn());
 
     expect(await handler(event)).toEqual({ company: COMPANY_3, market: 'fi' });

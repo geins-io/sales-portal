@@ -22,3 +22,14 @@ export interface BreadcrumbItem {
   /** Whether this is the current page */
   current?: boolean;
 }
+
+/**
+ * One channel market as `/api/markets` answers it. `id` is unique
+ * (`DK|DKK`); `alias` is the URL segment and can be shared (`dk`).
+ */
+export interface StoreMarket {
+  id: string;
+  alias: string;
+  country: string | null;
+  currency: string | null;
+}

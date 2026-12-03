@@ -2,6 +2,7 @@ import type { H3Event } from 'h3';
 import type { TenantConfig } from '#shared/types/tenant-config';
 import { COOKIE_NAMES } from '#shared/constants/storage';
 import { resolvableLocaleCodes } from '#shared/utils/locale-market';
+import { isChannelMarketId, resolveMarketId } from './market-id';
 
 /**
  * Expand a short locale code (e.g. 'sv') to the full BCP-47 locale
@@ -83,30 +84,45 @@ export function getRequestLocale(event: H3Event): string | undefined {
 }
 
 /**
- * Reads the user's preferred market from the request.
+ * The market id to send to Geins for this request (`DK|DKK`). In order:
  *
- * Resolution order:
- * 1. event.context.resolvedLocaleMarket.market — validated by middleware 00
- *    (page routes only).
- * 2. Cookie fallback — for API routes where resolvedLocaleMarket is not set.
+ * 1. A page request: `resolvedLocaleMarket`, from its URL (middleware 00),
+ *    narrowed by the buyer guard.
+ * 2. An API request: the market id the page sends as `?market=` (ADR-026),
+ *    when it is one of the channel's markets.
+ * 3. An alias, from `?market=`, else the `market` cookie, else the tenant
+ *    default, resolved with the `market-id` cookie to one of the markets
+ *    that share it.
  *
- * @returns The market code (e.g. 'se', 'no') or undefined if not set.
+ * Without the channel markets (`00.channel-markets` skipped the read or it
+ * failed) the alias is answered as it is: Geins takes an alias as a market id
+ * and serves the first market with it.
  */
 export function getRequestMarket(event: H3Event): string | undefined {
-  // Prefer the pre-validated value from middleware 00
   const resolved = event.context.resolvedLocaleMarket;
+  if (resolved?.marketId) return resolved.marketId;
   if (resolved?.market) return resolved.market;
 
-  // Query param → cookie fallback
-  const queryMarket = getQuery(event)?.market as string | undefined;
-  const marketCookie = queryMarket || getCookie(event, COOKIE_NAMES.MARKET);
-  if (marketCookie) return marketCookie;
+  const markets = event.context.channelMarkets;
+  const named = getQuery(event)?.market as string | undefined;
+  if (markets && isChannelMarketId(markets, named)) return named;
 
-  // No cookie — use tenant's default market as fallback
-  const tenantMarket = (
-    event.context.tenant?.config as TenantConfig | undefined
-  )?.channelSettings?.defaultMarket;
-  return tenantMarket ?? undefined;
+  const alias =
+    (named && !named.includes('|') ? named : undefined) ||
+    getCookie(event, COOKIE_NAMES.MARKET) ||
+    (event.context.tenant?.config as TenantConfig | undefined)?.channelSettings
+      ?.defaultMarket;
+  if (!alias) return undefined;
+  if (!markets) return alias;
+
+  return (
+    resolveMarketId({
+      alias,
+      marketIdCookie: getCookie(event, COOKIE_NAMES.MARKET_ID),
+      markets,
+      buyerMarketIds: null,
+    }) ?? alias
+  );
 }
 
 /**

@@ -14,6 +14,7 @@ vi.mock('#shared/constants/storage', () => ({
   COOKIE_NAMES: {
     LOCALE: 'locale',
     MARKET: 'market',
+    MARKET_ID: 'market-id',
   },
 }));
 
@@ -662,5 +663,188 @@ describe('00.locale-market: the API calls of a page', () => {
     handler(event);
 
     expect(event.$fetch).toBe(inner);
+  });
+});
+
+// Three Danish markets share the alias `dk`; `market-id` chooses
+// between them, and the URL's alias always wins.
+describe('00.locale-market: the market id', () => {
+  const SHARED_DK = {
+    locale: 'sv-SE',
+    market: 'se',
+    availableLocales: ['sv-SE'],
+    availableMarkets: ['se', 'dk', 'dk', 'dk'],
+  };
+  const CHANNEL = [
+    { id: 'SE|SEK', alias: 'se' },
+    { id: 'DK|SEK', alias: 'dk' },
+    { id: 'DK|EUR', alias: 'dk' },
+    { id: 'DK|DKK', alias: 'dk' },
+  ];
+
+  function pageEvent(path: string, channelMarkets: unknown = CHANNEL) {
+    const event = makeEvent(path, SHARED_DK);
+    if (channelMarkets) {
+      (event.context as Record<string, unknown>).channelMarkets =
+        channelMarkets;
+    }
+    return event;
+  }
+
+  function withMarketIdCookie(value: string | undefined) {
+    getCookieMock.mockImplementation((_e: unknown, name: string) =>
+      name === 'market-id' ? value : undefined,
+    );
+  }
+
+  function marketIdWrites() {
+    return setCookieMock.mock.calls.filter(([, name]) => name === 'market-id');
+  }
+
+  it('takes the first market of the alias without a cookie', () => {
+    const event = pageEvent('/dk/sv/');
+
+    handler(event);
+
+    expect(event.context.resolvedLocaleMarket?.marketId).toBe('DK|SEK');
+    expect(marketIdWrites()).toEqual([
+      [event, 'market-id', 'DK|SEK', expect.any(Object)],
+    ]);
+  });
+
+  it('keeps a market-id that is one of the alias markets', () => {
+    withMarketIdCookie('DK|DKK');
+    const event = pageEvent('/dk/sv/');
+
+    handler(event);
+
+    expect(event.context.resolvedLocaleMarket?.marketId).toBe('DK|DKK');
+    expect(marketIdWrites()).toEqual([
+      [event, 'market-id', 'DK|DKK', expect.any(Object)],
+    ]);
+  });
+
+  it("replaces a market-id of another alias: the URL's alias wins", () => {
+    withMarketIdCookie('SE|SEK');
+    const event = pageEvent('/dk/sv/p/x');
+
+    handler(event);
+
+    expect(event.context.resolvedLocaleMarket?.marketId).toBe('DK|SEK');
+    expect(marketIdWrites()).toEqual([
+      [event, 'market-id', 'DK|SEK', expect.any(Object)],
+    ]);
+  });
+
+  it('keeps writing the alias to the market cookie', () => {
+    withMarketIdCookie('DK|DKK');
+    const event = pageEvent('/dk/sv/');
+
+    handler(event);
+
+    expect(setCookieMock).toHaveBeenCalledWith(
+      event,
+      'market',
+      'dk',
+      expect.any(Object),
+    );
+  });
+
+  it('leaves market-id untouched when the channel read failed', () => {
+    withMarketIdCookie('DK|DKK');
+    const event = pageEvent('/dk/sv/', null);
+
+    handler(event);
+
+    expect(event.context.resolvedLocaleMarket?.market).toBe('dk');
+    expect(event.context.resolvedLocaleMarket?.marketId).toBeUndefined();
+    expect(marketIdWrites()).toEqual([]);
+  });
+
+  it('leaves market-id untouched when the channel lacks the alias', () => {
+    const event = pageEvent('/dk/sv/', [{ id: 'SE|SEK', alias: 'se' }]);
+
+    handler(event);
+
+    expect(event.context.resolvedLocaleMarket?.marketId).toBeUndefined();
+    expect(marketIdWrites()).toEqual([]);
+  });
+
+  it('writes no market-id on a corrective redirect', () => {
+    handler(pageEvent('/xx/sv/'));
+
+    expect(sendRedirectMock).toHaveBeenCalled();
+    expect(marketIdWrites()).toEqual([]);
+  });
+
+  describe('the API calls of the page', () => {
+    function withFetch(event: H3Event) {
+      const inner = vi.fn(async () => 'ok');
+      (event as unknown as { $fetch: typeof inner }).$fetch = inner;
+      return inner;
+    }
+
+    it('carry the market id next to the locale', async () => {
+      withMarketIdCookie('DK|DKK');
+      const event = pageEvent('/dk/sv/');
+      const inner = withFetch(event);
+
+      handler(event);
+      await event.$fetch('/api/cart');
+
+      expect(inner).toHaveBeenCalledWith('/api/cart', {
+        query: { locale: 'sv', market: 'DK|DKK' },
+      });
+    });
+
+    // The buyer guard runs after this middleware and may narrow the id.
+    it('carry the id as it is when the call is made', async () => {
+      const event = pageEvent('/dk/sv/');
+      const inner = withFetch(event);
+
+      handler(event);
+      event.context.resolvedLocaleMarket!.marketId = 'DK|DKK';
+      await event.$fetch('/api/cart');
+
+      expect(inner).toHaveBeenCalledWith('/api/cart', {
+        query: { locale: 'sv', market: 'DK|DKK' },
+      });
+    });
+
+    it('keep a market the call names itself', async () => {
+      const event = pageEvent('/dk/sv/');
+      const inner = withFetch(event);
+
+      handler(event);
+      await event.$fetch('/api/cart', { query: { market: 'DK|EUR' } });
+
+      expect(inner).toHaveBeenCalledWith('/api/cart', {
+        query: { locale: 'sv', market: 'DK|EUR' },
+      });
+    });
+
+    it('keep a market named in the URL', async () => {
+      const event = pageEvent('/dk/sv/');
+      const inner = withFetch(event);
+
+      handler(event);
+      await event.$fetch('/api/cart?market=DK%7CEUR');
+
+      expect(inner).toHaveBeenCalledWith('/api/cart?market=DK%7CEUR', {
+        query: { locale: 'sv' },
+      });
+    });
+
+    it('carry no market when the channel read failed', async () => {
+      const event = pageEvent('/dk/sv/', null);
+      const inner = withFetch(event);
+
+      handler(event);
+      await event.$fetch('/api/cart');
+
+      expect(inner).toHaveBeenCalledWith('/api/cart', {
+        query: { locale: 'sv' },
+      });
+    });
   });
 });

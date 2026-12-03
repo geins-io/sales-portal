@@ -5,6 +5,8 @@ import { getTenantSDK, getChannelVariables } from '../../services/_sdk';
 import { getCategoryTree } from '../../services/categories';
 import { loadQuery } from '../../services/graphql/loader';
 import { unwrapGraphQL } from '../../services/graphql/unwrap';
+import { getChannelMarkets } from '../../utils/channel-markets';
+import { resolveMarketId } from '../../utils/market-id';
 
 interface SitemapEntry {
   loc: string;
@@ -32,7 +34,9 @@ export default defineEventHandler(async (event) => {
     ?.config;
 
   const channelSettings = config?.channelSettings;
-  const markets = channelSettings?.markets ?? ['se'];
+  // One alias per channel market: markets that share a country share it, and
+  // the URLs carry only the alias.
+  const markets = [...new Set(channelSettings?.markets ?? ['se'])];
   const availableLocales = channelSettings?.locales ?? ['en'];
   const locales = availableLocales.map((l) => l.split('-')[0]!);
 
@@ -52,6 +56,18 @@ export default defineEventHandler(async (event) => {
   // Fetch categories and brands from the Geins API
   try {
     const sdk = await getTenantSDK(event);
+    // Each alias is read as its first channel market, the one Geins serves
+    // for the alias; without the channel markets, as the alias itself.
+    const channelMarkets = await getChannelMarkets(event).catch(() => null);
+    const marketIdOf = (alias: string) =>
+      (channelMarkets &&
+        resolveMarketId({
+          alias,
+          marketIdCookie: undefined,
+          markets: channelMarkets,
+          buyerMarketIds: null,
+        })) ||
+      alias;
 
     for (const market of markets) {
       for (let i = 0; i < locales.length; i++) {
@@ -61,7 +77,7 @@ export default defineEventHandler(async (event) => {
         const channelVars = getChannelVariables(
           sdk,
           bcp47Locale,
-          market,
+          marketIdOf(market),
           availableLocales,
         );
 

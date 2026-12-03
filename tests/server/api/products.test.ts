@@ -109,6 +109,7 @@ vi.stubGlobal('ErrorCode', {
   RATE_LIMITED: 'RATE_LIMITED',
 });
 vi.stubGlobal('setResponseHeader', vi.fn());
+vi.stubGlobal('getResponseHeader', vi.fn());
 vi.stubGlobal('getRouterParam', vi.fn());
 const getQueryMock = vi.fn();
 vi.stubGlobal('getQuery', getQueryMock);
@@ -1103,6 +1104,46 @@ describe('Product API Routes', () => {
       );
 
       vi.mocked(optionalAuth).mockResolvedValue(null);
+    });
+  });
+
+  // An anonymous answer is cached by URL; without a market id in it, the
+  // market comes from the cookies, and the cache must key on them.
+  describe.each([
+    ['GET /api/products/[alias]', '../../../server/api/products/[alias].get'],
+    [
+      'GET /api/products/by-aliases',
+      '../../../server/api/products/by-aliases.get',
+    ],
+    ['GET /api/products/by-ids', '../../../server/api/products/by-ids.get'],
+  ])('%s and the market', (_name, path) => {
+    async function run(query: Record<string, unknown>) {
+      vi.resetModules();
+      const handler = (await import(path)).default as Handler;
+      vi.mocked(getRouterParam).mockReturnValue('a');
+      vi.mocked(getQuery).mockReturnValue({ ids: '1', aliases: 'a', ...query });
+      mockGraphqlQuery.mockResolvedValue({});
+      const event = {
+        context: { channelMarkets: [{ id: 'DK|DKK', alias: 'dk' }] },
+      } as unknown as H3Event;
+      await handler(event).catch(() => undefined);
+      return event;
+    }
+
+    it('varies on Cookie when the call names no market id', async () => {
+      const event = await run({});
+
+      expect(setResponseHeader).toHaveBeenCalledWith(event, 'Vary', 'Cookie');
+    });
+
+    it('keeps one answer per URL when the call names a market id', async () => {
+      const event = await run({ market: 'DK|DKK' });
+
+      expect(setResponseHeader).not.toHaveBeenCalledWith(
+        event,
+        'Vary',
+        expect.anything(),
+      );
     });
   });
 });

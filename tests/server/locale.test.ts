@@ -12,6 +12,7 @@ vi.mock('#shared/constants/storage', () => ({
   COOKIE_NAMES: {
     LOCALE: 'locale',
     MARKET: 'market',
+    MARKET_ID: 'market-id',
   },
 }));
 
@@ -21,7 +22,9 @@ interface CreateEventOptions {
     market: string;
     locale: string;
     localeBcp47: string;
+    marketId?: string;
   };
+  channelMarkets?: Array<{ id: string; alias: string }>;
 }
 
 function createEvent(options?: CreateEventOptions): H3Event {
@@ -31,6 +34,7 @@ function createEvent(options?: CreateEventOptions): H3Event {
         ? { config: { channelSettings: options.tenantConfig } }
         : undefined,
       resolvedLocaleMarket: options?.resolvedLocaleMarket,
+      channelMarkets: options?.channelMarkets,
     },
   } as unknown as H3Event;
 }
@@ -288,6 +292,117 @@ describe('server/utils/locale', () => {
       mockGetCookie.mockReturnValue('');
 
       expect(getRequestMarket(event)).toBeUndefined();
+    });
+
+    describe('with the channel markets known', () => {
+      const channelMarkets = [
+        { id: 'SE|SEK', alias: 'se' },
+        { id: 'DK|SEK', alias: 'dk' },
+        { id: 'DK|DKK', alias: 'dk' },
+      ];
+      function cookies(values: Record<string, string>) {
+        mockGetCookie.mockImplementation(
+          (_e: unknown, name: string) => values[name],
+        );
+      }
+
+      it("answers a page request's market id", () => {
+        const event = createEvent({
+          channelMarkets,
+          resolvedLocaleMarket: {
+            market: 'dk',
+            locale: 'sv',
+            localeBcp47: 'sv-SE',
+            marketId: 'DK|DKK',
+          },
+        });
+
+        expect(getRequestMarket(event)).toBe('DK|DKK');
+      });
+
+      it('answers the market id an API call names', () => {
+        cookies({ market: 'se', 'market-id': 'SE|SEK' });
+        mockGetQuery.mockReturnValue({ market: 'DK|DKK' });
+
+        expect(getRequestMarket(createEvent({ channelMarkets }))).toBe(
+          'DK|DKK',
+        );
+      });
+
+      it('resolves an alias the call names with the market-id cookie', () => {
+        cookies({ 'market-id': 'DK|DKK' });
+        mockGetQuery.mockReturnValue({ market: 'dk' });
+
+        expect(getRequestMarket(createEvent({ channelMarkets }))).toBe(
+          'DK|DKK',
+        );
+      });
+
+      it('resolves the market cookie with the market-id cookie', () => {
+        cookies({ market: 'dk', 'market-id': 'DK|DKK' });
+
+        expect(getRequestMarket(createEvent({ channelMarkets }))).toBe(
+          'DK|DKK',
+        );
+      });
+
+      it('takes the first market of the alias for a stale market-id', () => {
+        cookies({ market: 'dk', 'market-id': 'SE|SEK' });
+
+        expect(getRequestMarket(createEvent({ channelMarkets }))).toBe(
+          'DK|SEK',
+        );
+      });
+
+      it('ignores a named id the channel does not have', () => {
+        cookies({ market: 'dk' });
+        mockGetQuery.mockReturnValue({ market: 'DK|USD' });
+
+        expect(getRequestMarket(createEvent({ channelMarkets }))).toBe(
+          'DK|SEK',
+        );
+      });
+
+      it('resolves the tenant default market without cookies', () => {
+        const event = createEvent({
+          channelMarkets,
+          tenantConfig: { defaultMarket: 'dk' },
+        });
+
+        expect(getRequestMarket(event)).toBe('DK|SEK');
+      });
+
+      it('answers an alias the channel lacks as it is', () => {
+        cookies({ market: 'no' });
+
+        expect(getRequestMarket(createEvent({ channelMarkets }))).toBe('no');
+      });
+
+      it('answers undefined with no alias anywhere and no channel settings', () => {
+        cookies({});
+        const event = {
+          context: { tenant: { config: {} }, channelMarkets },
+        } as unknown as H3Event;
+
+        expect(getRequestMarket(event)).toBeUndefined();
+      });
+    });
+
+    it('answers the alias when the channel markets are unknown', () => {
+      mockGetCookie.mockImplementation((_e: unknown, name: string) =>
+        name === 'market' ? 'dk' : 'DK|DKK',
+      );
+
+      expect(getRequestMarket(createEvent())).toBe('dk');
+    });
+
+    it('ignores a named id when the channel markets are unknown', () => {
+      mockGetCookie.mockImplementation((_e: unknown, name: string) =>
+        name === 'market' ? 'dk' : undefined,
+      );
+      mockGetQuery.mockReturnValue({ market: 'DK|DKK' });
+
+      expect(getRequestMarket(createEvent())).toBe('dk');
     });
   });
 });

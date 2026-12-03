@@ -1,5 +1,6 @@
 import { ProductListSchema } from '../../schemas/api-input';
 import { getFilters } from '../../services/product-lists';
+import { varyByMarketCookies } from '../../utils/private-cache';
 
 export default defineEventHandler(async (event) => {
   const validated = await getValidatedQuery(event, ProductListSchema.parse);
@@ -12,6 +13,7 @@ export default defineEventHandler(async (event) => {
       ? 'private, no-cache'
       : 'public, s-maxage=60, stale-while-revalidate=600',
   );
+  varyByMarketCookies(event);
 
   return withErrorHandling(
     async () => {

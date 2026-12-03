@@ -119,3 +119,46 @@ describe('cache-headers middleware', () => {
     expect(headers['cache-control']).toBe('private, no-store');
   });
 });
+
+// Markets that share an alias share the URL; the HTML then depends on the
+// market-id cookie, which a shared cache does not see.
+describe('cache-headers middleware and a shared alias', () => {
+  const tenant = (markets: string[]) => ({
+    tenant: { config: { channelSettings: { markets } } },
+  });
+
+  it('keeps a page whose alias names two markets out of shared caches', () => {
+    run('/dk/da/', {
+      ...tenant(['se', 'dk', 'dk']),
+      localeMarket: { market: 'dk', locale: 'da' },
+    });
+    expect(headers['cache-control']).toBe('private, no-cache');
+  });
+
+  it('caches a page whose alias names one market, as before', () => {
+    run('/se/sv/', {
+      ...tenant(['se', 'dk', 'dk']),
+      localeMarket: { market: 'se', locale: 'sv' },
+    });
+    expect(headers['cache-control']).toBe(
+      'public, s-maxage=60, stale-while-revalidate=600',
+    );
+  });
+
+  it('caches a page without a prefix, as before', () => {
+    run('/some-page', tenant(['se', 'dk', 'dk']));
+    expect(headers['cache-control']).toBe(
+      'public, s-maxage=60, stale-while-revalidate=600',
+    );
+  });
+
+  it('caches a page when the tenant lists no markets, as before', () => {
+    run('/dk/da/', {
+      tenant: { config: {} },
+      localeMarket: { market: 'dk', locale: 'da' },
+    });
+    expect(headers['cache-control']).toBe(
+      'public, s-maxage=60, stale-while-revalidate=600',
+    );
+  });
+});

@@ -86,6 +86,7 @@ vi.mock('#shared/constants/storage', () => ({
   COOKIE_NAMES: {
     LOCALE: 'locale',
     MARKET: 'market',
+    MARKET_ID: 'market-id',
     CART_ID: 'cart_id',
     CART_OWNER: 'cart_owner',
     TENANT_ID: 'tenant_id',
@@ -473,6 +474,11 @@ describe('server/plugins/02.tenant-context', () => {
       );
       expect(mockDeleteCookie).not.toHaveBeenCalledWith(
         event,
+        'market-id',
+        expect.anything(),
+      );
+      expect(mockDeleteCookie).not.toHaveBeenCalledWith(
+        event,
         'cart_id',
         expect.anything(),
       );
@@ -482,6 +488,24 @@ describe('server/plugins/02.tenant-context', () => {
         expect.anything(),
       );
       expect(mockSetTenantCookie).not.toHaveBeenCalled();
+    });
+
+    it("drops both market cookies on a switch to another tenant: the market ids are the other tenant's", async () => {
+      mockResolveTenant.mockResolvedValue(makeTenant());
+      mockGetTenantCookie.mockReturnValue('a-different-tenant');
+
+      const event = createEvent('/se/sv/products', {
+        localeMarket: { market: 'se', locale: 'sv' },
+      });
+
+      await handler(event);
+
+      expect(mockDeleteCookie).toHaveBeenCalledWith(event, 'market', {
+        path: '/',
+      });
+      expect(mockDeleteCookie).toHaveBeenCalledWith(event, 'market-id', {
+        path: '/',
+      });
     });
 
     it("drops the cart and its owner note on a switch to another tenant on the same host: the carts are the other tenant's", async () => {

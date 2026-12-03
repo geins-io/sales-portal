@@ -46,6 +46,15 @@ export const repCredentials: Record<
 export const hasRepCredentials: (rep: TestRep) => boolean =
   target.hasRepCredentials;
 
+/** A test buyer with one market; see target-defaults.mjs. */
+export type SingleMarketBuyer = 'C' | 'J';
+
+/** Their credentials, `''` when unset. */
+export const singleMarketBuyerCredentials: Record<
+  SingleMarketBuyer,
+  { username: string; password: string }
+> = target.singleMarketBuyerCredentials;
+
 /** The hostname a run targets. */
 export const targetHostname: () => string = target.targetHostname;
 

@@ -70,28 +70,41 @@ function tokenFor(sid: string): string {
 // pulling in the full h3 cookie machinery.
 const mockSetMarketCookie = vi.fn();
 const mockGetMarketCookie = vi.fn();
+const mockSetMarketIdCookie = vi.fn();
+const mockGetMarketIdCookie = vi.fn();
 // The cart owner note runs for real against this jar.
 const ownerJar = new Map<string, string>();
 vi.mock('../../../../server/utils/cookies', () => ({
   setMarketCookie: (...args: unknown[]) => mockSetMarketCookie(...args),
   getMarketCookie: (...args: unknown[]) => mockGetMarketCookie(...args),
+  setMarketIdCookie: (...args: unknown[]) => mockSetMarketIdCookie(...args),
+  getMarketIdCookie: (...args: unknown[]) => mockGetMarketIdCookie(...args),
   getCartOwnerCookie: () => ownerJar.get('note'),
   setCartOwnerCookie: (_event: unknown, value: string) =>
     ownerJar.set('note', value),
   clearCartOwnerCookie: () => ownerJar.delete('note'),
 }));
 
-// Market resolution matches the company's delivery country (getCompany) to the
-// channel's market catalog (getChannel), then picks the matching market.
-const mockGetCompany = vi.fn().mockResolvedValue(null);
-vi.mock('../../../../server/services/company', () => ({
-  getCompany: (...args: unknown[]) => mockGetCompany(...args),
+// Market resolution reads the buyer's markets from getUser.availableChannels.
+const mockGetUser = vi.fn().mockResolvedValue(null);
+vi.mock('../../../../server/services/user', () => ({
+  getUser: (...args: unknown[]) => mockGetUser(...args),
 }));
 
-const mockGetChannel = vi.fn().mockResolvedValue(null);
-vi.mock('../../../../server/services/channels', () => ({
-  getChannel: (...args: unknown[]) => mockGetChannel(...args),
-}));
+/** A buyer whose markets on channel 1|se are these ids. */
+function buyerWith(ids: string[]) {
+  return {
+    availableChannels: [
+      {
+        channelId: '1|se',
+        availableMarkets: ids.map((id) => ({
+          id,
+          alias: id.split('|')[0]!.toLowerCase(),
+        })),
+      },
+    ],
+  };
+}
 
 vi.stubGlobal('defineEventHandler', (fn: AnyFn) => fn);
 vi.stubGlobal('readValidatedBody', vi.fn());
@@ -362,13 +375,7 @@ describe('POST /api/auth/login', () => {
     expect(mockSetCartCookie).not.toHaveBeenCalled();
   });
 
-  it('switches a Finnish-company buyer off the default SE market to FI', async () => {
-    mockGetMarketCookie.mockReturnValue('se');
-    const eventWithTenant = eventWithChannelSettings({
-      channelId: '1|se',
-      defaultMarket: 'se',
-    });
-
+  function signInBuyer() {
     mockAuthLogin.mockResolvedValue({
       succeeded: true,
       tokens: {
@@ -378,76 +385,48 @@ describe('POST /api/auth/login', () => {
       },
       user: { id: 1 },
     });
-    mockGetCompany.mockResolvedValue({
-      addresses: [{ addressId: '37', country: 'FI', addressType: 'shipping' }],
-    });
-    mockGetChannel.mockResolvedValue({
-      markets: [
-        {
-          id: 'SE|SEK',
-          alias: 'se',
-          country: { code: 'SE' },
-          currency: { code: 'SEK' },
-        },
-        {
-          id: 'FI|EUR',
-          alias: 'fi',
-          country: { code: 'FI' },
-          currency: { code: 'EUR' },
-        },
-      ],
-    });
+  }
+  const tenantEvent = () =>
+    eventWithChannelSettings({ channelId: '1|se', defaultMarket: 'se' });
+
+  it("moves a buyer to their own market and answers it, with the buyer's list", async () => {
+    mockGetMarketCookie.mockReturnValue('se');
+    mockGetMarketIdCookie.mockReturnValue('SE|SEK');
+    signInBuyer();
+    mockGetUser.mockResolvedValue(buyerWith(['FI|EUR']));
+    const event = tenantEvent();
 
     const handler = (await import('../../../../server/api/auth/login.post'))
       .default;
-    const result = await handler(eventWithTenant);
+    const result = await handler(event);
 
-    expect(mockSetMarketCookie).toHaveBeenCalledWith(eventWithTenant, 'fi');
-    expect(result.market).toBe('fi');
+    expect(mockGetUser).toHaveBeenCalledWith('access-token', event);
+    expect(mockSetMarketCookie).toHaveBeenCalledWith(event, 'fi');
+    expect(mockSetMarketIdCookie).toHaveBeenCalledWith(event, 'FI|EUR');
+    expect(result).toMatchObject({
+      market: 'fi',
+      marketId: 'FI|EUR',
+      markets: ['FI|EUR'],
+    });
   });
 
-  it('leaves market unchanged when already on the company-country market', async () => {
+  it('answers no market when the buyer is already on one of theirs', async () => {
     mockGetMarketCookie.mockReturnValue('fi');
-    const eventWithTenant = eventWithChannelSettings({
-      channelId: '1|se',
-      defaultMarket: 'se',
-    });
-
-    mockAuthLogin.mockResolvedValue({
-      succeeded: true,
-      tokens: {
-        token: 'access-token',
-        refreshToken: 'refresh-token',
-        expiresIn: 3600,
-      },
-      user: { id: 1 },
-    });
-    mockGetCompany.mockResolvedValue({
-      addresses: [{ addressId: '37', country: 'FI', addressType: 'shipping' }],
-    });
-    mockGetChannel.mockResolvedValue({
-      markets: [
-        {
-          id: 'SE|SEK',
-          alias: 'se',
-          country: { code: 'SE' },
-          currency: { code: 'SEK' },
-        },
-        {
-          id: 'FI|EUR',
-          alias: 'fi',
-          country: { code: 'FI' },
-          currency: { code: 'EUR' },
-        },
-      ],
-    });
+    mockGetMarketIdCookie.mockReturnValue('FI|EUR');
+    signInBuyer();
+    mockGetUser.mockResolvedValue(buyerWith(['FI|EUR']));
 
     const handler = (await import('../../../../server/api/auth/login.post'))
       .default;
-    const result = await handler(eventWithTenant);
+    const result = await handler(tenantEvent());
 
     expect(mockSetMarketCookie).not.toHaveBeenCalled();
-    expect(result.market).toBeNull();
+    expect(mockSetMarketIdCookie).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      market: null,
+      marketId: null,
+      markets: ['FI|EUR'],
+    });
   });
 
   it('does not fail login when cart copy throws', async () => {
@@ -487,7 +466,7 @@ describe('POST /api/auth/login', () => {
       });
     }
 
-    it('gives a rep-only login no cart and asks for no company', async () => {
+    it('gives a rep-only login no cart and reads no buyer markets', async () => {
       mockGetCartCookie.mockReturnValue('guest-cart-123');
       signInWith(repToken({ SalesRepId: '2' }));
 
@@ -498,7 +477,7 @@ describe('POST /api/auth/login', () => {
       );
 
       expect(mockCopyCart).not.toHaveBeenCalled();
-      expect(mockGetCompany).not.toHaveBeenCalled();
+      expect(mockGetUser).not.toHaveBeenCalled();
       expect(mockClearCartCookie).toHaveBeenCalled();
       expect(mockSetCartCookie).not.toHaveBeenCalled();
       expect(result.market).toBeNull();
@@ -533,7 +512,7 @@ describe('POST /api/auth/login', () => {
         expect.anything(),
         'rep-buyer-cart',
       );
-      expect(mockGetCompany).toHaveBeenCalled();
+      expect(mockGetUser).toHaveBeenCalled();
     });
 
     it('treats an empty SalesRepId as a buyer sign-in', async () => {

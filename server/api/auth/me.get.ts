@@ -8,6 +8,10 @@ import type { SalesRepProfile } from '#shared/types/sales-rep';
 import * as authService from '../../services/auth';
 import { getSalesRep } from '../../services/sales-rep';
 import { resolveBuyerMarket } from '../../utils/buyer-market-resolver';
+import {
+  type BuyerMarketResolution,
+  NO_MARKET_MOVE,
+} from '../../utils/buyer-market';
 import { getSalesRepCompanyCookie } from '../../utils/cookies';
 import { appErrorCodeOf } from '../../utils/errors';
 import { ANONYMOUS_PAGE_IDENTITY } from '#shared/utils/page-identity';
@@ -63,10 +67,10 @@ async function customerSession(event: H3Event, token: string) {
   const payload = decodeJwtPayload(token) ?? {};
   const exp = Number(payload.exp);
   let salesRep: SalesRepProfile | null;
-  let market: string | null;
+  let buyerMarket: BuyerMarketResolution;
   try {
-    [market, salesRep] = await Promise.all([
-      resolveBuyerMarket(event, token).catch(() => null),
+    [buyerMarket, salesRep] = await Promise.all([
+      resolveBuyerMarket(event, token).catch(() => NO_MARKET_MOVE),
       salesRepFor(event, token),
     ]);
   } catch (error) {
@@ -81,7 +85,7 @@ async function customerSession(event: H3Event, token: string) {
       memberId: payload.MemberId as string | undefined,
     },
     expiresAt: Number.isFinite(exp) ? new Date(exp * 1000).toISOString() : null,
-    market,
+    ...buyerMarket,
   };
   // Without the rep read, the rep still shops for the company this load.
   return salesRep ? { ...answer, salesRep } : answer;
@@ -185,24 +189,26 @@ async function ownPair(
       if (rep && !rep.buysForOwnCompany) {
         const salesRep = await salesRepFor(event, tokens.authToken);
         return salesRep
-          ? { ...answer, market: null, salesRep }
-          : { ...answer, market: null, salesRepUnavailable: true as const };
+          ? { ...answer, ...NO_MARKET_MOVE, salesRep }
+          : {
+              ...answer,
+              ...NO_MARKET_MOVE,
+              salesRepUnavailable: true as const,
+            };
       }
 
-      // Re-affirm the market on session restore: pick the market matching the
-      // buyer's company delivery country so a stale cookie (set on a previous
-      // session, after a tenant config change, or after the company moved
-      // pricelists) self-heals. crm.auth.getUser returns the JWT-decoded shape
-      // without availableChannels, so the resolver fetches the market data
-      // itself from the token.
-      const [resolvedMarket, salesRep] = await Promise.all([
-        resolveBuyerMarket(event, tokens.authToken).catch(() => null),
+      // Re-affirm the market on session restore, so a stale `market-id` (from
+      // a previous session, or after the company's markets changed) heals.
+      // crm.auth.getUser returns the JWT-decoded shape without
+      // availableChannels, so the resolver reads the user itself.
+      const [buyerMarket, salesRep] = await Promise.all([
+        resolveBuyerMarket(event, tokens.authToken).catch(() => NO_MARKET_MOVE),
         rep ? salesRepFor(event, tokens.authToken) : null,
       ]);
       // A rep who also buys stays a plain buyer when the rep read fails.
       return salesRep
-        ? { ...answer, market: resolvedMarket, salesRep }
-        : { ...answer, market: resolvedMarket };
+        ? { ...answer, ...buyerMarket, salesRep }
+        : { ...answer, ...buyerMarket };
     }
   } catch {
     // getUser failed — session invalid

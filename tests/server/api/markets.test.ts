@@ -17,6 +17,7 @@ type CacheOptions = {
 };
 let cacheOptions: CacheOptions = {};
 
+vi.stubGlobal('defineCachedFunction', (fn: unknown) => fn);
 vi.stubGlobal(
   'defineCachedEventHandler',
   (fn: unknown, options: CacheOptions) => {
@@ -62,15 +63,36 @@ async function rejection(): Promise<H3Error> {
 }
 
 describe('GET /api/markets', () => {
-  it('answers each market alias with its currency code', async () => {
+  // Three Danish markets share the alias `dk`.
+  it('answers one entry per market id, each with its own currency', async () => {
     mockGetChannel.mockResolvedValue({
       markets: [
-        { alias: 'se', currency: { code: 'SEK' } },
-        { alias: 'de', currency: { code: 'EUR' } },
+        {
+          id: 'DK|SEK',
+          alias: 'dk',
+          country: { code: 'DK', name: 'Denmark' },
+          currency: { code: 'SEK' },
+        },
+        {
+          id: 'DK|EUR',
+          alias: 'dk',
+          country: { code: 'DK', name: 'Denmark' },
+          currency: { code: 'EUR' },
+        },
+        {
+          id: 'DK|DKK',
+          alias: 'dk',
+          country: { code: 'DK', name: 'Denmark' },
+          currency: { code: 'DKK' },
+        },
       ],
     });
 
-    await expect(handler(event)).resolves.toEqual({ se: 'SEK', de: 'EUR' });
+    await expect(handler(event)).resolves.toEqual([
+      { id: 'DK|SEK', alias: 'dk', country: 'DK', currency: 'SEK' },
+      { id: 'DK|EUR', alias: 'dk', country: 'DK', currency: 'EUR' },
+      { id: 'DK|DKK', alias: 'dk', country: 'DK', currency: 'DKK' },
+    ]);
   });
 
   // Nitro stores only what the handler returns; a throw leaves the cache
@@ -88,10 +110,14 @@ describe('GET /api/markets', () => {
     expect((await rejection()).statusCode).toBe(502);
   });
 
-  it('answers an empty map when the markets carry no currency', async () => {
-    mockGetChannel.mockResolvedValue({ markets: [{ alias: 'se' }] });
+  it('answers null country and currency when the market carries none', async () => {
+    mockGetChannel.mockResolvedValue({
+      markets: [{ id: 'SE|SEK', alias: 'se' }],
+    });
 
-    await expect(handler(event)).resolves.toEqual({});
+    await expect(handler(event)).resolves.toEqual([
+      { id: 'SE|SEK', alias: 'se', country: null, currency: null },
+    ]);
   });
 
   it('caches for an hour, stale-while-revalidate, under its own name', () => {

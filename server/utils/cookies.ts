@@ -346,6 +346,18 @@ export function getMarketCookie(event: H3Event) {
   return getCookie(event, COOKIE_NAMES.MARKET);
 }
 
+export function setMarketIdCookie(event: H3Event, marketId: string) {
+  setCookie(event, COOKIE_NAMES.MARKET_ID, marketId, {
+    ...cookieDefaults(),
+    httpOnly: false, // switchMarket writes it in the browser
+    maxAge: 365 * 24 * 60 * 60, // 1 year
+  });
+}
+
+export function getMarketIdCookie(event: H3Event) {
+  return getCookie(event, COOKIE_NAMES.MARKET_ID);
+}
+
 // --- Impersonation (spoofed-by) cookie ---
 
 export function setSpoofedByCookie(event: H3Event, spoofedBy: string) {

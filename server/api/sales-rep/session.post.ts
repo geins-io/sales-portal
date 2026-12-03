@@ -2,6 +2,7 @@ import type { SalesRepSessionStarted } from '#shared/types/sales-rep';
 import { SalesRepSessionSchema } from '../../schemas/api-input';
 import { startSalesRepSession } from '../../services/sales-rep';
 import { resolveBuyerMarket } from '../../utils/buyer-market-resolver';
+import { NO_MARKET_MOVE } from '../../utils/buyer-market';
 import { switchCartOwner } from '../../utils/cart-owner';
 import {
   clearSalesRepSessionCookie,
@@ -77,8 +78,8 @@ export default defineEventHandler(
         const cartId = switchCartOwner(event, from, started.token);
         if (cartId) setCartCookie(event, cartId);
         else clearCartCookie(event);
-        const market = await resolveBuyerMarket(event, started.token).catch(
-          () => null,
+        const { market } = await resolveBuyerMarket(event, started.token).catch(
+          () => NO_MARKET_MOVE,
         );
         return { company: started.company, market };
       },
