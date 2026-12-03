@@ -90,8 +90,9 @@ const isOpen = computed({
                 :value="item.id ?? ''"
                 class="border-b"
               >
+                <!-- font-sans: the trigger sits in an <h3>, which carries the heading font -->
                 <AccordionTrigger
-                  class="flex w-full items-center justify-between py-5 text-sm font-medium"
+                  class="flex w-full items-center justify-between py-5 font-sans text-base font-medium"
                 >
                   {{ getMenuLabel(item) }}
                 </AccordionTrigger>
@@ -107,29 +108,36 @@ const isOpen = computed({
                     v-for="child in visibleChildren(item)"
                     :key="child.id"
                   >
-                    <!-- Child with grandchildren -->
-                    <template v-if="visibleChildren(child).length">
-                      <span
-                        class="text-muted-foreground block py-3 pl-4 text-sm font-medium"
-                      >
-                        {{ getMenuLabel(child) }}
-                      </span>
-                      <component
-                        :is="linkTag(grandchild)"
-                        v-for="grandchild in visibleChildren(child)"
-                        :key="grandchild.id"
-                        v-bind="linkAttrs(grandchild)"
-                        class="text-muted-foreground hover:text-foreground block py-3 pl-8 text-sm"
-                      >
-                        {{ getMenuLabel(grandchild) }}
-                      </component>
-                    </template>
+                    <!-- Child with grandchildren: a nested accordion, dividers as above -->
+                    <Accordion
+                      v-if="visibleChildren(child).length"
+                      type="multiple"
+                    >
+                      <AccordionItem :value="child.id ?? ''">
+                        <AccordionTrigger
+                          class="text-muted-foreground flex w-full items-center justify-between py-4 pl-4 font-sans text-sm font-medium"
+                        >
+                          {{ getMenuLabel(child) }}
+                        </AccordionTrigger>
+                        <AccordionContent class="divide-y border-t pb-0">
+                          <component
+                            :is="linkTag(grandchild)"
+                            v-for="grandchild in visibleChildren(child)"
+                            :key="grandchild.id"
+                            v-bind="linkAttrs(grandchild)"
+                            class="text-muted-foreground hover:text-foreground block py-4 pl-8 text-sm"
+                          >
+                            {{ getMenuLabel(grandchild) }}
+                          </component>
+                        </AccordionContent>
+                      </AccordionItem>
+                    </Accordion>
                     <!-- Child without grandchildren -->
                     <component
                       :is="linkTag(child)"
                       v-else
                       v-bind="linkAttrs(child)"
-                      class="text-muted-foreground hover:text-foreground block py-3 pl-4 text-sm"
+                      class="text-muted-foreground hover:text-foreground block py-4 pl-4 text-sm"
                     >
                       {{ getMenuLabel(child) }}
                     </component>
@@ -142,7 +150,7 @@ const isOpen = computed({
                 :is="linkTag(item)"
                 v-else
                 v-bind="linkAttrs(item)"
-                class="block border-b py-5 text-sm font-medium"
+                class="block border-b py-5 text-base font-medium"
               >
                 {{ getMenuLabel(item) }}
               </component>

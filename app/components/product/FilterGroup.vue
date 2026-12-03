@@ -88,7 +88,10 @@ function isChecked(valueId: string) {
     :default-value="facet.filterId"
   >
     <AccordionItem :value="facet.filterId">
-      <AccordionTrigger class="mb-5 border-b py-3 text-base font-semibold">
+      <!-- font-sans: the trigger sits in an <h3>, which carries the heading font -->
+      <AccordionTrigger
+        class="mb-5 border-b py-3 font-sans text-base font-semibold"
+      >
         <span>
           {{ groupLabel }}
           <span v-if="selected.length > 0" class="text-muted-foreground ml-1">
