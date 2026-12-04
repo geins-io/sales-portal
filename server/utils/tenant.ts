@@ -367,6 +367,7 @@ export function readChannelSettings(
 ): Record<string, unknown> {
   return {
     channelId: channelSettings.channelId,
+    channelDisplayName: channelSettings.channelDisplayName,
     defaultLocale: channelSettings.defaultLocale,
     defaultMarket: channelSettings.defaultMarket,
     locales: channelSettings.locales ?? [],
@@ -522,12 +523,11 @@ export function buildTenantConfig(settings: StoreSettings): TenantConfig {
 
   const themeHash = generateThemeHash(theme);
 
-  // Guarantee a non-empty branding.name. Canonical defaults may ship an
-  // empty string for `name`; fall back to channel `accountName`, then to
-  // hostname. The topbar avatar, hero heading, and footer copyright all
-  // consume this value directly.
+  // The store's name: the channel's display name, else the account name, else
+  // the hostname. A stored `branding.name` is not read: Studio has no field
+  // for it, so it can only be a leftover.
   const brandingName =
-    merged.branding?.name?.trim() ||
+    merged.channelSettings.channelDisplayName?.trim() ||
     merged.accountName?.trim() ||
     merged.hostname;
   const branding = { ...merged.branding, name: brandingName };
@@ -796,24 +796,6 @@ export function backfillCoreColors(
 }
 
 /**
- * Pick a sensible default branding name from a candidate StoreSettings.
- * Order: `accountName` (trimmed, non-empty) → hostname.
- *
- * Used by the salvage path when the API ships no usable `branding` block,
- * and by `buildTenantConfig` when the merged branding name is empty.
- * Avoids rendering a generic literal in the topbar avatar, hero heading,
- * or footer copyright.
- */
-export function defaultBrandingName(
-  candidate: Record<string, unknown>,
-  hostname: string,
-): string {
-  const name = candidate.accountName;
-  if (typeof name === 'string' && name.trim()) return name.trim();
-  return hostname;
-}
-
-/**
  * Parse a candidate StoreSettings tolerantly.
  *
  * Strict `StoreSettingsSchema.safeParse` is the happy path. When the merchant
@@ -871,10 +853,9 @@ export function parseStoreSettingsResilient(
     // `theme` intentionally omitted: it's computed lazily from
     // `createDefaultTheme(hostname)` at substitution time so the salvage
     // palette can't drift from the canonical default.
-    // `branding.name` is intentionally omitted: it's computed lazily from
-    // `defaultBrandingName(work, hostname)` at substitution time so a tenant
-    // never renders a generic literal in the topbar/hero/footer.
+    // `buildTenantConfig` sets the name; the schema still requires one.
     branding: {
+      name: '',
       watermark: 'full',
     },
     features: {},
@@ -979,17 +960,9 @@ export function parseStoreSettingsResilient(
     const existing = work[top];
     // `theme` is computed lazily from `createDefaultTheme(hostname)` so the
     // salvage palette is always the canonical default for this hostname.
-    // `branding.name` is computed lazily from the candidate's
-    // `accountName` (or hostname) so a tenant never renders a
-    // generic literal in the topbar/hero/footer.
     let salvage: unknown;
     if (top === 'theme') {
       salvage = { colors: createDefaultTheme(hostname).colors };
-    } else if (top === 'branding') {
-      salvage = {
-        ...(SALVAGE_DEFAULTS.branding as Record<string, unknown>),
-        name: defaultBrandingName(work, hostname),
-      };
     } else {
       salvage = SALVAGE_DEFAULTS[top];
     }

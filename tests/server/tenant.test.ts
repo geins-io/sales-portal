@@ -881,13 +881,69 @@ describe('Tenant utilities', () => {
       expect(built.branding.name).toBe('fallback.example.com');
     });
 
-    it('preserves an explicit branding.name', () => {
+    it("names the store by the channel's display name, trimmed", () => {
+      const settings = minimalSettings();
+      settings.channelSettings.channelDisplayName = '  Alpha Components ';
+      settings.accountName = 'alpha';
+      expect(buildTenantConfig(settings).branding.name).toBe(
+        'Alpha Components',
+      );
+    });
+
+    it.each([undefined, '', '   '])(
+      'falls back to accountName when the display name is %j',
+      (channelDisplayName) => {
+        const settings = minimalSettings();
+        settings.channelSettings.channelDisplayName = channelDisplayName;
+        settings.accountName = 'alpha';
+        expect(buildTenantConfig(settings).branding.name).toBe('alpha');
+      },
+    );
+
+    // Studio has no field for it, so a stored value is a leftover.
+    it('does not read branding.name from the store settings', () => {
       const settings = minimalSettings();
       settings.branding = { name: 'Alpha Store', watermark: 'full' };
       settings.accountName = 'alpha';
-      const built = buildTenantConfig(settings);
-      expect(built.branding.name).toBe('Alpha Store');
+      expect(buildTenantConfig(settings).branding.name).toBe('alpha');
     });
+
+    it.each([
+      ['a display name', 'Alpha Components', 'Alpha Components'],
+      ['a malformed display name', 42, 'alpha'],
+      ['no display name', undefined, 'alpha'],
+    ])(
+      'names a live-shaped store settings answer with %s',
+      (_label, channelDisplayName, expected) => {
+        const candidate = adaptMerchantApiResponse({
+          accountName: 'alpha',
+          apiKey: 'k',
+          assetPath: null,
+          channelSettings: {
+            channelId: '1|se',
+            channelName: 'alpha.internal',
+            channelDisplayName,
+            defaultHostName: 'alpha.litium.store',
+            hostNames: ['alpha.litium.store'],
+            defaultLocale: 'sv-SE',
+            defaultMarket: 'se',
+            locales: ['sv-SE'],
+            markets: ['se'],
+          },
+          appSettings: {
+            branding: { logoUrl: 'https://cdn.example/logo.png' },
+          },
+        });
+        const settings = parseStoreSettingsResilient(
+          candidate as Record<string, unknown>,
+          'alpha.litium.store',
+        );
+
+        expect(buildTenantConfig(settings as StoreSettings).branding.name).toBe(
+          expected,
+        );
+      },
+    );
   });
 
   describe('buildTenantConfig cms config deep-merge', () => {
@@ -1726,26 +1782,29 @@ describe('Tenant utilities', () => {
       delete candidate.branding;
       const out = parseStoreSettingsResilient(candidate, 'h');
       expect(out).not.toBeNull();
-      // accountName in fullCandidate() is 'a'
-      expect(out?.branding.name).toBe('a');
       expect(out?.branding.watermark).toBe('full');
+      // accountName in fullCandidate() is 'a'
+      expect(buildTenantConfig(out as StoreSettings).branding.name).toBe('a');
     });
 
     it('trims the accountName it salvages branding from, and skips an empty one', () => {
       const padded = fullCandidate();
       delete padded.branding;
       padded.accountName = '  acme ';
-      expect(parseStoreSettingsResilient(padded, 'h')?.branding.name).toBe(
+      const paddedOut = parseStoreSettingsResilient(padded, 'h');
+      expect(buildTenantConfig(paddedOut as StoreSettings).branding.name).toBe(
         'acme',
       );
 
       for (const blank of ['', '   ']) {
         const empty = fullCandidate();
+        empty.hostname = 'host.example';
         delete empty.branding;
         empty.accountName = blank;
-        expect(
-          parseStoreSettingsResilient(empty, 'host.example')?.branding.name,
-        ).toBe('host.example');
+        const out = parseStoreSettingsResilient(empty, 'host.example');
+        expect(buildTenantConfig(out as StoreSettings).branding.name).toBe(
+          'host.example',
+        );
       }
     });
 
@@ -1754,7 +1813,9 @@ describe('Tenant utilities', () => {
       delete candidate.branding;
       const out = parseStoreSettingsResilient(candidate, 'store-fallback.host');
       expect(out).not.toBeNull();
-      expect(out?.branding.name).not.toBe('Store');
+      expect(buildTenantConfig(out as StoreSettings).branding.name).not.toBe(
+        'Store',
+      );
     });
 
     it('salvages a freshly provisioned tenant with empty appSettings end-to-end', () => {
@@ -2488,7 +2549,7 @@ describe('Tenant utilities', () => {
     function rawApiPayload(
       overrides: {
         primary?: string;
-        brandingName?: string;
+        logoUrl?: string;
       } = {},
     ): Record<string, unknown> {
       return {
@@ -2518,8 +2579,9 @@ describe('Tenant utilities', () => {
             },
           },
           branding: {
-            name: overrides.brandingName ?? 'Live Brand',
+            name: 'Brand',
             watermark: 'full',
+            logoUrl: overrides.logoUrl ?? 'https://cdn.example/live.png',
           },
           features: {},
         },
@@ -2556,12 +2618,12 @@ describe('Tenant utilities', () => {
     it('merges preview values over live (overlay wins, missing inherit)', async () => {
       const live = rawApiPayload({
         primary: 'oklch(0.5 0.1 200)',
-        brandingName: 'Live Brand',
+        logoUrl: 'https://cdn.example/live.png',
       });
       const preview = rawApiPayload({
         primary: 'oklch(0.7 0.2 300)',
       });
-      // Remove branding.name from preview so it inherits from live.
+      // Remove branding from preview so it inherits from live.
       delete (preview.appSettings as Record<string, unknown>).branding;
 
       const fetchSpy = vi.fn(async (url: string) => {
@@ -2575,8 +2637,8 @@ describe('Tenant utilities', () => {
       expect(result).not.toBeNull();
       // Preview primary wins
       expect(result?.theme.colors.primary).toBe('oklch(0.7 0.2 300)');
-      // Branding name inherited from live
-      expect(result?.branding.name).toBe('Live Brand');
+      // Branding inherited from live
+      expect(result?.branding.logoUrl).toBe('https://cdn.example/live.png');
     });
 
     it('gives up on both lookups at the lookup limit', async () => {
@@ -2636,7 +2698,7 @@ describe('Tenant utilities', () => {
     });
 
     it('falls back to live when preview fetch rejects (logs warn)', async () => {
-      const live = rawApiPayload({ brandingName: 'Live Brand' });
+      const live = rawApiPayload({ logoUrl: 'https://cdn.example/live.png' });
       const fetchSpy = vi.fn(async (url: string) => {
         if (url.includes('previewKey=preview')) {
           throw new Error('preview unavailable');
@@ -2647,7 +2709,7 @@ describe('Tenant utilities', () => {
 
       const result = await resolvePreviewTenant('alpha.example');
       expect(result).not.toBeNull();
-      expect(result?.branding.name).toBe('Live Brand');
+      expect(result?.branding.logoUrl).toBe('https://cdn.example/live.png');
       const previewWarnCalls = mockLoggerWarn.mock.calls.filter(
         ([msg]) =>
           typeof msg === 'string' &&
@@ -2703,8 +2765,10 @@ describe('Tenant utilities', () => {
     });
 
     it('drops a payload that does not register the hostname and keeps the one that does', async () => {
-      const live = rawApiPayload({ brandingName: 'Live Brand' });
-      const preview = rawApiPayload({ brandingName: 'Other Brand' });
+      const live = rawApiPayload({ logoUrl: 'https://cdn.example/live.png' });
+      const preview = rawApiPayload({
+        logoUrl: 'https://cdn.example/other.png',
+      });
       preview.channelSettings = {
         ...(preview.channelSettings as Record<string, unknown>),
         defaultHostName: 'other.example',
@@ -2718,7 +2782,7 @@ describe('Tenant utilities', () => {
       globalThis.fetch = fetchSpy as unknown as typeof fetch;
 
       const result = await resolvePreviewTenant('alpha.example');
-      expect(result?.branding.name).toBe('Live Brand');
+      expect(result?.branding.logoUrl).toBe('https://cdn.example/live.png');
       expect(result?.hostname).toBe('alpha.example');
     });
   });

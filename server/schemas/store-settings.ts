@@ -135,6 +135,10 @@ export const ChannelSettingsSchema = z.object({
   channelId: z.string().refine((id) => id.includes('|'), {
     message: 'Must be "channel|tld"',
   }),
+  // The channel's customer-facing name. Anything but a string reads as
+  // absent: channelSettings is a fatal path, so a refusal here would take the
+  // storefront down instead of falling back to the account name.
+  channelDisplayName: z.string().optional().catch(undefined),
   defaultLocale: z.string(),
   defaultMarket: z.string(),
   locales: z.array(z.string()).default([]),
