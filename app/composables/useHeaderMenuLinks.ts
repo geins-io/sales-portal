@@ -14,14 +14,19 @@ import {
  */
 export function useHeaderMenuLinks() {
   const currentHost = computed(() => useRequestURL().host);
-  const { localePath } = useLocaleMarket();
+  const { localePath, validMarkets } = useLocaleMarket();
 
   function visibleChildren(item: MenuItemType): MenuItemType[] {
     return getVisibleItems(item.children);
   }
 
   function isExternal(item: MenuItemType): boolean {
-    const url = normalizeMenuUrl(item.canonicalUrl, currentHost.value);
+    const url = normalizeMenuUrl(
+      item.canonicalUrl,
+      currentHost.value,
+      undefined,
+      [...validMarkets.value],
+    );
     return isExternalUrl(url, currentHost.value) || !!item.targetBlank;
   }
 
@@ -30,7 +35,12 @@ export function useHeaderMenuLinks() {
   }
 
   function linkAttrs(item: MenuItemType): Record<string, string | undefined> {
-    let url = normalizeMenuUrl(item.canonicalUrl, currentHost.value, item.type);
+    let url = normalizeMenuUrl(
+      item.canonicalUrl,
+      currentHost.value,
+      item.type,
+      [...validMarkets.value],
+    );
     const ext = isExternal(item);
     if (!ext) url = addCategoryPrefix(url, item);
     const href = ext ? url || '/' : localePath(url || '/');

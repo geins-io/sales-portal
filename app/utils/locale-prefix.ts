@@ -17,6 +17,8 @@
  * redirects to `/se/sv/login` and silently drops the visitor's language.
  */
 
+import { isMarketSegment } from '#shared/utils/locale-market';
+
 interface RouteLike {
   params?: Record<string, unknown>;
   path?: string;
@@ -28,6 +30,10 @@ function shortCode(value: unknown): string | null {
   return typeof value === 'string' && SHORT_CODE.test(value) ? value : null;
 }
 
+function marketCode(value: unknown): string | null {
+  return typeof value === 'string' && isMarketSegment(value) ? value : null;
+}
+
 /**
  * The market/locale pair a route carries, or null when it is unprefixed.
  *
@@ -37,12 +43,12 @@ function shortCode(value: unknown): string | null {
 export function routeLocaleMarket(
   route: RouteLike | null | undefined,
 ): { market: string; locale: string } | null {
-  const market = shortCode(route?.params?.market);
+  const market = marketCode(route?.params?.market);
   const locale = shortCode(route?.params?.locale);
   if (market && locale) return { market, locale };
 
   const segments = (route?.path ?? '').split('/').filter(Boolean);
-  const pathMarket = shortCode(segments[0]);
+  const pathMarket = marketCode(segments[0]);
   const pathLocale = shortCode(segments[1]);
   if (pathMarket && pathLocale)
     return { market: pathMarket, locale: pathLocale };

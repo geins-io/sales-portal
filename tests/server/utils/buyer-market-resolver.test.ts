@@ -190,3 +190,165 @@ describe('resolveBuyerMarket', () => {
     expect(mockLoggerWarn).not.toHaveBeenCalled();
   });
 });
+
+// The Merchant API is giving each market of a country its own alias (`dk`,
+// `dk-eur`). The buyer's list, the channel markets and the tenant config are
+// cached apart, so for a while they can disagree on a market's alias. A move
+// to an alias the locale-market middleware rejects reloads the page in a
+// circle (`/api/auth/me` answers a move on every load).
+describe('resolveBuyerMarket while aliases change', () => {
+  const DKK = {
+    id: 'DK|DKK',
+    countryCode: 'DK',
+    countryName: null,
+    currencyCode: 'DKK',
+  };
+  const EUR = {
+    id: 'DK|EUR',
+    countryCode: 'DK',
+    countryName: null,
+    currencyCode: 'EUR',
+  };
+
+  function eventWith(opts: {
+    markets: string[];
+    channelMarkets?: Array<typeof DKK & { alias: string }>;
+  }) {
+    return {
+      context: {
+        tenant: {
+          hostname: 'acme.example.test',
+          config: {
+            channelSettings: {
+              channelId: '1|se',
+              defaultMarket: 'dk',
+              markets: opts.markets,
+            },
+          },
+        },
+        channelMarkets: opts.channelMarkets,
+      },
+    } as never;
+  }
+
+  function buyerWith(markets: Array<{ id: string; alias: string }>) {
+    return {
+      availableChannels: [{ channelId: '1|se', availableMarkets: markets }],
+    };
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetMarketCookie.mockReturnValue('dk');
+  });
+
+  it('keeps a buyer on their market id when only their own list has the new alias', async () => {
+    mockGetMarketIdCookie.mockReturnValue('DK|EUR');
+    mockLoadUser.mockResolvedValue(
+      buyerWith([{ id: 'DK|EUR', alias: 'dk-eur' }]),
+    );
+
+    const result = await resolveBuyerMarket(
+      eventWith({
+        markets: ['dk'],
+        channelMarkets: [
+          { ...DKK, alias: 'dk' },
+          { ...EUR, alias: 'dk' },
+        ],
+      }),
+      'token',
+    );
+
+    expect(result).toEqual({ ...NO_SWITCH, markets: ['DK|EUR'] });
+    expect(mockSetMarketCookie).not.toHaveBeenCalled();
+    expect(mockSetMarketIdCookie).not.toHaveBeenCalled();
+  });
+
+  it('moves a buyer to their market under the alias the tenant still lists', async () => {
+    mockGetMarketIdCookie.mockReturnValue('DK|DKK');
+    mockLoadUser.mockResolvedValue(
+      buyerWith([{ id: 'DK|EUR', alias: 'dk-eur' }]),
+    );
+
+    const result = await resolveBuyerMarket(
+      eventWith({
+        markets: ['dk'],
+        channelMarkets: [
+          { ...DKK, alias: 'dk' },
+          { ...EUR, alias: 'dk' },
+        ],
+      }),
+      'token',
+    );
+
+    expect(result).toEqual({
+      market: 'dk',
+      marketId: 'DK|EUR',
+      markets: ['DK|EUR'],
+    });
+    expect(mockSetMarketCookie).not.toHaveBeenCalled();
+  });
+
+  it('moves nobody to an alias the tenant does not list', async () => {
+    mockGetMarketIdCookie.mockReturnValue('DK|DKK');
+    mockLoadUser.mockResolvedValue(
+      buyerWith([{ id: 'DK|EUR', alias: 'dk-eur' }]),
+    );
+
+    const result = await resolveBuyerMarket(
+      eventWith({ markets: ['dk'] }),
+      'token',
+    );
+
+    expect(result).toEqual({ ...NO_SWITCH, markets: ['DK|EUR'] });
+    expect(mockSetMarketCookie).not.toHaveBeenCalled();
+    expect(mockSetMarketIdCookie).not.toHaveBeenCalled();
+  });
+
+  it('keeps a buyer whose own list still has the old alias', async () => {
+    mockGetMarketCookie.mockReturnValue('dk-eur');
+    mockGetMarketIdCookie.mockReturnValue('DK|EUR');
+    mockLoadUser.mockResolvedValue(buyerWith([{ id: 'DK|EUR', alias: 'dk' }]));
+
+    const result = await resolveBuyerMarket(
+      eventWith({
+        markets: ['dk', 'dk-eur'],
+        channelMarkets: [
+          { ...DKK, alias: 'dk' },
+          { ...EUR, alias: 'dk-eur' },
+        ],
+      }),
+      'token',
+    );
+
+    expect(result).toEqual({ ...NO_SWITCH, markets: ['DK|EUR'] });
+  });
+
+  it('moves a buyer onto dk-eur once every list has it', async () => {
+    mockGetMarketIdCookie.mockReturnValue('DK|DKK');
+    mockLoadUser.mockResolvedValue(
+      buyerWith([{ id: 'DK|EUR', alias: 'dk-eur' }]),
+    );
+
+    const result = await resolveBuyerMarket(
+      eventWith({
+        markets: ['dk', 'dk-eur'],
+        channelMarkets: [
+          { ...DKK, alias: 'dk' },
+          { ...EUR, alias: 'dk-eur' },
+        ],
+      }),
+      'token',
+    );
+
+    expect(result).toEqual({
+      market: 'dk-eur',
+      marketId: 'DK|EUR',
+      markets: ['DK|EUR'],
+    });
+    expect(mockSetMarketCookie).toHaveBeenCalledWith(
+      expect.anything(),
+      'dk-eur',
+    );
+  });
+});

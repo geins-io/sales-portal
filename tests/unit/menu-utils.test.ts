@@ -423,3 +423,59 @@ describe('navBarAlignment', () => {
     expect(navBarAlignment(undefined)).toBeUndefined();
   });
 });
+
+describe('stripGeinsPrefix with a country-currency market', () => {
+  it.each(['/dk-eur/sv/l/kabel', '/dk/sv/l/kabel'])(
+    'strips the prefix of %s',
+    (url) => {
+      expect(stripGeinsPrefix(url)).toBe('/c/kabel');
+    },
+  );
+
+  it('strips a prefix only at the start of the path', () => {
+    expect(stripGeinsPrefix('/foo/se/sv/l/kabel')).toBe('/foo/se/sv/l/kabel');
+  });
+  describe('with the tenant market list', () => {
+    const markets = ['se', 'dk', 'dk-eur'];
+
+    it('keeps a free-text link shaped like a prefix whole', () => {
+      expect(stripGeinsPrefix('/om-oss/vd/karriar', undefined, markets)).toBe(
+        '/om-oss/vd/karriar',
+      );
+    });
+
+    it('strips a listed country-currency market', () => {
+      expect(stripGeinsPrefix('/dk-eur/sv/l/kabel', undefined, markets)).toBe(
+        '/c/kabel',
+      );
+    });
+
+    it('strips an unlisted two-letter market, as before', () => {
+      expect(stripGeinsPrefix('/no/sv/l/kabel', undefined, markets)).toBe(
+        '/c/kabel',
+      );
+    });
+
+    it('routes an untyped category canonical as a category', () => {
+      const item = { type: 'category' } as Partial<MenuItemType>;
+      const url = normalizeMenuUrl(
+        '/se/sv/material/grenror',
+        'shop.example.com',
+        item.type,
+        markets,
+      );
+      expect(addCategoryPrefix(url, item)).toBe('/c/material/grenror');
+    });
+
+    it('reaches it through normalizeMenuUrl', () => {
+      expect(
+        normalizeMenuUrl(
+          'https://shop.example.com/om-oss/vd/karriar',
+          'shop.example.com',
+          undefined,
+          markets,
+        ),
+      ).toBe('/om-oss/vd/karriar');
+    });
+  });
+});

@@ -1,6 +1,9 @@
 import { COOKIE_NAMES } from '#shared/constants/storage';
 import type { SupportedLocale } from '#shared/utils/locale-market';
-import { SUPPORTED_LOCALE_CODES } from '#shared/utils/locale-market';
+import {
+  isMarketSegment,
+  SUPPORTED_LOCALE_CODES,
+} from '#shared/utils/locale-market';
 
 const TWO_LETTER = /^[a-z]{2}$/;
 
@@ -25,7 +28,7 @@ export default defineNuxtRouteMiddleware((to) => {
     const segments = to.path.split('/').filter(Boolean);
     if (
       segments.length >= 2 &&
-      TWO_LETTER.test(segments[0]!) &&
+      isMarketSegment(segments[0]!) &&
       TWO_LETTER.test(segments[1]!)
     ) {
       market = segments[0]!;
@@ -36,7 +39,7 @@ export default defineNuxtRouteMiddleware((to) => {
   if (!market || !locale) return;
 
   // The params branch reaches here unchecked.
-  if (!TWO_LETTER.test(market) || !TWO_LETTER.test(locale)) return;
+  if (!isMarketSegment(market) || !TWO_LETTER.test(locale)) return;
 
   // Before the tenant config loads the list is empty; the shape check above is
   // then the only gate, and the server has already validated this URL.

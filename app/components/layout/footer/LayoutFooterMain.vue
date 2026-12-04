@@ -17,7 +17,7 @@ const { menu: footerMenu2 } = useCmsMenuData(CMS_MENUS.FOOTER_2);
 const { menu: footerMenu3 } = useCmsMenuData(CMS_MENUS.FOOTER_3);
 
 const { contact } = useTenant();
-const { localePath, currentLocale } = useLocaleMarket();
+const { localePath, currentLocale, validMarkets } = useLocaleMarket();
 const currentHost = computed(() => useRequestURL().host);
 
 // A menu left with no visible items (untranslated in this locale, say)
@@ -83,7 +83,12 @@ const shouldRender = computed(
 
 // Reuse the existing link helpers verbatim, operating on flat top-level items.
 function isExternal(item: MenuItemType): boolean {
-  const url = normalizeMenuUrl(item.canonicalUrl, currentHost.value);
+  const url = normalizeMenuUrl(
+    item.canonicalUrl,
+    currentHost.value,
+    undefined,
+    [...validMarkets.value],
+  );
   return isExternalUrl(url, currentHost.value) || !!item.targetBlank;
 }
 
@@ -92,7 +97,9 @@ function linkTag(item: MenuItemType) {
 }
 
 function linkAttrs(item: MenuItemType): Record<string, string | undefined> {
-  let url = normalizeMenuUrl(item.canonicalUrl, currentHost.value, item.type);
+  let url = normalizeMenuUrl(item.canonicalUrl, currentHost.value, item.type, [
+    ...validMarkets.value,
+  ]);
   const ext = isExternal(item);
   if (!ext) url = addCategoryPrefix(url, item);
   const href = ext ? url || '/' : localePath(url || '/');

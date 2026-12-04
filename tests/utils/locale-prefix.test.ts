@@ -145,3 +145,38 @@ describe('the four redirect sites share one resolution order', () => {
     }
   });
 });
+
+describe('routeLocaleMarket with a country-currency market', () => {
+  it('reads dk-eur from the params', () => {
+    expect(
+      routeLocaleMarket({ params: { market: 'dk-eur', locale: 'sv' } }),
+    ).toEqual({ market: 'dk-eur', locale: 'sv' });
+  });
+
+  it('reads dk-eur from the path', () => {
+    expect(
+      routeLocaleMarket({ params: {}, path: '/dk-eur/sv/portal' }),
+    ).toEqual({ market: 'dk-eur', locale: 'sv' });
+  });
+
+  it('keeps the locale to two letters', () => {
+    expect(
+      routeLocaleMarket({ params: { market: 'dk', locale: 'dk-eur' } }),
+    ).toBeNull();
+  });
+
+  it('builds the redirect prefix from it', () => {
+    expect(
+      resolveLocalePrefix({ route: { path: '/dk-eur/sv/portal' } }).prefix,
+    ).toBe('/dk-eur/sv');
+  });
+
+  it('drops a market param that is no market', () => {
+    expect(
+      routeLocaleMarket({ params: { market: 'hejhej', locale: 'sv' } }),
+    ).toBeNull();
+    expect(
+      routeLocaleMarket({ params: { market: ['dk'], locale: 'sv' } }),
+    ).toBeNull();
+  });
+});

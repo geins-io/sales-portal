@@ -56,7 +56,10 @@ vi.mock('../../app/utils/internal-fetch', () => ({
 // `useLocaleMarket` calls useI18n()/useTenant(), neither available here. Only
 // its localePath helper is exercised.
 vi.mock('../../app/composables/useLocaleMarket', () => ({
-  useLocaleMarket: () => ({ localePath: mockLocalePath }),
+  useLocaleMarket: () => ({
+    localePath: mockLocalePath,
+    validMarkets: { value: new Set(['se', 'dk-eur']) },
+  }),
 }));
 
 const { useEntityUrlRecovery } =
@@ -247,6 +250,18 @@ describe('settle, recovering a miss', () => {
       redirectCode: 301,
       replace: true,
     });
+  });
+
+  it('keeps a renamed slug shaped like a market and locale', async () => {
+    await recover({ redirect: '/om-oss/vd' }, '/se/sv/old-slug');
+
+    expect(mockLocalePath).toHaveBeenCalledWith('/om-oss/vd');
+  });
+
+  it('strips a country-currency prefix from a renamed slug', async () => {
+    await recover({ redirect: '/dk-eur/sv/new-slug' }, '/dk-eur/sv/old-slug');
+
+    expect(mockLocalePath).toHaveBeenCalledWith('/new-slug');
   });
 
   it('throws a fatal 404 when a rename resolves back to the path (no loop)', async () => {

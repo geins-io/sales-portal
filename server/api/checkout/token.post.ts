@@ -5,8 +5,7 @@ import { HOSTED_CHECKOUT_BASE_URL } from '#shared/constants/checkout';
 import { COOKIE_NAMES } from '#shared/constants/storage';
 import { assertCommerceMode } from '../../utils/catalog-mode';
 import { getRequestedLocale } from '../../utils/locale';
-
-const TWO_LETTER = /^[a-z]{2}$/;
+import { isMarketSegment } from '#shared/utils/locale-market';
 
 export default defineEventHandler(async (event) => {
   assertCommerceMode(event);
@@ -27,7 +26,9 @@ export default defineEventHandler(async (event) => {
       const market = getCookie(event, COOKIE_NAMES.MARKET);
       const locale = getRequestedLocale(event);
       const prefix =
-        market && locale && TWO_LETTER.test(market)
+        market &&
+        locale &&
+        isMarketSegment(market, tenantConfig?.channelSettings?.markets)
           ? `/${market}/${locale}`
           : '';
 

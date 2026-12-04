@@ -13,8 +13,35 @@ export interface ResolvedLocaleMarket {
   localeBcp47: string;
 }
 
-/** The shape of both URL prefix segments. */
+/** The shape of a locale URL segment, and of a market alias that names a country. */
 const TWO_LETTER_CODE = /^[a-z]{2}$/;
+
+/**
+ * The shape of a market URL segment: a country (`dk`), or a country and a
+ * currency (`dk-eur`) for a country's other markets.
+ */
+const MARKET_SHAPE = /^[a-z]{2}(-[a-z]{3})?$/;
+
+/**
+ * Whether a URL segment is a market: one of `markets` when that list is given
+ * and not empty, else of the market shape.
+ */
+export function isMarketSegment(
+  segment: string,
+  markets?: readonly string[],
+): boolean {
+  return markets?.length
+    ? markets.includes(segment)
+    : MARKET_SHAPE.test(segment);
+}
+
+/**
+ * `dk-eur` -> `dk`. Any other alias is its own country part: market codes are
+ * free-form, so `row` names no country and `eu` is not part of `eur`.
+ */
+export function marketCountryPart(alias: string): string {
+  return /^([a-z]{2})-[a-z]{3}$/.exec(alias)?.[1] ?? alias;
+}
 
 /** `['sv-SE', 'en-US']` -> `Set(['sv', 'en'])`. */
 export function extractShortLocales(fullLocales: string[]): Set<string> {
@@ -113,7 +140,8 @@ export interface PrefixInterpretation {
  * Inside the two-segment window a two-letter segment is ALWAYS a prefix
  * attempt, even when it matches nothing: no content lives directly under
  * `/{market}/`, so a bare code there cannot be a slug. Anything else is
- * content, unless a real locale follows it — then it was a botched market.
+ * content, unless a real locale follows it — then it was a botched market. A
+ * `dk-eur` the tenant does not list is content too: `om-oss` has that shape.
  *
  * @example
  * // markets ['se'], locales ['sv','en']; 'xx'/'zz' are never real codes
@@ -182,31 +210,42 @@ export const SUPPORTED_LOCALE_CODES = [
 /** Union type of supported locale codes. */
 export type SupportedLocale = (typeof SUPPORTED_LOCALE_CODES)[number];
 
+function isPrefixPair(
+  segments: string[],
+  markets: readonly string[] | undefined,
+): boolean {
+  return (
+    segments.length >= 2 &&
+    isMarketSegment(segments[0]!, markets) &&
+    TWO_LETTER_CODE.test(segments[1]!)
+  );
+}
+
 /**
  * `/se/en/c/one` -> `{ market: 'se', locale: 'en' }`; null when there is no
  * such prefix. Query and hash are ignored.
  *
- * Codes are NOT validated against any tenant — pass the result to
- * resolveLocaleMarket for that.
+ * The market is checked against `markets` when given (see isMarketSegment),
+ * the locale by shape only — pass the result to resolveLocaleMarket for that.
  */
 export function parseLocaleMarketPrefix(
   path: string,
+  markets?: readonly string[],
 ): { market: string; locale: string } | null {
   const cleanPath = path.split('?')[0]!.split('#')[0]!;
   const segments = cleanPath.split('/').filter(Boolean);
-  if (
-    segments.length >= 2 &&
-    /^[a-z]{2}$/.test(segments[0]!) &&
-    /^[a-z]{2}$/.test(segments[1]!)
-  ) {
+  if (isPrefixPair(segments, markets)) {
     return { market: segments[0]!, locale: segments[1]! };
   }
   return null;
 }
 
-/** Whether a path starts with two 2-letter segments. */
-export function hasLocaleMarketPrefix(path: string): boolean {
-  return parseLocaleMarketPrefix(path) !== null;
+/** Whether a path starts with a market and a locale segment. */
+export function hasLocaleMarketPrefix(
+  path: string,
+  markets?: readonly string[],
+): boolean {
+  return parseLocaleMarketPrefix(path, markets) !== null;
 }
 
 /**
@@ -216,14 +255,13 @@ export function hasLocaleMarketPrefix(path: string): boolean {
  * sides must derive the same cache key or they produce hydration mismatches
  * and duplicate cache entries.
  */
-export function stripLocaleMarketPrefix(path: string): string {
+export function stripLocaleMarketPrefix(
+  path: string,
+  markets?: readonly string[],
+): string {
   const segments = path.split('/').filter(Boolean);
 
-  if (
-    segments.length >= 2 &&
-    /^[a-z]{2}$/.test(segments[0]!) &&
-    /^[a-z]{2}$/.test(segments[1]!)
-  ) {
+  if (isPrefixPair(segments, markets)) {
     const rest = segments.slice(2);
     return rest.length > 0 ? `/${rest.join('/')}` : '/';
   }

@@ -1,4 +1,5 @@
 import type { LocaleAlternateUrl } from '#shared/types/commerce';
+import { marketCountryPart } from '#shared/utils/locale-market';
 import { alternateEntityPath } from '#shared/utils/route-helpers';
 
 /**
@@ -105,10 +106,12 @@ function marketSegmentOf(url: string): string | undefined {
  * culture/language -> short-code mapping, prefix-injection and dedup matrix
  * without a Nuxt context.
  *
- * For each entry: SKIP unless the URL's first segment matches `currentMarket`
- * (live-verified: alternates span many markets); derive the short code and keep
- * it only when in `availableShort`; map the URL through `alternateEntityPath`
- * (inject the type prefix when absent, remap /l/ to /c/ for categories),
+ * For each entry: SKIP unless the URL's market has `currentMarket`'s country
+ * part (live-verified: alternates span many markets; without `CurrencyUrls` a
+ * `dk-eur` page's alternates say `/dk/`); derive the short code and keep it
+ * only when in `availableShort`; map the URL through `alternateEntityPath`
+ * under `currentMarket` (inject the type prefix when absent, remap /l/ to /c/
+ * for categories),
  * SKIP when null. Builds a `Record<short, routable>`; same-market duplicates
  * across channels resolve to identical paths, so last-wins is harmless.
  */
@@ -127,10 +130,18 @@ export function mapAlternatesToShortCodes(
 
   for (const entry of entries) {
     if (!entry) continue;
-    if (marketSegmentOf(entry.url) !== opts.currentMarket) continue;
+    const market = marketSegmentOf(entry.url);
+    if (
+      !market ||
+      marketCountryPart(market) !== marketCountryPart(opts.currentMarket)
+    ) {
+      continue;
+    }
     const short = shortCodeFor(entry);
     if (!short || !allowed.has(short)) continue;
-    const routable = alternateEntityPath(entry.url, opts.type);
+    const routable = alternateEntityPath(entry.url, opts.type, {
+      market: opts.currentMarket,
+    });
     if (!routable) continue;
     result[short] = routable;
   }

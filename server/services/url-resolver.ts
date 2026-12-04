@@ -114,14 +114,15 @@ export async function resolveEntityUrl(
   // boundary so the resolver never emits an off-origin redirect regardless of
   // what the CMS service returns.
   // ---------------------------------------------------------------------------
+  const markets = event.context.tenant?.config?.channelSettings?.markets;
   const tag = cmsTagForSlug(args.alias);
   const failures: unknown[] = [];
   if (tag !== null) {
     try {
       const link = await getPageLinkByTag({ tag }, event);
       if (link !== null) {
-        const incomingClean = stripLocaleMarketPrefix(args.path);
-        const linkClean = stripLocaleMarketPrefix(link);
+        const incomingClean = stripLocaleMarketPrefix(args.path, markets);
+        const linkClean = stripLocaleMarketPrefix(link, markets);
         if (incomingClean !== linkClean && isSafeInternalPath(link)) {
           return { redirect: link };
         }
@@ -143,7 +144,7 @@ export async function resolveEntityUrl(
   // Recover in the locale/market the inbound path asked for. A prefix-less path
   // (the legacy test tenant in dev) has no prefix, so requested is null and the
   // canonical's own market/locale is kept (unchanged behaviour).
-  const requested = parseLocaleMarketPrefix(args.path) ?? undefined;
+  const requested = parseLocaleMarketPrefix(args.path, markets) ?? undefined;
 
   const order: EntityType[] = ['product', 'category', 'brand'];
   for (let i = 0; i < order.length; i++) {

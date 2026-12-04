@@ -116,6 +116,24 @@ describe('resolve-url.global middleware', () => {
     expect(mockAbortNavigation).not.toHaveBeenCalled();
   });
 
+  it('engages on a bare /l with no slug and 404s on a miss', async () => {
+    mockFetch.mockResolvedValue(null);
+
+    await resolveUrlMiddleware(createRoute({ path: '/se/sv/l' }));
+
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockAbortNavigation).toHaveBeenCalled();
+  });
+
+  it('no-ops when the first segment is no market', async () => {
+    const result = await resolveUrlMiddleware(
+      createRoute({ path: '/hejhej/sv/l/category-1' }),
+    );
+
+    expect(result).toBeUndefined();
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
   it('no-ops when only one leading 2-letter segment is present', async () => {
     const result = await resolveUrlMiddleware(
       createRoute({ path: '/se/l/category-1' }),
@@ -154,6 +172,22 @@ describe('resolve-url.global middleware', () => {
     });
     expect(result).toEqual(mockNavigateTo.mock.results[0]!.value);
     expect(mockAbortNavigation).not.toHaveBeenCalled();
+  });
+
+  it('engages on /l/ under a country-currency market', async () => {
+    mockFetch.mockResolvedValue({
+      type: 'category',
+      canonicalAppPath: '/dk-eur/sv/c/category-1',
+    });
+
+    await resolveUrlMiddleware(
+      createRoute({ path: '/dk-eur/sv/l/category-1' }),
+    );
+
+    expect(mockNavigateTo).toHaveBeenCalledWith('/dk-eur/sv/c/category-1', {
+      redirectCode: 301,
+      replace: true,
+    });
   });
 
   it('aborts with a 404 when /dc/ does not resolve (terminal miss)', async () => {
