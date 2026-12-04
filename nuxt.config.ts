@@ -163,7 +163,8 @@ export default defineNuxtConfig({
   fonts: {
     families: [
       { name: 'Geist', provider: 'fontsource', weights: [400, 500, 600, 700] },
-      { name: 'Hanuman', provider: 'google', weights: [400, 700] },
+      // Served by the tenant's Google Fonts link; self-hosting it too downloads it twice.
+      { name: 'Hanuman', provider: 'none' },
     ],
   },
 
