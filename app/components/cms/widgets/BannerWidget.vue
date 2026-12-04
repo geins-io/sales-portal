@@ -27,12 +27,14 @@ const mobileImage = computed(() =>
   widgetMobileImage(props.data.image, props.images),
 );
 const hasLink = computed(() => !!bannerHref.value);
-const { localePath } = useLocaleMarket();
+const { localePath, validMarkets } = useLocaleMarket();
 const currentHost = useRequestURL().host;
 
 // '' for a missing href and for an unsafe scheme: the banner renders unlinked.
 const bannerHref = computed(() =>
-  normalizeMenuUrl(props.data.image?.href, currentHost),
+  normalizeMenuUrl(props.data.image?.href, currentHost, undefined, [
+    ...validMarkets.value,
+  ]),
 );
 const hasOverlay = computed(
   () => props.data.text1 || props.data.text2 || props.data.buttonText,

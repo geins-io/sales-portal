@@ -8,14 +8,16 @@ const props = defineProps<{
   layout: string;
 }>();
 
-const { localePath } = useLocaleMarket();
+const { localePath, validMarkets } = useLocaleMarket();
 const currentHost = useRequestURL().host;
 
 // normalizeMenuUrl gives '' for a missing url and for an unsafe scheme. Such a
 // button would look clickable and lead nowhere, so it is left out.
 const linkedButtons = computed(() =>
   (props.data.buttons ?? []).flatMap((button) => {
-    const path = normalizeMenuUrl(button.url, currentHost);
+    const path = normalizeMenuUrl(button.url, currentHost, undefined, [
+      ...validMarkets.value,
+    ]);
     return path ? [{ text: button.buttonText, to: localePath(path) }] : [];
   }),
 );

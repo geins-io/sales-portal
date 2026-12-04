@@ -179,6 +179,7 @@ vi.mock('../../../app/composables/useLocaleMarket', () => ({
     localePath: (path: string) =>
       `/se/sv${path.startsWith('/') ? path : '/' + path}`,
     localeQuery: { value: {} },
+    validMarkets: { value: new Set(['se']) },
   }),
 }));
 vi.stubGlobal('useLocaleMarket', () => ({
@@ -187,6 +188,7 @@ vi.stubGlobal('useLocaleMarket', () => ({
   localePath: (path: string) =>
     `/se/sv${path.startsWith('/') ? path : '/' + path}`,
   localeQuery: { value: {} },
+  validMarkets: { value: new Set(['se']) },
 }));
 
 vi.stubGlobal(
@@ -304,6 +306,26 @@ describe('[...slug] page: entity-url fallback', () => {
     internalFetchMock.mockClear();
     mockUseFetch.mockClear();
   });
+
+  // On a prefixed route the slug comes without its prefix. `om-oss` has the
+  // shape of a `dk-eur` market and `vd` that of a locale.
+  it(
+    'reads a prefixed CMS slug shaped like a market and locale as content',
+    async () => {
+      mockCmsData.value = { containers: [] };
+      mockRoute.path = '/se/sv/om-oss/vd';
+      mockRoute.params = { slug: ['om-oss', 'vd'] };
+
+      await mountCatchAll();
+
+      const urls = mockUseFetch.mock.calls.map(([url]) =>
+        typeof url === 'function' ? (url as () => string)() : url,
+      );
+      expect(urls).toContain('/api/cms/page/vd');
+      expect(urls).not.toContain('/api/cms/page//');
+    },
+    MOUNT_TIMEOUT,
+  );
 
   it(
     'recovers a CMS miss by asking the resolver for the route path',

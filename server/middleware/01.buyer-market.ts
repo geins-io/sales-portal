@@ -1,6 +1,10 @@
-import { type BuyerMarketRef, listBuyerMarkets } from '../utils/buyer-market';
+import {
+  type BuyerMarketRef,
+  buyerMarketIdForAlias,
+  listBuyerMarkets,
+  routableBuyerAlias,
+} from '../utils/buyer-market';
 import { setMarketIdCookie } from '../utils/cookies';
-import { resolveMarketId } from '../utils/market-id';
 import { loadUserForToken } from '../utils/load-user';
 import { isPagePath } from '../utils/is-page-path';
 import { encodeRedirectPath } from '../utils/redirect-path';
@@ -14,8 +18,9 @@ import { getSessionToken } from '../utils/session';
  * on it, `market-id` and `resolvedLocaleMarket.marketId` narrowed to it (two
  * markets can share an alias). A URL whose alias has none (e.g. pasting
  * `/no/sv/portal` while bound to `se`) is redirected to the buyer's first
- * market. Without this, SSR runs against the wrong catalog and the first
- * paint shows empty / wrong-currency pages.
+ * market, under an alias the tenant lists, or not at all. Without this, SSR
+ * runs against the wrong catalog and the first paint shows empty /
+ * wrong-currency pages.
  *
  * Runs AFTER `00.locale-market.ts` (filename order), so `event.context.localeMarket`
  * has already been populated for prefixed URLs. Anonymous users (no session
@@ -80,7 +85,7 @@ export default defineEventHandler(async (event) => {
     tenant?: {
       id?: string;
       config?: {
-        channelSettings?: { channelId?: string };
+        channelSettings?: { channelId?: string; markets?: string[] };
       };
     };
   };
@@ -123,11 +128,11 @@ export default defineEventHandler(async (event) => {
   if (!markets || markets.length === 0) return;
 
   const resolved = event.context.resolvedLocaleMarket;
-  const marketId = resolveMarketId({
-    alias: urlMarket,
-    marketIdCookie: resolved?.marketId,
-    markets,
-    buyerMarketIds: markets.map((m) => m.id),
+  const channelMarkets = event.context.channelMarkets;
+  const marketId = buyerMarketIdForAlias(urlMarket, {
+    currentMarketId: resolved?.marketId,
+    buyerMarkets: markets,
+    channelMarkets,
   });
   if (marketId) {
     if (resolved && marketId !== resolved.marketId) {
@@ -138,9 +143,14 @@ export default defineEventHandler(async (event) => {
   }
 
   const target = markets[0]!;
+  const alias = routableBuyerAlias(target, {
+    tenantMarkets: ctx.tenant?.config?.channelSettings?.markets,
+    channelMarkets,
+  });
+  if (!alias) return;
   setMarketIdCookie(event, target.id);
   const segments = path.split('/').filter(Boolean);
   const rest = segments.slice(2).join('/');
-  const location = `/${target.alias}/${urlLocale}${rest ? '/' + rest : '/'}${query}`;
+  const location = `/${alias}/${urlLocale}${rest ? '/' + rest : '/'}${query}`;
   return sendRedirect(event, encodeRedirectPath(location), 302);
 });

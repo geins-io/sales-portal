@@ -344,3 +344,81 @@ describe('canonicalListRedirectTarget', () => {
     ).toBeNull();
   });
 });
+
+// Geins writes the market alias it was asked for (`dk-eur`) into canonicalUrl
+// when the account turns on `CurrencyUrls`, else the country alias (`dk`).
+describe('country-currency markets', () => {
+  const localizeDkEurSv = (path: string) => `/dk-eur/sv${path}`;
+
+  it.each(['/dk-eur/sv/material/epoxy', '/dk/sv/material/epoxy'])(
+    'builds a category path from %s without a doubled prefix',
+    (canonical) => {
+      expect(categoryPath(canonical)).toBe('/c/material/epoxy');
+    },
+  );
+
+  it('builds a product path from a country-currency canonical', () => {
+    expect(productPath('/dk-eur/sv/p/material/epoxy/x')).toBe(
+      '/p/material/epoxy/x',
+    );
+  });
+
+  it('maps a country-currency alternate', () => {
+    expect(alternateEntityPath('/dk-eur/en/l/kabel', 'category')).toBe(
+      '/dk-eur/en/c/kabel',
+    );
+  });
+
+  it('puts a country-currency market override on an alternate', () => {
+    expect(
+      alternateEntityPath('/dk/en/kabel', 'category', { market: 'dk-eur' }),
+    ).toBe('/dk-eur/en/c/kabel');
+  });
+
+  it('301s within /dk-eur/ when the canonical carries the country alias', () => {
+    expect(
+      canonicalListRedirectTarget(
+        '/dk/sv/material/grenror',
+        '/dk-eur/sv/c/grenror',
+        'category',
+        localizeDkEurSv,
+      ),
+    ).toBe('/dk-eur/sv/c/material/grenror');
+  });
+
+  it('does not 301 across countries', () => {
+    expect(
+      canonicalListRedirectTarget(
+        '/se/sv/material/grenror',
+        '/dk-eur/sv/c/grenror',
+        'category',
+        localizeDkEurSv,
+      ),
+    ).toBeNull();
+  });
+
+  // Market codes are free-form: only the part before a currency hyphen is a
+  // country, never the first two letters of another code.
+  it('does not 301 from an `eu` canonical on an `eur` market', () => {
+    expect(
+      canonicalListRedirectTarget(
+        '/eu/sv/material/grenror',
+        '/eur/sv/c/grenror',
+        'category',
+        (path) => `/eur/sv${path}`,
+      ),
+    ).toBeNull();
+  });
+
+  it('strips only a whole prefix at the start', () => {
+    expect(categoryPath('/dk-eur/sv')).toBe('/c');
+    expect(categoryPath('/se/sve/x')).toBe('/c/se/sve/x');
+    expect(categoryPath('/x/se/sv/a')).toBe('/c/x/se/sv/a');
+  });
+
+  it('maps no alternate whose own market is malformed', () => {
+    expect(
+      alternateEntityPath('/hejhej/en/x', 'product', { market: 'dk-eur' }),
+    ).toBeNull();
+  });
+});

@@ -573,4 +573,48 @@ describe('useLocaleMarket', () => {
       expect(validMarkets.value).toEqual(new Set());
     });
   });
+
+  describe('with a country-currency market', () => {
+    beforeEach(() => {
+      mockAvailableMarkets.value = ['dk', 'dk-eur'];
+      mockMarketCookieValue.value = 'dk';
+      mockRouteFullPath.value = '/dk-eur/sv/c/kategori';
+    });
+
+    it('takes the market from the route, not the cookie', () => {
+      const { currentMarket } = useLocaleMarket();
+      expect(currentMarket.value).toBe('dk-eur');
+    });
+
+    it('prefixes links with it', () => {
+      const { localePath } = useLocaleMarket();
+      expect(localePath('/c/x')).toBe('/dk-eur/sv/c/x');
+    });
+
+    it('keeps an already prefixed link', () => {
+      const { localePath } = useLocaleMarket();
+      expect(localePath('/dk-eur/en/c/x')).toBe('/dk-eur/en/c/x');
+    });
+
+    // `om-oss` has the country-currency shape but is not a listed market.
+    it('prefixes a path whose first segment only looks like a market', () => {
+      const { localePath } = useLocaleMarket();
+      expect(localePath('/om-oss/en')).toBe('/dk-eur/sv/om-oss/en');
+    });
+
+    it('keeps it when switching language', async () => {
+      const { switchLocale } = useLocaleMarket();
+      await switchLocale('en');
+      expect(mockNavigateTo).toHaveBeenCalledWith('/dk-eur/en/c/kategori', {
+        external: true,
+      });
+    });
+
+    it('strips it before the tenant markets have loaded', () => {
+      mockAvailableMarkets.value = [];
+      mockAvailableLocales.value = [];
+      const { getCleanPath } = useLocaleMarket();
+      expect(getCleanPath()).toBe('/c/kategori');
+    });
+  });
 });

@@ -23,6 +23,12 @@ describe('hasUrlLocalePrefix', () => {
     );
   });
 
+  it('detects a country-currency market in the path', () => {
+    expect(hasUrlLocalePrefix({ params: {}, path: '/dk-eur/sv/c/x' })).toBe(
+      true,
+    );
+  });
+
   it('returns false for the bare root', () => {
     expect(hasUrlLocalePrefix({ params: {}, path: '/' })).toBe(false);
   });

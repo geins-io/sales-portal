@@ -5,11 +5,12 @@ import { ROUTE_PATHS } from '#shared/constants/route-paths';
 
 // Prefixes the path as given, so '' and '/' stay apart.
 const localePath = (path: string) => `/se/sv${path}`;
+const validMarkets = { value: new Set(['se']) };
 
 vi.mock('../../app/composables/useLocaleMarket', () => ({
-  useLocaleMarket: () => ({ localePath }),
+  useLocaleMarket: () => ({ localePath, validMarkets }),
 }));
-vi.stubGlobal('useLocaleMarket', () => ({ localePath }));
+vi.stubGlobal('useLocaleMarket', () => ({ localePath, validMarkets }));
 const requestUrl = () => new URL('https://shop.example.com/x');
 vi.mock('#app/composables/url', () => ({ useRequestURL: requestUrl }));
 vi.stubGlobal('useRequestURL', requestUrl);
@@ -32,6 +33,20 @@ describe('useHeaderMenuLinks', () => {
       target: undefined,
       rel: undefined,
     });
+  });
+
+  it('keeps a free-text link shaped like a market and locale whole', () => {
+    expect(linkAttrs(item({ canonicalUrl: '/om-oss/vd/karriar' })).to).toBe(
+      '/se/sv/om-oss/vd/karriar',
+    );
+  });
+
+  it('routes an untyped category canonical as a category', () => {
+    const link = item({
+      canonicalUrl: '/se/sv/material/grenror',
+      type: 'category',
+    });
+    expect(linkAttrs(link).to).toBe('/se/sv/c/material/grenror');
   });
 
   it('treats an absolute link to this host as internal', () => {

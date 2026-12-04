@@ -7,6 +7,7 @@ import { sendPageLocaleWithApiCalls } from '../utils/page-locale-fetch';
 import { resolveMarketId } from '../utils/market-id';
 import {
   interpretLocaleMarketPrefix,
+  isMarketSegment,
   resolvableLocaleCodes,
   resolveLocaleMarket,
 } from '#shared/utils/locale-market';
@@ -139,7 +140,7 @@ function passThroughWithoutTenantLists(
   query: string,
 ): unknown {
   const [first, second] = segments;
-  if (first && second && isTwoLetterCode(first) && isTwoLetterCode(second)) {
+  if (first && second && isMarketSegment(first) && isTwoLetterCode(second)) {
     adoptPageLocaleMarket(event, first, second);
     event.context.localeMarket = { market: first, locale: second };
     return;
@@ -270,7 +271,7 @@ function resolveDefaultMarketLocale(event: import('h3').H3Event): {
   const configLocale = channelSettings?.defaultLocale;
 
   const market =
-    marketCookie && isTwoLetterCode(marketCookie)
+    marketCookie && isMarketSegment(marketCookie, channelSettings?.markets)
       ? marketCookie
       : configMarket || 'se';
   const locale =

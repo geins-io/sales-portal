@@ -19,10 +19,14 @@ import type { ContentPageType } from '#shared/types/cms';
 import { CMS_MENUS, CMS_TAGS } from '#shared/constants/cms';
 
 const route = useRoute();
+const { localePath, localeQuery, validMarkets } = useLocaleMarket();
 
+// On a prefixed route the slug is already without its prefix; checking the
+// tenant's markets keeps a slug such as `om-oss/vd` from reading as one.
 const normalizedPath = computed(() =>
   stripLocaleMarketPrefix(
     normalizeSlugToPath(route.params.slug as string | string[] | undefined),
+    [...validMarkets.value],
   ),
 );
 
@@ -34,7 +38,6 @@ const pageSlug = computed(() => {
   return segments[segments.length - 1] ?? '/';
 });
 
-const { localePath, localeQuery } = useLocaleMarket();
 const { settle } = useEntityUrlRecovery();
 
 const {

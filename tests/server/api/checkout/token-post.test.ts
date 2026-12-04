@@ -230,6 +230,40 @@ describe('POST /api/checkout/token', () => {
     expect(options.redirectUrls?.terms).toBeUndefined();
   });
 
+  it('returns to a country-currency market the tenant lists', async () => {
+    mockCookies.market = 'dk-eur';
+    const event = makeMockEvent({
+      body: { cartId: 'cart-dk-eur' },
+      tenantConfig: { channelSettings: { markets: ['dk', 'dk-eur'] } },
+    });
+    const { default: handler } =
+      await import('../../../../server/api/checkout/token.post');
+    await handler(event);
+
+    const [options] = mockCreateToken.mock.calls[0] as [
+      import('@geins/types').GenerateCheckoutTokenOptions,
+    ];
+    expect(options.redirectUrls?.continue).toBe(
+      'http://localhost:3000/dk-eur/sv/',
+    );
+  });
+
+  it('omits the prefix for a market cookie the tenant does not list', async () => {
+    mockCookies.market = 'se';
+    const event = makeMockEvent({
+      body: { cartId: 'cart-unlisted' },
+      tenantConfig: { channelSettings: { markets: ['dk', 'dk-eur'] } },
+    });
+    const { default: handler } =
+      await import('../../../../server/api/checkout/token.post');
+    await handler(event);
+
+    const [options] = mockCreateToken.mock.calls[0] as [
+      import('@geins/types').GenerateCheckoutTokenOptions,
+    ];
+    expect(options.redirectUrls?.continue).toBe('http://localhost:3000/');
+  });
+
   it('omits locale/market prefix when cookies are missing or invalid', async () => {
     mockCookies.market = undefined;
     mockCookies.locale = undefined;

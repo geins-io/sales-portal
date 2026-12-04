@@ -198,3 +198,27 @@ describe('a channel whose markets share an alias', () => {
     expect(markets).toEqual(['SE|SEK', 'DK|SEK']);
   });
 });
+
+describe('a channel with a country-currency market', () => {
+  const dkEvent = {
+    context: {
+      tenant: {
+        config: {
+          channelSettings: { markets: ['dk', 'dk-eur'], locales: ['sv-SE'] },
+        },
+      },
+    },
+  } as unknown as H3Event;
+
+  it.each(['/dk-eur/sv/c/epoxy', '/dk/sv/c/epoxy'])(
+    'publishes /dk-eur/ without a doubled prefix from %s',
+    async (canonicalUrl) => {
+      treePerLanguage({ 'sv-SE': [{ ...CATEGORY, canonicalUrl }] });
+
+      const locs = (await handler(dkEvent)).map((e) => e.loc);
+
+      expect(locs).toContain('/dk-eur/sv/c/epoxy');
+      expect(locs.filter((loc) => loc.split('/').length > 5)).toEqual([]);
+    },
+  );
+});

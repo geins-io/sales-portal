@@ -25,12 +25,14 @@ vi.mock('../../app/composables/useLocaleMarket', () => ({
   useLocaleMarket: () => ({
     localeQuery: computed(() => ({ locale: 'sv', market: 'se' })),
     localePath: localePathMock,
+    validMarkets: computed(() => new Set(['se'])),
   }),
 }));
 
 vi.stubGlobal('useLocaleMarket', () => ({
   localeQuery: computed(() => ({ locale: 'sv', market: 'se' })),
   localePath: localePathMock,
+  validMarkets: computed(() => new Set(['se'])),
 }));
 
 vi.stubGlobal('useRequestURL', () => ({ host: 'example.com' }));

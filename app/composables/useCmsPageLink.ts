@@ -18,7 +18,7 @@ import { isSafeInternalPath } from '#shared/utils/redirect';
  * rather than rendered as hrefless anchors.
  */
 export function useCmsPageLink(tag: string) {
-  const { localeQuery, localePath } = useLocaleMarket();
+  const { localeQuery, localePath, validMarkets } = useLocaleMarket();
   const currentHost = computed(() => useRequestURL().host);
 
   const { data, error } = useFetch<{ url: string | null }>(
@@ -40,7 +40,9 @@ export function useCmsPageLink(tag: string) {
       // Strip the Geins market/locale prefix (and any type indicator) the same
       // way LayoutHeaderNav does, then let localePath re-apply the current prefix.
       // Example: /se/sv/kontakt -> /kontakt -> localePath -> /<market>/<locale>/kontakt
-      const path = normalizeMenuUrl(resolved, currentHost.value);
+      const path = normalizeMenuUrl(resolved, currentHost.value, undefined, [
+        ...validMarkets.value,
+      ]);
       if (isSafeInternalPath(path)) return localePath(path);
     }
     return undefined;

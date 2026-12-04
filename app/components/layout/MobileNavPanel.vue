@@ -29,7 +29,7 @@ const route = useRoute();
 // only account + auth links" when the tenant hasn't configured.
 const { menu } = useCmsMenuData(CMS_MENUS.MOBILE_DRAWER);
 const currentHost = computed(() => useRequestURL().host);
-const { localePath } = useLocaleMarket();
+const { localePath, validMarkets } = useLocaleMarket();
 const { logout } = useLogout();
 
 const visibleItems = computed(() => getVisibleItems(menu.value?.menuItems));
@@ -39,7 +39,12 @@ function visibleChildren(item: MenuItemType): MenuItemType[] {
 }
 
 function isExternal(item: MenuItemType): boolean {
-  const url = normalizeMenuUrl(item.canonicalUrl, currentHost.value);
+  const url = normalizeMenuUrl(
+    item.canonicalUrl,
+    currentHost.value,
+    undefined,
+    [...validMarkets.value],
+  );
   return isExternalUrl(url, currentHost.value) || !!item.targetBlank;
 }
 
@@ -48,7 +53,9 @@ function linkTag(item: MenuItemType) {
 }
 
 function linkAttrs(item: MenuItemType): Record<string, string | undefined> {
-  let url = normalizeMenuUrl(item.canonicalUrl, currentHost.value, item.type);
+  let url = normalizeMenuUrl(item.canonicalUrl, currentHost.value, item.type, [
+    ...validMarkets.value,
+  ]);
   const ext = isExternal(item);
   if (!ext) url = addCategoryPrefix(url, item);
   const href = ext ? url || '/' : localePath(url || '/');

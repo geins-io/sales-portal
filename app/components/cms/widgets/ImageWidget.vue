@@ -24,12 +24,14 @@ const mobileImage = computed(() =>
   widgetMobileImage(props.data.image, props.images),
 );
 const currentHost = useRequestURL().host;
+const { localePath, validMarkets } = useLocaleMarket();
 // '' for a missing href and for an unsafe scheme: the image renders unlinked.
 const linkPath = computed(() =>
-  normalizeMenuUrl(props.data.image?.href, currentHost),
+  normalizeMenuUrl(props.data.image?.href, currentHost, undefined, [
+    ...validMarkets.value,
+  ]),
 );
 const hasLink = computed(() => !!linkPath.value);
-const { localePath } = useLocaleMarket();
 </script>
 
 <template>

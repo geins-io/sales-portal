@@ -1,8 +1,10 @@
 import type { H3Event } from 'h3';
 import {
   type BuyerMarketResolution,
+  buyerMarketIdForAlias,
   listBuyerMarkets,
   NO_MARKET_MOVE,
+  routableBuyerAlias,
 } from './buyer-market';
 import {
   getMarketCookie,
@@ -12,7 +14,6 @@ import {
 } from './cookies';
 import * as userService from '../services/user';
 import { logger } from './logger';
-import { resolveMarketId } from './market-id';
 
 /**
  * Resolve and persist the market a signed-in buyer lands on, from their own
@@ -22,8 +23,9 @@ import { resolveMarketId } from './market-id';
  *
  * The buyer stays on the current market when it is theirs. Otherwise they
  * move to their first market of the current alias, else to their first
- * market. `market` and `marketId` are returned only on a move, so the client
- * reloads only then. Fails open: an unreadable or empty list moves nobody.
+ * market, under an alias the tenant lists; with none, they stay. `market`
+ * and `marketId` are returned only on a move, so the client reloads only
+ * then. Fails open: an unreadable or empty list moves nobody.
  */
 export async function resolveBuyerMarket(
   event: H3Event,
@@ -49,18 +51,25 @@ export async function resolveBuyerMarket(
 
   const ids = markets.map((m) => m.id);
   const stay = { ...NO_MARKET_MOVE, markets: ids };
+  const channelMarkets = event.context?.channelMarkets;
   const inAlias = alias
-    ? resolveMarketId({
-        alias,
-        marketIdCookie: currentId,
-        markets,
-        buyerMarketIds: ids,
+    ? buyerMarketIdForAlias(alias, {
+        currentMarketId: currentId,
+        buyerMarkets: markets,
+        channelMarkets,
       })
     : null;
   if (inAlias && inAlias === currentId) return stay;
 
   const target = inAlias ? markets.find((m) => m.id === inAlias)! : markets[0]!;
+  const targetAlias = inAlias
+    ? alias!
+    : routableBuyerAlias(target, {
+        tenantMarkets: event.context?.tenant?.config?.channelSettings?.markets,
+        channelMarkets,
+      });
+  if (!targetAlias) return stay;
   setMarketIdCookie(event, target.id);
-  if (target.alias !== alias) setMarketCookie(event, target.alias);
-  return { market: target.alias, marketId: target.id, markets: ids };
+  if (targetAlias !== alias) setMarketCookie(event, targetAlias);
+  return { market: targetAlias, marketId: target.id, markets: ids };
 }

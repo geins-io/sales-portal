@@ -510,3 +510,187 @@ describe('server/middleware/01.buyer-market', () => {
     expect(sendRedirectMock).not.toHaveBeenCalled();
   });
 });
+
+// While the Merchant API moves to one alias per market (`dk`, `dk-eur`), the
+// buyer's list, the channel markets and the tenant config can disagree on a
+// market's alias. The guard must neither send the buyer away from a URL that
+// already renders their market, nor to an alias middleware 00 rejects: 00
+// would send them back, and the two would redirect in a circle.
+describe('01.buyer-market while aliases change', () => {
+  const channel = (pairs: Array<[string, string]>) =>
+    pairs.map(([id, alias]) => ({
+      id,
+      alias,
+      countryCode: 'DK',
+      countryName: null,
+      currencyCode: id.split('|')[1]!,
+    }));
+
+  function driftEvent(opts: {
+    path: string;
+    market: string;
+    marketId?: string;
+    markets: string[];
+    channelMarkets?: ReturnType<typeof channel>;
+  }): H3Event {
+    const event = makeEvent({
+      authCookie: 'tok',
+      path: opts.path,
+      localeMarket: { market: opts.market, locale: 'sv' },
+      marketId: opts.marketId,
+    });
+    const ctx = event.context as unknown as {
+      tenant: { config: { channelSettings: Record<string, unknown> } };
+      channelMarkets?: unknown;
+    };
+    ctx.tenant.config.channelSettings.markets = opts.markets;
+    ctx.channelMarkets = opts.channelMarkets;
+    return event;
+  }
+
+  const buyerOn = (markets: Array<{ id: string; alias: string }>) => ({
+    availableChannels: [{ channelId: '1|se', availableMarkets: markets }],
+  });
+
+  beforeEach(() => {
+    vi.resetModules();
+    getCookieMock.mockReset();
+    getHeaderMock.mockReset();
+    sendRedirectMock.mockReset();
+    setCookieMock.mockReset();
+    loadUserMock.mockReset();
+  });
+
+  it('renders the buyer market on a URL whose alias the channel gives it', async () => {
+    loadUserMock.mockResolvedValue(
+      buyerOn([{ id: 'DK|EUR', alias: 'dk-eur' }]),
+    );
+    const handler = await importHandler();
+    const event = driftEvent({
+      path: '/dk/sv/portal',
+      market: 'dk',
+      marketId: 'DK|DKK',
+      markets: ['dk'],
+      channelMarkets: channel([
+        ['DK|DKK', 'dk'],
+        ['DK|EUR', 'dk'],
+      ]),
+    });
+
+    await handler(event);
+
+    expect(sendRedirectMock).not.toHaveBeenCalled();
+    expect(marketIdWrites()).toEqual(['DK|EUR']);
+    expect(
+      (
+        event.context as unknown as {
+          resolvedLocaleMarket: { marketId: string };
+        }
+      ).resolvedLocaleMarket.marketId,
+    ).toBe('DK|EUR');
+  });
+
+  it('redirects to the alias the tenant lists, not the buyer list one', async () => {
+    loadUserMock.mockResolvedValue(
+      buyerOn([{ id: 'DK|EUR', alias: 'dk-eur' }]),
+    );
+    const handler = await importHandler();
+
+    await handler(
+      driftEvent({
+        path: '/se/sv/portal',
+        market: 'se',
+        markets: ['se', 'dk'],
+        channelMarkets: channel([
+          ['SE|SEK', 'se'],
+          ['DK|EUR', 'dk'],
+        ]),
+      }),
+    );
+
+    expect(sendRedirectMock).toHaveBeenCalledWith(
+      expect.anything(),
+      '/dk/sv/portal',
+      302,
+    );
+  });
+
+  it('does not redirect to an alias the tenant does not list', async () => {
+    loadUserMock.mockResolvedValue(
+      buyerOn([{ id: 'DK|EUR', alias: 'dk-eur' }]),
+    );
+    const handler = await importHandler();
+
+    await handler(
+      driftEvent({
+        path: '/se/sv/portal',
+        market: 'se',
+        markets: ['se', 'dk'],
+      }),
+    );
+
+    expect(sendRedirectMock).not.toHaveBeenCalled();
+  });
+
+  it('redirects to dk-eur once the tenant lists it', async () => {
+    loadUserMock.mockResolvedValue(
+      buyerOn([{ id: 'DK|EUR', alias: 'dk-eur' }]),
+    );
+    const handler = await importHandler();
+
+    await handler(
+      driftEvent({
+        path: '/se/sv/portal',
+        market: 'se',
+        markets: ['se', 'dk', 'dk-eur'],
+      }),
+    );
+
+    expect(sendRedirectMock).toHaveBeenCalledWith(
+      expect.anything(),
+      '/dk-eur/sv/portal',
+      302,
+    );
+  });
+
+  it('renders a buyer whose own list still has the old alias on dk-eur', async () => {
+    loadUserMock.mockResolvedValue(buyerOn([{ id: 'DK|EUR', alias: 'dk' }]));
+    const handler = await importHandler();
+
+    await handler(
+      driftEvent({
+        path: '/dk-eur/sv/portal',
+        market: 'dk-eur',
+        marketId: 'DK|EUR',
+        markets: ['dk', 'dk-eur'],
+        channelMarkets: channel([
+          ['DK|DKK', 'dk'],
+          ['DK|EUR', 'dk-eur'],
+        ]),
+      }),
+    );
+
+    expect(sendRedirectMock).not.toHaveBeenCalled();
+  });
+
+  it('does not redirect to a channel alias the tenant does not list', async () => {
+    loadUserMock.mockResolvedValue(
+      buyerOn([{ id: 'DK|EUR', alias: 'dk-eur' }]),
+    );
+    const handler = await importHandler();
+
+    await handler(
+      driftEvent({
+        path: '/se/sv/portal',
+        market: 'se',
+        markets: ['se'],
+        channelMarkets: channel([
+          ['SE|SEK', 'se'],
+          ['DK|EUR', 'dk'],
+        ]),
+      }),
+    );
+
+    expect(sendRedirectMock).not.toHaveBeenCalled();
+  });
+});

@@ -1,7 +1,10 @@
 import type { MenuItemType } from '../types/cms';
 import type { TenantConfig } from '../types/tenant-config';
 import { ROUTE_PATHS } from '../constants/route-paths';
-import { SUPPORTED_LOCALE_CODES } from '../utils/locale-market';
+import {
+  SUPPORTED_LOCALE_CODES,
+  isMarketSegment,
+} from '../utils/locale-market';
 
 /**
  * Geins type indicator → our route prefix mapping.
@@ -20,6 +23,15 @@ const GEINS_TYPE_MAP: Record<string, string> = {
   s: ROUTE_PATHS.search, // /s/ → /s/
   dc: ROUTE_PATHS.discountCampaign, // /dc/ → /dc/
 };
+
+/**
+ * A two-letter market is a prefix by shape, as it always was. A `dk-eur` is one
+ * only when `markets` lists it: free text such as `/om-oss/vd` has that shape.
+ */
+function isGeinsMarket(segment: string, markets?: readonly string[]): boolean {
+  const market = segment.toLowerCase();
+  return /^[a-z]{2}$/.test(market) || isMarketSegment(market, markets);
+}
 
 /**
  * Strip Geins market/locale prefix from a path and convert type indicators
@@ -46,16 +58,23 @@ const GEINS_TYPE_MAP: Record<string, string> = {
  * unambiguous, so `itemType` does not override those. Without this, a brand link's alias
  * gets looked up as a category (which the /c/ page assumes unconditionally
  * — see app/pages/c/[...category].vue) and returns zero products.
+ *
+ * `markets` is the tenant's market list; without it a free-text link shaped
+ * like `/om-oss/vd/...` is read as prefixed.
  */
-export function stripGeinsPrefix(path: string, itemType?: string): string {
-  // Pattern 1: /xx/xx-yy/ or /xx/xx/ prefix (market + locale)
-  // Then optionally a type indicator (1-2 chars) followed by /
+export function stripGeinsPrefix(
+  path: string,
+  itemType?: string,
+  markets?: readonly string[],
+): string {
+  // Pattern 1: /{market}/{locale}/ prefix, the market `xx` or `xx-yyy`, the
+  // locale `xx` or `xx-yy`. Then optionally a type indicator (1-2 chars) and /
   const fullMatch = path.match(
-    /^\/[a-z]{2}\/[a-z]{2}(?:-[a-z]{2})?(?:\/(dc|[a-z])(?=\/))?(\/.*)$/i,
+    /^\/([a-z]{2}(?:-[a-z]{3})?)\/[a-z]{2}(?:-[a-z]{2})?(?:\/(dc|[a-z])(?=\/))?(\/.*)$/i,
   );
-  if (fullMatch) {
-    const typeIndicator = fullMatch[1];
-    const remainder = fullMatch[2]!;
+  if (fullMatch && isGeinsMarket(fullMatch[1]!, markets)) {
+    const typeIndicator = fullMatch[2];
+    const remainder = fullMatch[3]!;
 
     if (typeIndicator) {
       const indicator = typeIndicator.toLowerCase();
@@ -110,12 +129,14 @@ const DANGEROUS_SCHEME_RE = /^\s*(javascript|data|vbscript|file):/i;
  * Any other scheme returns '' so the link consumers fall back to '/'.
  *
  * `itemType` (e.g. a menu item's own `type: 'brand'`) overrides the
- * URL-based prefix guess — see stripGeinsPrefix's comment for why.
+ * URL-based prefix guess, and `markets` keeps free text whole — see
+ * stripGeinsPrefix's comment for both.
  */
 export function normalizeMenuUrl(
   canonicalUrl: string | undefined | null,
   currentHost?: string,
   itemType?: string,
+  markets?: readonly string[],
 ): string {
   if (!canonicalUrl) return '';
 
@@ -150,7 +171,7 @@ export function normalizeMenuUrl(
     }
   }
 
-  return stripGeinsPrefix(path, itemType);
+  return stripGeinsPrefix(path, itemType, markets);
 }
 
 /**

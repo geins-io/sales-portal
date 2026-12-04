@@ -67,3 +67,17 @@ describe('hreflangFor', () => {
     expect(hreflangFor('sv', 'SE', locales)).toBe('sv-SE');
   });
 });
+
+describe('hreflangFor with a country-currency market', () => {
+  const locales = ['sv-SE', 'en-GB'];
+
+  it('takes the region from the country part', () => {
+    expect(hreflangFor('sv', 'dk-eur', locales)).toBe('sv-DK');
+  });
+
+  // Market codes are free-form: never read a region from the first two letters.
+  it('does not read a region out of a non-country code', () => {
+    expect(hreflangFor('sv', 'row', locales)).toBe('sv-SE');
+    expect(hreflangFor('sv', 'eur', locales)).toBe('sv-SE');
+  });
+});
