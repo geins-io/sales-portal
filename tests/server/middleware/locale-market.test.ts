@@ -848,3 +848,71 @@ describe('00.locale-market: the market id', () => {
     });
   });
 });
+
+describe('00.locale-market with a country-currency market', () => {
+  const TENANT = {
+    locale: 'sv-SE',
+    market: 'dk',
+    availableLocales: ['sv-SE', 'en-GB'],
+    availableMarkets: ['dk', 'dk-eur'],
+  };
+
+  it('accepts a listed dk-eur prefix', () => {
+    const event = makeEvent('/dk-eur/sv/c/x', TENANT);
+    handler(event);
+    expect(sendRedirectMock).not.toHaveBeenCalled();
+    expect(event.context.localeMarket).toEqual({
+      market: 'dk-eur',
+      locale: 'sv',
+    });
+  });
+
+  it('prefixes an unprefixed URL with a listed dk-eur cookie', () => {
+    getCookieMock.mockImplementation((_e, name) =>
+      name === 'market' ? 'dk-eur' : undefined,
+    );
+    handler(makeEvent('/c/x', TENANT));
+    expect(sendRedirectMock).toHaveBeenCalledWith(
+      expect.anything(),
+      '/dk-eur/sv/c/x',
+      302,
+    );
+  });
+
+  it('ignores a market cookie the tenant does not list', () => {
+    getCookieMock.mockImplementation((_e, name) =>
+      name === 'market' ? 'se-eur' : undefined,
+    );
+    handler(makeEvent('/c/x', TENANT));
+    expect(sendRedirectMock).toHaveBeenCalledWith(
+      expect.anything(),
+      '/dk/sv/c/x',
+      301,
+    );
+  });
+
+  it('keeps a bare slug shaped like a market as content', () => {
+    handler(makeEvent('/om-oss', TENANT));
+    expect(sendRedirectMock).toHaveBeenCalledWith(
+      expect.anything(),
+      '/dk/sv/om-oss',
+      302,
+    );
+  });
+
+  it('passes a dk-eur prefix through for a tenant without lists', () => {
+    const event = makeEvent('/dk-eur/sv/c/x', { locale: 'sv-SE' });
+    handler(event);
+    expect(sendRedirectMock).not.toHaveBeenCalled();
+    expect(event.context.localeMarket).toEqual({
+      market: 'dk-eur',
+      locale: 'sv',
+    });
+  });
+
+  it('adopts no prefix that is no market for a tenant without lists', () => {
+    const event = makeEvent('/hejhej/sv/c/x', { locale: 'sv-SE' });
+    handler(event);
+    expect(event.context.localeMarket).toBeUndefined();
+  });
+});

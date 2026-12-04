@@ -27,6 +27,7 @@
  */
 
 import type { ResolvedEntityUrl } from '~~/server/services/url-resolver';
+import { hasLocaleMarketPrefix } from '#shared/utils/locale-market';
 import { isSafeInternalPath } from '#shared/utils/redirect';
 import { internalFetch } from '~/utils/internal-fetch';
 
@@ -41,11 +42,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
 
   // Fast path-shape guard (zero network). Bail unless the path is under
   // /{market}/{locale}/{prefix}/... AND {prefix} is a wrong shape.
-  if (
-    segments.length < 3 ||
-    !/^[a-z]{2}$/.test(segments[0]!) ||
-    !/^[a-z]{2}$/.test(segments[1]!)
-  ) {
+  if (segments.length < 3 || !hasLocaleMarketPrefix(to.path)) {
     return;
   }
 

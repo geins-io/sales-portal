@@ -34,6 +34,7 @@ vi.mock('../../../app/composables/useLocaleMarket', () => ({
   useLocaleMarket: () => ({
     currentLocale: mockCurrentLocale,
     localePath: mockLocalePath,
+    validMarkets: { value: new Set(['se']) },
   }),
 }));
 

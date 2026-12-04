@@ -173,12 +173,14 @@ const bannerGradient = computed(
     props.data.gradientOverlay !== 'false',
 );
 
-const { localePath } = useLocaleMarket();
+const { localePath, validMarkets } = useLocaleMarket();
 const currentHost = useRequestURL().host;
 
 /** '' when the url is missing or its scheme is unsafe: the content renders unlinked. */
 function linkTo(url: string | undefined): string {
-  const path = normalizeMenuUrl(url, currentHost);
+  const path = normalizeMenuUrl(url, currentHost, undefined, [
+    ...validMarkets.value,
+  ]);
   return path ? localePath(path) : '';
 }
 

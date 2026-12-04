@@ -57,6 +57,15 @@ describe('ButtonsWidget', () => {
     expect(wrapper.find('a').attributes('href')).toBe('/se/en/c/verktyg');
   });
 
+  it('keeps a free-text link shaped like a market and locale whole', () => {
+    const wrapper = mountComponent(ButtonsWidget, {
+      props: makeProps([{ buttonText: 'Careers', url: '/om-oss/vd/karriar' }]),
+    });
+    expect(wrapper.find('a').attributes('href')).toBe(
+      '/se/en/om-oss/vd/karriar',
+    );
+  });
+
   it('links an external url as it is, with no locale prefix', () => {
     const wrapper = mountComponent(ButtonsWidget, {
       props: makeProps([

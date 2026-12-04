@@ -7,6 +7,9 @@ import {
   extractShortLocales,
   resolveLocaleMarket,
   swapMarketInPath,
+  interpretLocaleMarketPrefix,
+  isMarketSegment,
+  marketCountryPart,
 } from '../../../shared/utils/locale-market';
 
 describe('hasLocaleMarketPrefix', () => {
@@ -387,5 +390,127 @@ describe('locale-market parsing — path with UUID segment', () => {
     expect(resolved.locale).toBe('sv');
     expect(resolved.localeBcp47).toBe('sv-SE');
     expect(corrected).toBe(false);
+  });
+});
+
+// A channel can hold more than one market per country: the first keeps the
+// country code (`dk`), the others are `country-currency` (`dk-eur`).
+describe('isMarketSegment', () => {
+  it.each(['se', 'dk', 'dk-eur'])('accepts %s by shape', (segment) => {
+    expect(isMarketSegment(segment)).toBe(true);
+  });
+
+  it.each([
+    '',
+    'd',
+    'swe',
+    'dk-eu',
+    'dk-euro',
+    'DK',
+    'dk-EUR',
+    'row',
+    'dk_eur',
+  ])('rejects %j by shape', (segment) => {
+    expect(isMarketSegment(segment)).toBe(false);
+  });
+
+  it('checks membership when the list is given', () => {
+    expect(isMarketSegment('dk-eur', ['dk', 'dk-eur'])).toBe(true);
+    expect(isMarketSegment('se-eur', ['dk', 'dk-eur'])).toBe(false);
+    expect(isMarketSegment('se', ['dk', 'dk-eur'])).toBe(false);
+  });
+
+  it('accepts a listed market of any shape', () => {
+    expect(isMarketSegment('row', ['row'])).toBe(true);
+  });
+
+  it('falls back to the shape when the list is empty', () => {
+    expect(isMarketSegment('dk-eur', [])).toBe(true);
+    expect(isMarketSegment('row', [])).toBe(false);
+  });
+});
+
+describe('marketCountryPart', () => {
+  it('is the part before the hyphen of a country-currency alias', () => {
+    expect(marketCountryPart('dk-eur')).toBe('dk');
+  });
+
+  it.each(['dk', 'row', 'eu', 'eur', 'dk-euro', 'swe-eur'])(
+    'is the whole alias for %s',
+    (alias) => {
+      expect(marketCountryPart(alias)).toBe(alias);
+    },
+  );
+});
+
+describe('locale-market prefix with a country-currency market', () => {
+  it('parses /dk-eur/sv/c/x', () => {
+    expect(parseLocaleMarketPrefix('/dk-eur/sv/c/x')).toEqual({
+      market: 'dk-eur',
+      locale: 'sv',
+    });
+    expect(hasLocaleMarketPrefix('/dk-eur/sv/')).toBe(true);
+  });
+
+  it('strips /dk-eur/sv', () => {
+    expect(stripLocaleMarketPrefix('/dk-eur/sv/c/x')).toBe('/c/x');
+    expect(stripLocaleMarketPrefix('/dk-eur/sv')).toBe('/');
+  });
+
+  it('keeps a locale segment to two letters', () => {
+    expect(parseLocaleMarketPrefix('/dk-eur/sv-se/x')).toBeNull();
+    expect(stripLocaleMarketPrefix('/dk/dk-eur/x')).toBe('/dk/dk-eur/x');
+  });
+
+  it('checks membership when the market list is given', () => {
+    expect(hasLocaleMarketPrefix('/dk-eur/sv/x', ['dk', 'dk-eur'])).toBe(true);
+    expect(hasLocaleMarketPrefix('/om-oss/sv/x', ['dk', 'dk-eur'])).toBe(false);
+    expect(stripLocaleMarketPrefix('/om-oss/sv/x', ['dk'])).toBe(
+      '/om-oss/sv/x',
+    );
+    expect(parseLocaleMarketPrefix('/se/sv/x', [])).toEqual({
+      market: 'se',
+      locale: 'sv',
+    });
+  });
+});
+
+describe('interpretLocaleMarketPrefix', () => {
+  const known = { markets: ['dk', 'dk-eur'], locales: ['sv', 'en'] };
+
+  it('reads a listed country-currency market', () => {
+    expect(
+      interpretLocaleMarketPrefix(['dk-eur', 'sv', 'c', 'x'], known),
+    ).toEqual({
+      market: 'dk-eur',
+      locale: 'sv',
+      content: ['c', 'x'],
+      attemptedPrefix: true,
+    });
+  });
+
+  it('reads an unlisted country-currency market before a locale as a botched market', () => {
+    expect(interpretLocaleMarketPrefix(['se-eur', 'sv'], known)).toEqual({
+      market: null,
+      locale: 'sv',
+      content: [],
+      attemptedPrefix: true,
+    });
+  });
+
+  // `om-oss` has the country-currency shape; a bare slug must stay content.
+  it('keeps an unlisted country-currency shaped slug as content', () => {
+    expect(interpretLocaleMarketPrefix(['om-oss'], known)).toEqual({
+      market: null,
+      locale: null,
+      content: ['om-oss'],
+      attemptedPrefix: false,
+    });
+  });
+
+  it('still reads any two-letter first segment as a prefix attempt', () => {
+    expect(interpretLocaleMarketPrefix(['xx'], known).attemptedPrefix).toBe(
+      true,
+    );
   });
 });

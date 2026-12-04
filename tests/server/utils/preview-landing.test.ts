@@ -151,4 +151,10 @@ describe('previewLandingPath', () => {
       expect(mockReadPreviewPageDraft).not.toHaveBeenCalled();
     });
   });
+
+  it('lands a page draft under a country-currency start page', async () => {
+    expect(await previewLandingPath(event, 'jwt', '/dk-eur/sv/')).toBe(
+      '/dk-eur/sv/test-page-draft',
+    );
+  });
 });

@@ -18,7 +18,10 @@
  */
 import type { DetailProduct } from '#shared/types/commerce';
 import { AlertTriangle as AlertTriangleIcon } from 'lucide-vue-next';
-import { productPath as buildProductPath } from '#shared/utils/route-helpers';
+import {
+  productPath as buildProductPath,
+  sameLocalePrefix,
+} from '#shared/utils/route-helpers';
 import { useEntityUrlRecovery } from '~/composables/useEntityUrlRecovery';
 import { resolveProductRouteType } from '~/utils/product-page-type';
 
@@ -58,7 +61,7 @@ const isLoading = computed(() => status.value === 'pending');
 // history.replaceState. Only fires when the canonical stays in the same
 // /market/locale/ prefix; a fallback that crossed locales (server served
 // default-language content on a missing-translation request) must not yank the
-// user back out of the locale they asked for, so samePrefix is checked on the
+// user back out of the locale they asked for, so the prefix is checked on the
 // RAW canonical before normalizing. No-op when the routable target equals the
 // current path (loop guard).
 {
@@ -67,23 +70,13 @@ const isLoading = computed(() => status.value === 'pending');
   if (
     canonical &&
     typeof canonical === 'string' &&
-    samePrefix(canonical, path)
+    sameLocalePrefix(canonical, path)
   ) {
     const routable = localePath(buildProductPath(canonical));
     if (routable !== path) {
       await navigateTo(routable, { redirectCode: 301, replace: true });
     }
   }
-}
-
-// Returns true when both paths share the same /market/locale/ prefix, or
-// when either is too short to have one. Used to suppress the canonical 301
-// when a locale fallback returned a canonicalUrl in a different locale.
-function samePrefix(a: string, b: string): boolean {
-  const aSeg = a.split('/').slice(1, 3);
-  const bSeg = b.split('/').slice(1, 3);
-  if (aSeg.length < 2 || bSeg.length < 2) return true;
-  return aSeg[0] === bSeg[0] && aSeg[1] === bSeg[1];
 }
 
 const { pageTypeOf } = useFeatureAccess();

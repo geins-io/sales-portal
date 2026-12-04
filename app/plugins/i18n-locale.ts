@@ -1,4 +1,5 @@
 import type { Composer } from 'vue-i18n';
+import { hasLocaleMarketPrefix } from '#shared/utils/locale-market';
 
 /**
  * Apply the tenant's default locale to i18n on tenant load.
@@ -51,12 +52,7 @@ export function hasUrlLocalePrefix(route: {
   if (typeof localeParam === 'string' && localeParam) {
     return true;
   }
-  const segments = (route.path ?? '/').split('/').filter(Boolean);
-  return (
-    segments.length >= 2 &&
-    /^[a-z]{2}$/.test(segments[0]!) &&
-    /^[a-z]{2}$/.test(segments[1]!)
-  );
+  return hasLocaleMarketPrefix(route.path ?? '/');
 }
 
 function isAvailableLocale(

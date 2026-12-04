@@ -308,6 +308,47 @@ describe('mapAlternatesToShortCodes', () => {
       ),
     ).toEqual({});
   });
+
+  // Without `CurrencyUrls`, Geins writes the country alias into the URLs of
+  // every market of that country.
+  it('keeps a country alias alternate on a country-currency page, under that page market', () => {
+    expect(
+      mapAlternatesToShortCodes(
+        [
+          entry({ culture: 'en-DK', url: '/dk/en/materials/x' }),
+          entry({ culture: 'en-SE', url: '/se/en/materials/x' }),
+        ],
+        {
+          availableShort: ['sv', 'en'],
+          currentMarket: 'dk-eur',
+          type: 'product',
+        },
+      ),
+    ).toEqual({ en: '/dk-eur/en/p/materials/x' });
+  });
+
+  it('keeps a country-currency alternate on its own page', () => {
+    expect(
+      mapAlternatesToShortCodes(
+        [entry({ culture: 'en-DK', url: '/dk-eur/en/materials/x' })],
+        {
+          availableShort: ['sv', 'en'],
+          currentMarket: 'dk-eur',
+          type: 'product',
+        },
+      ),
+    ).toEqual({ en: '/dk-eur/en/p/materials/x' });
+  });
+
+  // Market codes are free-form: `eu` is no country part of `eur`.
+  it('does not match markets by their first two letters', () => {
+    expect(
+      mapAlternatesToShortCodes(
+        [entry({ culture: 'en-SE', url: '/eu/en/materials/x' })],
+        { availableShort: ['sv', 'en'], currentMarket: 'eur', type: 'product' },
+      ),
+    ).toEqual({});
+  });
 });
 
 // ---------------------------------------------------------------------------

@@ -40,7 +40,7 @@ export interface PrimaryRead {
  * and every `navigateTo` run through `nuxtApp.runWithContext`.
  */
 export function useEntityUrlRecovery() {
-  const { localePath } = useLocaleMarket();
+  const { localePath, validMarkets } = useLocaleMarket();
   const nuxtApp = useNuxtApp();
   const router = useRouter();
 
@@ -73,7 +73,9 @@ export function useEntityUrlRecovery() {
     } else if (res && 'redirect' in res && res.redirect) {
       // A renamed slug is a bare url with no entity type; re-apply the current
       // locale prefix only.
-      target = localePath(stripLocaleMarketPrefix(res.redirect));
+      target = localePath(
+        stripLocaleMarketPrefix(res.redirect, [...validMarkets.value]),
+      );
     }
     // Never hand navigateTo an off-origin or protocol-relative path, and never
     // redirect a path to itself.

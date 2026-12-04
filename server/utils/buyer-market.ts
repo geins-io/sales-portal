@@ -1,4 +1,6 @@
 import type { H3Event } from 'h3';
+import { isMarketSegment } from '#shared/utils/locale-market';
+import { aliasOfMarket, type MarketRef, resolveMarketId } from './market-id';
 
 /** One market a buyer may use, as `getUser.availableChannels` lists it. */
 export interface BuyerMarketRef {
@@ -66,4 +68,50 @@ export function listBuyerMarkets(
     }
   }
   return markets.length > 0 ? markets : null;
+}
+
+/**
+ * The buyer's market id for a URL alias, or null when they have none there.
+ *
+ * A market matches by its alias in the channel markets or in the buyer's own
+ * list: the two are cached apart, so while the Merchant API changes a
+ * market's alias (`dk` to `dk-eur`) they can disagree. Prefers
+ * `currentMarketId`, else the buyer's order.
+ */
+export function buyerMarketIdForAlias(
+  alias: string,
+  opts: {
+    currentMarketId: string | null | undefined;
+    buyerMarkets: readonly BuyerMarketRef[];
+    channelMarkets: readonly MarketRef[] | undefined;
+  },
+): string | null {
+  return resolveMarketId({
+    alias,
+    marketIdCookie: opts.currentMarketId,
+    markets: [...(opts.channelMarkets ?? []), ...opts.buyerMarkets],
+    buyerMarketIds: opts.buyerMarkets.map((m) => m.id),
+  });
+}
+
+/**
+ * The alias to send a buyer to for one of their markets: one the tenant
+ * lists, so `00.locale-market` keeps the URL. The buyer's own alias, else the
+ * channel's alias for that market id, else null. A redirect to an alias the
+ * tenant does not list would be sent back, and the two would loop.
+ */
+export function routableBuyerAlias(
+  market: BuyerMarketRef,
+  opts: {
+    tenantMarkets: readonly string[] | undefined;
+    channelMarkets: readonly MarketRef[] | undefined;
+  },
+): string | null {
+  if (isMarketSegment(market.alias, opts.tenantMarkets)) return market.alias;
+  const channelAlias = opts.channelMarkets
+    ? aliasOfMarket(opts.channelMarkets, market.id)
+    : null;
+  return channelAlias && isMarketSegment(channelAlias, opts.tenantMarkets)
+    ? channelAlias
+    : null;
 }

@@ -114,3 +114,29 @@ describe('locale-market.global locale validation', () => {
     expect(setLocaleMock).not.toHaveBeenCalled();
   });
 });
+
+describe('locale-market.global with a country-currency market', () => {
+  it('writes the cookie and switches the locale on a listed dk-eur route', () => {
+    availableMarkets.value = ['dk', 'dk-eur'];
+    handler(route('/dk-eur/nb/', { market: 'dk-eur', locale: 'nb' }));
+    expect(marketCookie.value).toBe('dk-eur');
+    expect(setLocaleMock).toHaveBeenCalledWith('nb');
+  });
+
+  it('reads dk-eur from the path of an older link', () => {
+    availableMarkets.value = ['dk', 'dk-eur'];
+    handler(route('/dk-eur/sv/x', {}));
+    expect(marketCookie.value).toBe('dk-eur');
+  });
+
+  it('does not write an unlisted dk-eur', () => {
+    handler(route('/dk-eur/sv/', { market: 'dk-eur', locale: 'sv' }));
+    expect(marketCookie.value).toBeNull();
+  });
+
+  it('writes no cookie for a locale param that is no locale', () => {
+    availableMarkets.value = ['dk', 'dk-eur'];
+    handler(route('/dk-eur/sv-se/', { market: 'dk-eur', locale: 'sv-se' }));
+    expect(marketCookie.value).toBeNull();
+  });
+});

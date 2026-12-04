@@ -21,7 +21,7 @@ const props = defineProps<{
 
 const route = useRoute();
 const { menu, pending, error } = useMenuData(props.menuLocationId);
-const { localePath } = useLocaleMarket();
+const { localePath, validMarkets } = useLocaleMarket();
 const currentHost = useRequestURL().host;
 
 const visibleItems = computed(() => {
@@ -37,7 +37,9 @@ function itemUrl(
   canonicalUrl: string | undefined,
   item?: Parameters<typeof addCategoryPrefix>[1],
 ): string {
-  let normalized = normalizeMenuUrl(canonicalUrl, currentHost, item?.type);
+  let normalized = normalizeMenuUrl(canonicalUrl, currentHost, item?.type, [
+    ...validMarkets.value,
+  ]);
   if (normalized && item && !isExternalUrl(normalized, currentHost))
     normalized = addCategoryPrefix(normalized, item);
   return normalized ? localePath(normalized) : '';
@@ -51,13 +53,17 @@ function isActive(
   canonicalUrl: string | undefined,
   item?: Parameters<typeof addCategoryPrefix>[1],
 ): boolean {
-  let normalized = normalizeMenuUrl(canonicalUrl, currentHost, item?.type);
+  let normalized = normalizeMenuUrl(canonicalUrl, currentHost, item?.type, [
+    ...validMarkets.value,
+  ]);
   if (normalized && item && !isExternalUrl(normalized, currentHost))
     normalized = addCategoryPrefix(normalized, item);
   if (normalized === '') return false;
   // route.path carries the /{market}/{locale} prefix; strip it the same way
   // normalizeMenuUrl strips it from the menu URL so the two compare like-for-like.
-  const current = stripGeinsPrefix(route.path);
+  const current = stripGeinsPrefix(route.path, undefined, [
+    ...validMarkets.value,
+  ]);
   if (current === normalized) return true;
   // Match child pages (e.g. /about/team matches /about) but not root '/'
   return normalized !== '/' && current.startsWith(normalized + '/');

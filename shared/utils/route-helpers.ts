@@ -1,4 +1,5 @@
 import { ROUTE_PATHS } from '../constants/route-paths';
+import { isMarketSegment, marketCountryPart } from './locale-market';
 
 /** Geins entity prefix tokens that appear in alternate URLs. */
 const GEINS_ENTITY_PREFIXES = new Set(['p', 'c', 'b', 'l', 's', 'dc']);
@@ -28,7 +29,9 @@ function buildTypePrefixedPath(canonicalUrl: string, prefix: string): string {
     ? canonicalUrl
     : `/${canonicalUrl}`;
   // Strip /{market}/{locale} prefix if present
-  const match = normalized.match(/^\/[a-z]{2}\/[a-z]{2}(?:-[a-z]{2})?(\/.*)?$/);
+  const match = normalized.match(
+    /^\/[a-z]{2}(?:-[a-z]{3})?\/[a-z]{2}(?:-[a-z]{2})?(\/.*)?$/,
+  );
   let slug = match ? match[1] || '/' : normalized;
   // Strip any existing type prefix the upstream may have included. Geins
   // returns canonical URLs like `/se/sv/p/category/product` for products and
@@ -159,14 +162,14 @@ export function alternateEntityPath(
 
   const urlMarket = segments[0]!;
   const urlLocale = segments[1]!;
-  if (!/^[a-z]{2}$/.test(urlMarket)) return null;
+  if (!isMarketSegment(urlMarket)) return null;
   if (!/^[a-z]{2}$/.test(urlLocale)) return null;
 
   // Output prefix: an override (recovery) wins over the url's own prefix, but
   // a malformed override falls back to the url segment so a bad caller value
   // can never produce an unroutable path.
   const market =
-    opts?.market && /^[a-z]{2}$/.test(opts.market) ? opts.market : urlMarket;
+    opts?.market && isMarketSegment(opts.market) ? opts.market : urlMarket;
   const locale =
     opts?.locale && /^[a-z]{2}$/.test(opts.locale) ? opts.locale : urlLocale;
 
@@ -186,7 +189,7 @@ export function alternateEntityPath(
   // Final validation: result must be a well-formed type-prefixed path.
   const finalSegments = result.split('/').filter(Boolean);
   if (finalSegments.length < 4) return null;
-  if (!/^[a-z]{2}$/.test(finalSegments[0]!)) return null;
+  if (!isMarketSegment(finalSegments[0]!)) return null;
   if (!/^[a-z]{2}$/.test(finalSegments[1]!)) return null;
   if (!APP_ROUTE_PREFIXES.has(finalSegments[2]!)) return null;
 
@@ -230,12 +233,18 @@ export function canonicalListRedirectTarget(
  * True when both paths share the same /{market}/{locale}/ prefix, or when
  * either is too short to carry one. Suppresses canonical normalization when a
  * locale fallback returned a canonical in a different locale.
+ *
+ * Markets compare by country part: unless the account turns on
+ * `CurrencyUrls`, Geins writes `/dk/` into the canonical of a `dk-eur` page.
  */
-function sameLocalePrefix(a: string, b: string): boolean {
+export function sameLocalePrefix(a: string, b: string): boolean {
   const aSeg = a.split('/').slice(1, 3);
   const bSeg = b.split('/').slice(1, 3);
   if (aSeg.length < 2 || bSeg.length < 2) return true;
-  return aSeg[0] === bSeg[0] && aSeg[1] === bSeg[1];
+  return (
+    marketCountryPart(aSeg[0]!) === marketCountryPart(bSeg[0]!) &&
+    aSeg[1] === bSeg[1]
+  );
 }
 
 // Re-export for convenience

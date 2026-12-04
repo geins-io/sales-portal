@@ -185,6 +185,41 @@ describe('MarketSwitcher render', () => {
     ]);
   });
 
+  // The Merchant API gives a country's other markets `country-currency`
+  // aliases, which are no region code.
+  it('names a country-currency market by its country', () => {
+    mockLocale.value = 'sv';
+    mockRows.value = [
+      row('DK|DKK'),
+      { id: 'DK|EUR', alias: 'dk-eur', country: 'DK', currency: 'EUR' },
+    ];
+    mockCurrentMarket.value = 'dk-eur';
+    mockCurrentMarketId.value = 'DK|EUR';
+    const wrapper = mountText();
+
+    expect(optionTexts(wrapper)).toEqual(['Danmark (DKK)', 'Danmark (EUR)']);
+    expect(wrapper.find('button').text()).toBe('DK (EUR)');
+  });
+
+  it('names a market that shares dk by its country', () => {
+    mockLocale.value = 'sv';
+    mockRows.value = [row('DK|DKK'), row('DK|EUR')];
+
+    expect(optionTexts(mountText())).toEqual([
+      'Danmark (DKK)',
+      'Danmark (EUR)',
+    ]);
+  });
+
+  it('shows the code of a market with no country', () => {
+    mockRows.value = [
+      row('SE|SEK'),
+      { id: 'ROW|EUR', alias: 'row', country: null, currency: 'EUR' },
+    ];
+
+    expect(optionTexts(mountText())).toEqual(['ROW', 'Sweden (SEK)']);
+  });
+
   it('marks the current market by id, not by alias', () => {
     mockRows.value = SHARED_ALIAS_MARKETS.map(row);
     mockCurrentMarket.value = 'dk';

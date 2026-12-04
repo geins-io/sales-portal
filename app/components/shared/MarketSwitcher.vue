@@ -24,6 +24,8 @@ const authStore = useAuthStore();
 interface MarketRow {
   id: string | null;
   alias: string;
+  /** ISO country code; a `dk-eur` alias is no region code to name. */
+  country: string | null;
   currency: string | null;
 }
 
@@ -39,12 +41,14 @@ const rows = computed<MarketRow[]>(() => {
     return [...new Set(availableMarkets.value as string[])].map((alias) => ({
       id: null,
       alias,
+      country: null,
       currency: null,
     }));
   }
   const all = channelMarkets.value.map((m) => ({
     id: m.id,
     alias: m.alias,
+    country: m.country,
     currency: m.currency,
   }));
   // A signed-in buyer sees only their own markets; an unknown or empty list
@@ -83,13 +87,13 @@ const regionNames = computed(() => {
 
 /** The trigger: "DK (DKK)", or "DK" when the currency is unknown. */
 function marketShortLabel(m: MarketRow | null): string {
-  const upper = (m?.alias ?? currentMarket.value).toUpperCase();
+  const upper = (m?.country ?? m?.alias ?? currentMarket.value).toUpperCase();
   return m?.currency ? `${upper} (${m.currency})` : upper;
 }
 
 /** The localized country name, or null when the region cannot be named. */
 function countryName(m: MarketRow): string | null {
-  const upper = m.alias.toUpperCase();
+  const upper = (m.country ?? m.alias).toUpperCase();
   try {
     const name = regionNames.value?.of(upper);
     return name && name !== upper ? name : null;

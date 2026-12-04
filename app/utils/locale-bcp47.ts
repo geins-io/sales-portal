@@ -1,4 +1,5 @@
 import { isIsoRegion } from '#shared/constants/iso-regions';
+import { marketCountryPart } from '#shared/utils/locale-market';
 
 /**
  * The tenant's own BCP-47 tag for a short locale code ('nb' -> 'nb-NO').
@@ -34,6 +35,8 @@ export function hreflangFor(
   market: string | null | undefined,
   availableLocales: readonly string[] | undefined,
 ): string {
-  if (market && isIsoRegion(market)) return `${short}-${market.toUpperCase()}`;
+  const country = market ? marketCountryPart(market) : null;
+  if (country && isIsoRegion(country))
+    return `${short}-${country.toUpperCase()}`;
   return findTenantBcp47(short, availableLocales) ?? short;
 }

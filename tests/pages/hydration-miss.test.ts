@@ -15,6 +15,7 @@ vi.mock('../../app/composables/useLocaleMarket', () => ({
       `/se/en${path.startsWith('/') ? path : '/' + path}`,
     localeQuery: computed(() => ({})),
     validLocales: computed(() => new Set(['en'])),
+    validMarkets: computed(() => new Set(['se'])),
     getCleanPath: () => '/',
     switchLocale: vi.fn(),
     switchMarket: vi.fn(),

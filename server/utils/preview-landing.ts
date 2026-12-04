@@ -9,7 +9,7 @@ const PREVIEW_STATUS_PAGE = '/preview-widgets';
  * A prefixed start page and nothing else. Under a bare `/` a two-letter alias
  * such as `/om` reads as a market prefix and is sent to the start page.
  */
-const START_PAGE = /^\/[a-z]{2}\/[a-z]{2}\/*$/;
+const START_PAGE = /^\/[a-z]{2}(?:-[a-z]{3})?\/[a-z]{2}\/*$/;
 
 /**
  * Where a preview lands. A page draft shows only on the URL its title gives,

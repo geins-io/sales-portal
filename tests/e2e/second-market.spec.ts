@@ -15,6 +15,8 @@ import { apiGet } from './api-call';
  * Runs only on a tenant that serves more than one market.
  */
 
+const COUNTRY_CURRENCY = /^[a-z]{2}-[a-z]{3}$/;
+
 interface MarketTarget {
   defaultMarket: string;
   market: string;
@@ -31,7 +33,9 @@ async function secondMarketTarget(
 
   const markets: string[] = config?.availableMarkets ?? [];
   const defaultMarket: string = config?.market ?? markets[0] ?? '';
-  const market = markets.find((m) => m !== defaultMarket);
+  // A country's other markets (`dk-eur`) are the shape most likely to break.
+  const others = markets.filter((m) => m !== defaultMarket);
+  const market = others.find((m) => COUNTRY_CURRENCY.test(m)) ?? others[0];
   if (!market) return null;
 
   const locale = String(config?.locale ?? config?.availableLocales?.[0] ?? '')
@@ -44,10 +48,14 @@ async function secondMarketTarget(
   });
   expect(menuResponse.ok(), 'GET /api/cms/menu must succeed').toBe(true);
   const menu = await menuResponse.json();
+  // Unless the account turns on `CurrencyUrls`, Geins writes the country
+  // alias (`/dk/`) into a `dk-eur` market's URLs; the page carries `dk-eur`.
+  const categoryUrl = /^\/[^/]+\/[a-z]{2}(\/c\/.+)$/;
   const category = (menu?.menuItems ?? []).find(
     (item: { type?: string; canonicalUrl?: string }) =>
       item.type === 'category' &&
-      item.canonicalUrl?.startsWith(`/${market}/${locale}/c/`),
+      item.canonicalUrl?.startsWith('/') &&
+      categoryUrl.test(item.canonicalUrl),
   );
   expect(
     category,
@@ -58,7 +66,7 @@ async function secondMarketTarget(
     defaultMarket,
     market,
     locale,
-    categoryPath: category.canonicalUrl,
+    categoryPath: `/${market}/${locale}${categoryUrl.exec(category.canonicalUrl)![1]}`,
   };
 }
 
@@ -118,6 +126,23 @@ test.describe('Second-market category page', () => {
     await expectListedOnMarket(page, market);
   });
 
+  test('keeps every link on the market and language', async ({ page }) => {
+    const { market, locale, categoryPath } = target!;
+
+    await page.goto(categoryPath);
+    await waitForHydration(page);
+    await expect(
+      page.locator('[data-testid="product-card"]').first(),
+    ).toBeVisible({ timeout: 20000 });
+
+    const hrefs = await page
+      .locator('header a[href^="/"], main a[href^="/"]')
+      .evaluateAll((links) => links.map((a) => a.getAttribute('href') ?? ''));
+    const prefix = new RegExp(`^/${market}/${locale}(?:[/?#]|$)`);
+    expect(hrefs.length).toBeGreaterThan(0);
+    expect(hrefs.filter((href) => !prefix.test(href))).toEqual([]);
+  });
+
   test('the top bar names the market with its currency', async ({
     page,
     request,
@@ -125,17 +150,22 @@ test.describe('Second-market category page', () => {
     const { market, categoryPath } = target!;
     const response = await apiGet(request, '/api/markets');
     expect(response.ok(), 'GET /api/markets must succeed').toBe(true);
-    const markets: Array<{ alias: string; currency: string | null }> =
-      await response.json();
+    const markets: Array<{
+      alias: string;
+      country: string | null;
+      currency: string | null;
+    }> = await response.json();
     // A fresh visit lands on the first market with the alias.
-    const currency = markets.find((m) => m.alias === market)?.currency;
+    const first = markets.find((m) => m.alias === market);
+    const currency = first?.currency;
     expect(currency, `market ${market} must carry a currency`).toBeTruthy();
+    const code = (first?.country ?? market).toUpperCase();
 
     await page.goto(categoryPath);
     await waitForHydration(page);
 
     const trigger = page.getByTestId('market-switcher-trigger');
-    await expect(trigger).toHaveText(`${market.toUpperCase()} (${currency})`);
+    await expect(trigger).toHaveText(`${code} (${currency})`);
 
     await trigger.click();
     const option = page.getByRole('menuitem', {

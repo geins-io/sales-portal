@@ -1,5 +1,8 @@
 import { COOKIE_NAMES } from '#shared/constants/storage';
-import { hasLocaleMarketPrefix } from '#shared/utils/locale-market';
+import {
+  hasLocaleMarketPrefix,
+  isMarketSegment,
+} from '#shared/utils/locale-market';
 import { routeLocaleMarket } from '~/utils/locale-prefix';
 import type { PageMarket } from '~/utils/page-locale-fetch';
 
@@ -142,7 +145,7 @@ export function useLocaleMarket() {
     const normalizedPath = path.startsWith('/') ? path : `/${path}`;
 
     // Skip if already prefixed with a valid locale/market pair
-    if (hasLocaleMarketPrefix(normalizedPath)) {
+    if (hasLocaleMarketPrefix(normalizedPath, [...validMarkets.value])) {
       return normalizedPath;
     }
 
@@ -181,8 +184,7 @@ export function useLocaleMarket() {
 
       // Determine if seg0 is a valid market and seg1 is a valid locale.
       // If either Set is empty (tenant config not yet loaded), fall back to regex-only check.
-      const marketOk =
-        markets.size === 0 ? /^[a-z]{2}$/.test(seg0) : markets.has(seg0);
+      const marketOk = isMarketSegment(seg0, [...markets]);
       const localeOk =
         locales.size === 0 ? /^[a-z]{2}$/.test(seg1) : locales.has(seg1);
 
