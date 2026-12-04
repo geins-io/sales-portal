@@ -16,9 +16,11 @@ export function isSessionStart(response: Response): boolean {
 /**
  * Waits for the full page load onto `path`, as a goto does. A page's server
  * render waits on Geins reads that can take longer than the expect timeout.
+ * Matches the pathname only: a direct link or a sign-in URL carries `path`
+ * in its query and would pass before the page has loaded.
  */
 export async function loadedOn(page: Page, path: string): Promise<void> {
-  await page.waitForURL(new RegExp(`${path}$`));
+  await page.waitForURL((url) => url.pathname === path);
   await waitForHydration(page);
 }
 
