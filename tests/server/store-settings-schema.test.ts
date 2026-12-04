@@ -1275,6 +1275,17 @@ describe('readChannelSettings', () => {
     });
   });
 
+  it("keeps the channel's display name", () => {
+    const result = readChannelSettings({
+      channelId: '1|se',
+      channelDisplayName: 'Acme Components',
+      defaultLocale: 'sv-SE',
+      defaultMarket: 'se',
+    });
+
+    expect(result.channelDisplayName).toBe('Acme Components');
+  });
+
   it.each([undefined, null])(
     'should read locales/markets sent as %s as empty lists',
     (value) => {
@@ -1290,6 +1301,39 @@ describe('readChannelSettings', () => {
       expect(result.markets).toEqual([]);
     },
   );
+});
+
+describe('ChannelSettingsSchema channelDisplayName', () => {
+  const channel = {
+    channelId: '1|se',
+    defaultLocale: 'sv-SE',
+    defaultMarket: 'se',
+  };
+
+  it('keeps a display name', () => {
+    expect(
+      ChannelSettingsSchema.parse({ ...channel, channelDisplayName: 'Acme' })
+        .channelDisplayName,
+    ).toBe('Acme');
+  });
+
+  it('is optional', () => {
+    expect(ChannelSettingsSchema.parse(channel).channelDisplayName).toBe(
+      undefined,
+    );
+  });
+
+  // channelSettings is a fatal path: a value the schema refused would take
+  // the whole storefront down instead of falling back to today's name.
+  it.each([null, 42, {}])('reads %s as no display name', (value) => {
+    const parsed = ChannelSettingsSchema.safeParse({
+      ...channel,
+      channelDisplayName: value,
+    });
+
+    expect(parsed.success).toBe(true);
+    expect(parsed.data?.channelDisplayName).toBeUndefined();
+  });
 });
 
 describe('ChannelSettingsSchema channelId', () => {

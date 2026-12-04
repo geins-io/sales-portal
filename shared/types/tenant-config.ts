@@ -43,6 +43,8 @@ export interface TenantConfig {
   channelSettings: {
     /** `"1|se"`: channel and tld. */
     channelId: string;
+    /** The channel's customer-facing name, when the account has one. */
+    channelDisplayName?: string;
     defaultLocale: string;
     defaultMarket: string;
     locales: string[];
