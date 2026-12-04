@@ -9,6 +9,7 @@ import {
   waitForHydration,
 } from './helpers';
 import { apiGet } from './api-call';
+import { PORTAL, openCompany } from './sales-rep';
 import type {
   SalesRepCompaniesResponse,
   SalesRepCompany,
@@ -22,7 +23,6 @@ import type {
  */
 
 const PICKER = '/se/sv/sales-rep/choose-customer';
-const PORTAL = '/se/sv/portal';
 const FIRST = 'Sonora Lab AB';
 const SECOND = 'Example Industri AB';
 /** Sonora Lab AB has a customer price on it; Example Industri AB does not. */
@@ -70,24 +70,17 @@ async function workFor(
 ): Promise<string | null> {
   await page.goto(PICKER);
   await settledOn(page, PICKER);
-  const [started] = await Promise.all([
-    page.waitForResponse(
-      (r) =>
-        r.url().includes('/api/sales-rep/session') &&
-        r.request().method() === 'POST',
-    ),
+  const started = await openCompany(
+    page,
     page
       .getByTestId('sales-rep-picker')
       .locator(`[data-company-id="${company.id}"]`)
-      .first()
-      .click(),
-  ]);
-  expect(started.ok(), 'the session did not start').toBe(true);
+      .first(),
+  );
   const cartCookie = (await started.headersArray()).find(
     (h) =>
       h.name.toLowerCase() === 'set-cookie' && h.value.startsWith('cart_id='),
   );
-  await settledOn(page, PORTAL);
   expect(await sessionCompanyId(page)).toBe(company.id);
   return cartCookie?.value ?? null;
 }
