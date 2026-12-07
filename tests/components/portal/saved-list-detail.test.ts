@@ -1,9 +1,18 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import {
+  assert,
+  describe,
+  it,
+  expect,
+  vi,
+  beforeEach,
+  afterEach,
+} from 'vitest';
 import { ref, nextTick } from 'vue';
 import { mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { mockShowIncVat, mockIsCatalogMode } from '../../setup-components';
+import { useTenant } from '../../../app/composables/useTenant';
 
 // The shared passthrough drops a count the key does not spell out; this one
 // keeps it visible so the skipped line's number can be read.
@@ -30,6 +39,9 @@ vi.mock('../../../app/composables/useFeatureAccess', async () => {
     }),
   };
 });
+
+// The tenant ref, to switch price visibility in a test.
+const { tenant } = useTenant();
 
 // ---------------------------------------------------------------------------
 // Favorites store mock. getListById returns a fixed list regardless of the
@@ -448,11 +460,50 @@ describe('Saved list detail with a configurable product', () => {
     expect(bookcase.find('[data-testid="qty-stepper"]').exists()).toBe(false);
   });
 
-  it('shows the configuration note instead of the catalogue price on a configurable row', () => {
+  it('shows the Geins price on a configurable row, as on any row', () => {
     const bookcase = row(mountPage(), 2);
 
-    expect(bookcase.text()).toContain('configurator.price_on_configuration');
-    expect(bookcase.text()).not.toContain('9 990 kr');
+    expect(bookcase.text()).toContain('9 990 kr');
+  });
+
+  it('shows a price of 0 on a configurable row', () => {
+    const free = {
+      ...BOOKCASE,
+      alias: 'free-bookcase',
+      name: 'Free Bookcase',
+      unitPrice: {
+        sellingPriceIncVat: 0,
+        sellingPriceIncVatFormatted: '0 kr',
+        sellingPriceExVat: 0,
+        sellingPriceExVatFormatted: '0 kr',
+      },
+    };
+    mockFetchProducts.push(free);
+    try {
+      const shelf = mountPage()
+        .findAll('[data-testid="list-item-row"]')
+        .find((r) => r.text().includes('Free Bookcase'))!;
+
+      expect(shelf.text()).toContain('0 kr');
+    } finally {
+      mockFetchProducts.splice(mockFetchProducts.indexOf(free), 1);
+    }
+  });
+
+  it('shows no row price, ordinary or configurable, where the tenant hides prices', () => {
+    assert.isDefined(tenant.value);
+    const tenantConfig = tenant.value;
+    const features = tenantConfig.features;
+    tenantConfig.features = { ...features, priceVisibility: { enabled: true } };
+    mockCanAccess.mockImplementation((f) => f !== 'priceVisibility');
+    try {
+      const wrapper = mountPage();
+
+      expect(row(wrapper, 0).text()).not.toContain('1 500 kr');
+      expect(row(wrapper, 2).text()).not.toContain('9 990 kr');
+    } finally {
+      tenantConfig.features = features;
+    }
   });
 
   it('keeps an ordinary row as it was', () => {

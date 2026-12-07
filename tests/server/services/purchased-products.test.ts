@@ -676,7 +676,20 @@ describe('getPurchasedProducts', () => {
 
     it('takes the name, alias and image from the catalogue, and the rest from the order', async () => {
       withOrders([makeOrder({ id: 7, items: [swedishLine()] })]);
-      mockGetCatalogueProducts.mockResolvedValue(new Map([[1031, COPPER]]));
+      mockGetCatalogueProducts.mockResolvedValue(
+        new Map([
+          [
+            1031,
+            {
+              ...COPPER,
+              unitPrice: {
+                sellingPriceExVatFormatted: '999 kr',
+                sellingPriceIncVatFormatted: '1 249 kr',
+              },
+            },
+          ],
+        ]),
+      );
 
       const { products } =
         await purchasedProducts.getPurchasedProducts(mockEvent);
@@ -690,6 +703,7 @@ describe('getPurchasedProducts', () => {
           articleNumber: 'ROR-CU-18-5M',
           totalQuantity: 2,
           priceExVat: 380,
+          priceExVatFormatted: '100 kr',
           latestOrderId: '7',
         }),
       ]);
@@ -937,13 +951,98 @@ describe('getPurchasedProductsOverview', () => {
         alias: null,
         imageFileName: null,
         imageUrl: null,
-        priceExVat: 80,
-        priceExVatFormatted: '80 kr',
-        priceIncVat: 100,
-        priceIncVatFormatted: '100 kr',
         skuId: 301,
       },
     ]);
+  });
+
+  // The card links to the product page, so it shows the price that page
+  // shows: the catalogue's, for the buyer. What was paid is on the order.
+  describe('the price on a card', () => {
+    function paidLine(productId: number, articleNumber: string) {
+      return {
+        productId,
+        articleNumber,
+        name: articleNumber,
+        sellingPriceExVat: 80,
+        sellingPriceExVatFormatted: '80 kr',
+        sellingPriceIncVat: 100,
+        sellingPriceIncVatFormatted: '100 kr',
+      };
+    }
+
+    it.each([
+      ['an ordinary', 42],
+      ['a configurable', Number(CONFIGURABLE_ID)],
+    ])(
+      'is the catalogue price, not the latest order line, for %s product',
+      async (_kind, productId) => {
+        withOrders([makeOrder({ items: [paidLine(productId, 'ART')] })]);
+        mockGetCatalogueProducts.mockResolvedValue(
+          new Map([
+            [
+              productId,
+              {
+                productId,
+                unitPrice: {
+                  sellingPriceExVatFormatted: '1 720 kr',
+                  sellingPriceIncVatFormatted: '2 150 kr',
+                },
+              },
+            ],
+          ]),
+        );
+
+        const [card] = (
+          await purchasedProducts.getPurchasedProductsOverview(mockEvent)
+        ).products;
+
+        expect(card).toMatchObject({
+          priceExVatFormatted: '1 720 kr',
+          priceIncVatFormatted: '2 150 kr',
+        });
+        expect(card).not.toHaveProperty('priceExVat');
+        expect(card).not.toHaveProperty('priceIncVat');
+      },
+    );
+
+    it('is a catalogue price of 0', async () => {
+      withOrders([makeOrder({ items: [paidLine(42, 'ART')] })]);
+      mockGetCatalogueProducts.mockResolvedValue(
+        new Map([
+          [
+            42,
+            {
+              productId: 42,
+              unitPrice: {
+                sellingPriceExVatFormatted: '0 kr',
+                sellingPriceIncVatFormatted: '0 kr',
+              },
+            },
+          ],
+        ]),
+      );
+
+      const [card] = (
+        await purchasedProducts.getPurchasedProductsOverview(mockEvent)
+      ).products;
+
+      expect(card).toMatchObject({
+        priceExVatFormatted: '0 kr',
+        priceIncVatFormatted: '0 kr',
+      });
+    });
+
+    it('is absent, never the paid price, for a product the catalogue does not have', async () => {
+      withOrders([makeOrder({ items: [paidLine(42, 'ART')] })]);
+
+      const [card] = (
+        await purchasedProducts.getPurchasedProductsOverview(mockEvent)
+      ).products;
+
+      expect(card).not.toHaveProperty('priceExVatFormatted');
+      expect(card).not.toHaveProperty('priceIncVatFormatted');
+    });
   });
 
   it('sums the quantity of a product over every order for the most-bought name', async () => {
