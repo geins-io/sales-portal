@@ -2097,23 +2097,34 @@ describe('reopen', () => {
     expect(findVariable(second, 'shelves').value).toBe(2);
   });
 
-  it('answers 404 for a line it never added', async () => {
+  it('answers 404 for a line it never added to a cart it added to', async () => {
     await addedLine();
 
     expect(await statusOf(() => backend.reopen('cart-1', 'no-line', CTX))).toBe(
       404,
     );
-    expect(await statusOf(() => backend.reopen('cart-2', 'line-42', CTX))).toBe(
-      404,
-    );
   });
 
-  it("answers 404 for another storefront's line", async () => {
+  // A quotation draft's lines reach Geins without the fixture, which cannot
+  // open them again; the page then replays the line's choices instead.
+  it('answers a line of a cart it never added to as not reopenable', async () => {
+    await addedLine();
+
+    await expect(
+      backend.reopen('cart-2', 'line-42', CTX),
+    ).rejects.toMatchObject({
+      statusCode: 422,
+      data: { code: 'CONFIGURATION_NOT_REOPENABLE' },
+    });
+  });
+
+  // Another storefront never added to the cart, so it reads as a draft would.
+  it("does not reopen another storefront's line", async () => {
     await addedLine();
 
     expect(
       await statusOf(() => backend.reopen('cart-1', 'line-42', OTHER_TENANT)),
-    ).toBe(404);
+    ).toBe(422);
   });
 
   it('owns the line it added, and no other', async () => {
@@ -2377,9 +2388,9 @@ describe('the line refusals, by code', () => {
     throw new Error('expected the call to fail');
   }
 
-  it('codes a line it never added as gone, for a reopen and for a swap', async () => {
+  it('codes a line on a cart it never added to as not reopenable, and a swap onto it as gone', async () => {
     expect(await codeOf(() => backend.reopen('cart-1', 'no-line', CTX))).toBe(
-      'CART_LINE_GONE',
+      'CONFIGURATION_NOT_REOPENABLE',
     );
     const created = await start();
     const committed = await backend.applyChanges(

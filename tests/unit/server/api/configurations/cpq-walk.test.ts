@@ -69,6 +69,13 @@ vi.mock('../../../../../server/services/configurator', () => ({
   buildConfiguratorRequestContext: async () => CTX,
 }));
 
+// The walk names no market, so the channel is never read.
+vi.mock('../../../../../server/utils/channel-markets', () => ({
+  getChannelMarkets: async () => {
+    throw new Error('no channel read expected');
+  },
+}));
+
 // ---------------------------------------------------------------------------
 // Nitro auto-imports
 //
@@ -123,6 +130,7 @@ vi.stubGlobal(
     asRouteEvent(event).headers[name] = value;
   },
 );
+vi.stubGlobal('getQuery', () => ({}));
 vi.stubGlobal(
   'getRouterParam',
   (event: H3Event, name: string) => asRouteEvent(event).params[name],

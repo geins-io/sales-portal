@@ -2614,8 +2614,14 @@ describe('quotes service', () => {
       }
 
       describe('getQuoteLineChoices', () => {
-        it("answers the line's product, amount and committed choices, values typed", async () => {
-          draftHolds();
+        it("answers the line's product, amount and committed choices, values typed, and the draft's channel and market as Geins stores them", async () => {
+          const cart = draftCartWithLines();
+          cart.quotation = {
+            ...(cart.quotation as Record<string, unknown>),
+            channelId: '1',
+            marketId: 'SE-SEK',
+          };
+          draftHolds(cart);
 
           await expect(
             quotesService.getQuoteLineChoices(
@@ -2636,6 +2642,7 @@ describe('quotes service', () => {
                 { id: 'steel', instanceId: '', quantity: 2 },
               ],
             },
+            quotation: { channelId: '1', marketId: 'SE-SEK' },
           });
           expect(mockGraphqlQuery).toHaveBeenCalledWith(
             expect.objectContaining({
@@ -2690,7 +2697,12 @@ describe('quotes service', () => {
               'item-002',
               mockEvent,
             ),
-          ).resolves.toEqual({ productId: 1358, quantity: 2, choices: null });
+          ).resolves.toEqual({
+            productId: 1358,
+            quantity: 2,
+            choices: null,
+            quotation: { channelId: '1|se', marketId: 'se' },
+          });
         });
 
         it.each([

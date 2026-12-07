@@ -1,10 +1,17 @@
 import { QuoteLineOfProductSchema } from '../../schemas/api-input';
-import { replayQuoteLine } from '../../services/configurator-replay';
+import { reopenQuoteLine } from '../../services/configurator-replay';
 import { getQuoteLineChoices } from '../../services/quotes';
-import { requireConfigurator } from '../../utils/configurator-route';
+import {
+  inQuotationMarket,
+  requireConfigurator,
+} from '../../utils/configurator-route';
 import { assertQuoteRequestAccess } from '../../utils/feature-access';
 
-/** A new session holding a configured draft line's choices, when they still fit. */
+/**
+ * A new session from a configured draft line, in the draft's market whatever
+ * the page's: Geins takes a configuration onto the draft only from there. The
+ * answer names that market, which the page sends on every later call.
+ */
 export default defineEventHandler(async (event) => {
   const { backend, ctx } = await requireConfigurator(event);
   await assertQuoteRequestAccess(event);
@@ -14,15 +21,16 @@ export default defineEventHandler(async (event) => {
   );
 
   return withErrorHandling(
-    () =>
-      replayQuoteLine(
+    async () => {
+      const line = await getQuoteLineChoices(quoteId, lineId, event);
+      const inDraft = await inQuotationMarket(event, ctx, line.quotation);
+      const reopened = await reopenQuoteLine(
         backend,
-        {
-          productId,
-          read: () => getQuoteLineChoices(quoteId, lineId, event),
-        },
-        ctx,
-      ),
+        { productId, quoteId, lineId, line },
+        inDraft.ctx,
+      );
+      return { ...reopened, marketId: inDraft.marketId };
+    },
     { operation: 'configurator.fromQuote' },
   );
 });

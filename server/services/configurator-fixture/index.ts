@@ -228,10 +228,19 @@ export function createFixtureConfiguratorBackend({
         lines.get(lineKey(ctx, cartId, itemId)) ?? '',
       );
       if (!from) {
-        throw createAppError(
-          ErrorCode.CART_LINE_GONE,
-          'No configured line to reopen',
-        );
+        // A quotation draft's lines are Geins' own, which the fixture never
+        // added and cannot open again.
+        const prefix = lineKey(ctx, cartId, '');
+        const addedTo = [...lines.keys()].some((key) => key.startsWith(prefix));
+        throw addedTo
+          ? createAppError(
+              ErrorCode.CART_LINE_GONE,
+              'No configured line to reopen',
+            )
+          : createAppError(
+              ErrorCode.CONFIGURATION_NOT_REOPENABLE,
+              'A line the fixture never added',
+            );
       }
       const id = randomUUID();
       const session: StoredSession = {

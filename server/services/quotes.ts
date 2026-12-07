@@ -1055,6 +1055,8 @@ export interface QuoteLineChoices {
   quantity: number;
   /** Null for a line committed before its structure was recorded. */
   choices: ConfigurationChoices | null;
+  /** The draft's channel and market, as Geins stores them (`1`, `SE-SEK`). */
+  quotation: { channelId?: string; marketId?: string };
 }
 
 /**
@@ -1079,7 +1081,7 @@ async function draftConfiguredLine(
       `Line ${lineId} is not a configured line of draft ${quoteId}`,
     );
   }
-  return { index, line: items[index]!, items };
+  return { index, line: items[index]!, items, quotation: cart?.quotation };
 }
 
 /** A configured line of a draft: its product, its amount and its choices. */
@@ -1088,12 +1090,16 @@ export async function getQuoteLineChoices(
   lineId: string,
   event: H3Event,
 ): Promise<QuoteLineChoices> {
-  const { line } = await draftConfiguredLine(quoteId, lineId, event);
+  const { line, quotation } = await draftConfiguredLine(quoteId, lineId, event);
   const sections = line.configuration?.sections;
   return {
     productId: line.product?.productId ?? null,
     quantity: line.quantity,
     choices: sections ? committedChoices(sections) : null,
+    quotation: {
+      channelId: quotation?.channelId,
+      marketId: quotation?.marketId,
+    },
   };
 }
 

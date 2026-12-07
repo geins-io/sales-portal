@@ -34,6 +34,10 @@ export enum ErrorCode {
   CART_LINE_GONE = 'CART_LINE_GONE',
   /** A quote line named for a change is not on a draft, or carries no configuration. */
   QUOTE_LINE_GONE = 'QUOTE_LINE_GONE',
+  /** A draft line in a market this storefront cannot open it in. */
+  QUOTE_LINE_NOT_EDITABLE = 'QUOTE_LINE_NOT_EDITABLE',
+  /** A committed configuration the provider cannot open again. */
+  CONFIGURATION_NOT_REOPENABLE = 'CONFIGURATION_NOT_REOPENABLE',
   /** A line meant for a request draft is not on it: refused, or left out. */
   QUOTE_ADD_FAILED = 'QUOTE_ADD_FAILED',
   /** The cart named is another company's. */
@@ -86,6 +90,9 @@ const ERROR_STATUS_CODES: Record<ErrorCode, number> = {
   // edit from an unknown configuration or a buyer the provider refuses by code.
   [ErrorCode.CART_LINE_GONE]: 404,
   [ErrorCode.QUOTE_LINE_GONE]: 404,
+  [ErrorCode.QUOTE_LINE_NOT_EDITABLE]: 409,
+  // 422 as before it had a code: a cart-line edit reads the status alone.
+  [ErrorCode.CONFIGURATION_NOT_REOPENABLE]: 422,
   [ErrorCode.QUOTE_ADD_FAILED]: 409,
   [ErrorCode.CART_NOT_OWN]: 403,
   // Not UNAUTHORIZED: the client keeps the cart id for this code alone.
@@ -127,6 +134,9 @@ const ERROR_MESSAGES: Record<ErrorCode, string> = {
   [ErrorCode.GONE]: 'Resource is no longer available',
   [ErrorCode.CART_LINE_GONE]: 'Cart line not found',
   [ErrorCode.QUOTE_LINE_GONE]: 'Quote draft line not found',
+  [ErrorCode.QUOTE_LINE_NOT_EDITABLE]: 'The draft line cannot be edited here',
+  [ErrorCode.CONFIGURATION_NOT_REOPENABLE]:
+    'The configuration cannot be reopened',
   [ErrorCode.QUOTE_ADD_FAILED]: 'The line was not added to the draft',
   [ErrorCode.CART_NOT_OWN]: 'Cart belongs to another company',
   [ErrorCode.CART_LOGIN_REQUIRED]: 'Sign in to read this cart',

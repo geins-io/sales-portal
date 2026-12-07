@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   aliasOfMarket,
   isChannelMarketId,
+  quotationMarketId,
   resolveMarketId,
   toChannelMarkets,
   type ChannelMarket,
@@ -256,5 +257,71 @@ describe('aliasOfMarket', () => {
 
   it('answers null for an id the channel does not have', () => {
     expect(aliasOfMarket(sharedAlias, 'DK|USD')).toBeNull();
+  });
+});
+
+describe('quotationMarketId', () => {
+  // Geins stores a quotation's market as `SE-SEK` on channel `1`; a request
+  // names the same market `SE|SEK` on channel `1|se`.
+  const markets = ['SE|SEK', 'SE|USD', 'DK|DKK'].map((id) => market(id));
+
+  it.each([
+    ['SE-SEK', 'SE|SEK'],
+    ['SE-USD', 'SE|USD'],
+    ['DK-DKK', 'DK|DKK'],
+  ])('answers %s on channel 1 as the storefront market %s', (stored, id) => {
+    expect(
+      quotationMarketId(markets, '1|se', { channelId: '1', marketId: stored }),
+    ).toBe(id);
+  });
+
+  it('matches a quotation channel written the way the storefront writes it', () => {
+    expect(
+      quotationMarketId(markets, '1|se', {
+        channelId: '1|se',
+        marketId: 'SE-SEK',
+      }),
+    ).toBe('SE|SEK');
+  });
+
+  it.each([
+    ['another channel', { channelId: '2', marketId: 'SE-SEK' }],
+    ['no channel', { channelId: null, marketId: 'SE-SEK' }],
+    [
+      'a market the channel does not hold',
+      { channelId: '1', marketId: 'NO-NOK' },
+    ],
+    [
+      'the market id in the request form',
+      { channelId: '1', marketId: 'SE|SEK' },
+    ],
+    ['no market', { channelId: '1', marketId: null }],
+    ['an empty market', { channelId: '1', marketId: '' }],
+  ])('answers null for %s', (_case, quotation) => {
+    expect(quotationMarketId(markets, '1|se', quotation)).toBeNull();
+  });
+
+  it('compares the whole channel id, not its first digit', () => {
+    expect(
+      quotationMarketId(markets, '12|se', {
+        channelId: '1',
+        marketId: 'SE-SEK',
+      }),
+    ).toBeNull();
+    expect(
+      quotationMarketId(markets, '12|se', {
+        channelId: '12',
+        marketId: 'SE-SEK',
+      }),
+    ).toBe('SE|SEK');
+  });
+
+  it('answers null for a storefront without a channel', () => {
+    expect(
+      quotationMarketId(markets, undefined, {
+        channelId: '1',
+        marketId: 'SE-SEK',
+      }),
+    ).toBeNull();
   });
 });
