@@ -454,11 +454,43 @@ describe('Saved list detail with a configurable product', () => {
     expect(bookcase.find('[data-testid="qty-stepper"]').exists()).toBe(false);
   });
 
-  it('shows the configuration note instead of the catalogue price on a configurable row', () => {
+  it('shows the Geins price on a configurable row, as on any row', () => {
     const bookcase = row(mountPage(), 2);
 
-    expect(bookcase.text()).toContain('configurator.price_on_configuration');
-    expect(bookcase.text()).not.toContain('9 990 kr');
+    expect(bookcase.text()).toContain('9 990 kr');
+  });
+
+  it('shows a price of 0 on a configurable row', () => {
+    const free = {
+      ...BOOKCASE,
+      alias: 'free-bookcase',
+      name: 'Free Bookcase',
+      unitPrice: {
+        sellingPriceIncVat: 0,
+        sellingPriceIncVatFormatted: '0 kr',
+        sellingPriceExVat: 0,
+        sellingPriceExVatFormatted: '0 kr',
+      },
+    };
+    mockFetchProducts.push(free);
+    try {
+      const shelf = mountPage()
+        .findAll('[data-testid="list-item-row"]')
+        .find((r) => r.text().includes('Free Bookcase'))!;
+
+      expect(shelf.text()).toContain('0 kr');
+    } finally {
+      mockFetchProducts.splice(mockFetchProducts.indexOf(free), 1);
+    }
+  });
+
+  it('shows no row price on a configurable row when prices are hidden', () => {
+    mockShowPrice.value = false;
+    try {
+      expect(row(mountPage(), 2).text()).not.toContain('9 990 kr');
+    } finally {
+      mockShowPrice.value = true;
+    }
   });
 
   it('keeps an ordinary row as it was', () => {

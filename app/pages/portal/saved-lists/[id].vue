@@ -487,16 +487,8 @@ function addToCart(product: ListProduct) {
 
               <!-- Right side: action row -->
               <div class="flex shrink-0 items-center gap-4 px-4 py-3">
-                <!-- The catalogue price is not what a configuration costs. -->
-                <span
-                  v-if="isConfigurable(product)"
-                  class="shrink-0 text-sm font-semibold whitespace-nowrap"
-                >
-                  <template v-if="showPrice">
-                    {{ t('configurator.price_on_configuration') }}
-                  </template>
-                </span>
-                <span v-else class="w-28 shrink-0 text-center font-semibold">
+                <!-- Kept when empty, so the row's columns stay aligned. -->
+                <span class="w-28 shrink-0 text-center font-semibold">
                   <template v-if="showPrice">
                     {{ rowPriceFormatted(product) }}
                   </template>
