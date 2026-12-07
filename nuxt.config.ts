@@ -472,6 +472,9 @@ export default defineNuxtConfig({
   experimental: {
     payloadExtraction: true,
     buildCache: true,
+    // An old tab notices a new build within about 5 minutes, and Nuxt's
+    // chunk-reload makes its next navigation a full load.
+    checkOutdatedBuildInterval: 5 * 60 * 1000,
   },
 
   // `nuxt dev` otherwise listens on the hostname `localhost`, which Node
