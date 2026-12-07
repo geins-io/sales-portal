@@ -351,7 +351,7 @@ function addToCart(product: ListProduct) {
               </p>
             </div>
             <div
-              v-if="hasTotal"
+              v-if="hasTotal && showPrice"
               class="bg-card border-border w-56 shrink-0 rounded-md border p-4"
               data-testid="list-total-card"
             >
@@ -496,9 +496,11 @@ function addToCart(product: ListProduct) {
                     {{ t('configurator.price_on_configuration') }}
                   </template>
                 </span>
-                <span v-else class="w-28 shrink-0 text-center font-semibold">{{
-                  rowPriceFormatted(product)
-                }}</span>
+                <span v-else class="w-28 shrink-0 text-center font-semibold">
+                  <template v-if="showPrice">
+                    {{ rowPriceFormatted(product) }}
+                  </template>
+                </span>
 
                 <!-- Qty stepper -->
                 <QuantityStepper
