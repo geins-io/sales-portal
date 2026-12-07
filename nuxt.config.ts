@@ -472,6 +472,9 @@ export default defineNuxtConfig({
   experimental: {
     payloadExtraction: true,
     buildCache: true,
+    // An old tab notices a new build within about 5 minutes, and Nuxt's
+    // chunk-reload makes its next navigation a full load.
+    checkOutdatedBuildInterval: 5 * 60 * 1000,
   },
 
   // `nuxt dev` otherwise listens on the hostname `localhost`, which Node
@@ -484,6 +487,16 @@ export default defineNuxtConfig({
 
   // Vite configuration
   vite: {
+    plugins: [
+      // Vite writes preloaded CSS names into a chunk after its hash is final,
+      // so a renamed stylesheet could change a chunk without renaming it and
+      // a browser's cached copy then failed SRI (nuxt/nuxt#36136). A salt per
+      // commit renames every chunk; drop it once that is fixed upstream.
+      {
+        name: 'salt-chunk-hash',
+        augmentChunkHash: () => process.env.GITHUB_SHA,
+      },
+    ],
     server: {
       allowedHosts: ['.litium.test'],
     },
