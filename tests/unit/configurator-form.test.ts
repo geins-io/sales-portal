@@ -23,6 +23,7 @@ import {
   NONE_ROW_VALUE,
   offersNoneRow,
   OPTION_CHOOSER_ABOVE,
+  OPTION_SEARCH_ABOVE,
   optionBlockReason,
   optionImage,
   optionPricePrefix,
@@ -36,6 +37,7 @@ import {
   showsRequiredMark,
   signedOptionPrice,
   usesChooser,
+  usesSearch,
   variableControl,
 } from '../../app/utils/configurator-form';
 import {
@@ -503,6 +505,17 @@ describe('usesChooser', () => {
     expect(
       usesChooser(groupRowCount(findOptionGroup(workbench, 'color'))),
     ).toBe(true);
+  });
+});
+
+describe('usesSearch', () => {
+  it('offers no search in a panel of seven options', () => {
+    expect(OPTION_SEARCH_ABOVE).toBe(7);
+    expect(usesSearch(7)).toBe(false);
+  });
+
+  it('offers the search from eight options', () => {
+    expect(usesSearch(8)).toBe(true);
   });
 });
 

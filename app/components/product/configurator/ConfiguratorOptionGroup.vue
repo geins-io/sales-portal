@@ -18,6 +18,7 @@ import {
   shownOptions,
   showsRequiredMark,
   usesChooser,
+  usesSearch,
 } from '~/utils/configurator-form';
 import {
   isOptionReadOnly,
@@ -117,10 +118,13 @@ const limit = computed(() => selectionLimit(group));
 const atLimit = computed(() => isAtSelectionLimit(group));
 
 const sheetOpen = ref(false);
+const searchable = computed(() => usesSearch(shown.value.options.length));
 const query = ref('');
+/** With no search on show there is nothing typed to filter by. */
+const activeQuery = computed(() => (searchable.value ? query.value : ''));
 const matches = computed(() =>
   shown.value.options.filter((option) =>
-    matchesOptionQuery(option, query.value),
+    matchesOptionQuery(option, activeQuery.value),
   ),
 );
 /** Searched by its label, as any row is by what it shows. */
@@ -129,7 +133,7 @@ const noneMatches = computed(
     none.value &&
     matchesOptionQuery(
       { name: t('configurator.none_option'), articleNumber: '' },
-      query.value,
+      activeQuery.value,
     ),
 );
 
@@ -368,7 +372,7 @@ function onSheetPick(value: unknown) {
           </SheetDescription>
         </SheetHeader>
 
-        <div class="border-b px-6 py-3">
+        <div v-if="searchable" class="border-b px-6 py-3">
           <div class="relative">
             <Search
               class="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
