@@ -2371,6 +2371,7 @@ describe('the merchant-api backend', () => {
 
     it.each([
       ['CartItemNotConfigured', 'CART_LINE_GONE'],
+      ['ConfigurationNotReopenable', 'CONFIGURATION_NOT_REOPENABLE'],
       ['CartBelongsToAnotherCompany', 'CART_NOT_OWN'],
       ['CartBelongsToAnotherBuyer', 'CART_NOT_OWN'],
       ['MissingCustomerNumber', 'FORBIDDEN'],

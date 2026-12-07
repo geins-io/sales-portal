@@ -55,6 +55,25 @@ export function isChannelMarketId(
   return !!value && markets.some((m) => m.id === value);
 }
 
+/**
+ * The storefront market a quotation is in. Geins stores it as `SE-SEK` on
+ * channel `1`, where a request names `SE|SEK` on channel `1|se`. Null for a
+ * quotation of another channel, or in a market this channel does not hold.
+ */
+export function quotationMarketId(
+  markets: readonly MarketRef[],
+  storefrontChannelId: string | undefined,
+  quotation: { channelId?: string | null; marketId?: string | null },
+): string | null {
+  const channel = (id: string | null | undefined) => id?.split('|')[0] || null;
+  const own = channel(storefrontChannelId);
+  if (!own || channel(quotation.channelId) !== own) return null;
+  return (
+    markets.find((m) => m.id.replaceAll('|', '-') === quotation.marketId)?.id ??
+    null
+  );
+}
+
 export function aliasOfMarket(
   markets: readonly MarketRef[],
   id: string,

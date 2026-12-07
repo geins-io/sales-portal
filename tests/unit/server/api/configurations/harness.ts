@@ -56,6 +56,13 @@ vi.mock('../../../../../server/services/configurator', () => ({
     buildConfiguratorRequestContext(...args),
 }));
 
+/** The channel read a route makes when the middleware left no markets. */
+export const getChannelMarkets = vi.fn();
+
+vi.mock('../../../../../server/utils/channel-markets', () => ({
+  getChannelMarkets: (...args: unknown[]) => getChannelMarkets(...args),
+}));
+
 vi.mock('../../../../../server/services/tenant-config', () => ({
   getFeatures: (...args: unknown[]) => getFeatures(...args),
 }));
@@ -85,7 +92,11 @@ export function withTenantFeatures(features: Record<string, unknown>): void {
 // ---------------------------------------------------------------------------
 
 interface RouteEvent {
-  context: { tenant?: { hostname: string; config?: { mode?: string } } };
+  context: {
+    tenant?: { hostname: string; config?: { mode?: string } };
+    channelMarkets?: { id: string; alias: string }[];
+  };
+  query: Record<string, string>;
   params: Record<string, string>;
   headers: Record<string, string>;
   body?: unknown;
@@ -106,6 +117,9 @@ export function makeEvent(
     withoutConfig?: boolean;
     /** No tenant on the event at all. */
     withoutTenant?: boolean;
+    query?: Record<string, string>;
+    /** The channel's markets, as the middleware puts them on the context. */
+    channelMarkets?: { id: string; alias: string }[];
   } = {},
 ): H3Event {
   const tenant = {
@@ -115,7 +129,11 @@ export function makeEvent(
       : { config: { mode: init.mode ?? 'commerce' } }),
   };
   const event: RouteEvent = {
-    context: init.withoutTenant ? {} : { tenant },
+    context: {
+      ...(init.withoutTenant ? {} : { tenant }),
+      ...(init.channelMarkets ? { channelMarkets: init.channelMarkets } : {}),
+    },
+    query: init.query ?? {},
     params: init.id === undefined ? {} : { id: init.id },
     headers: {},
     body: init.body,
@@ -182,6 +200,7 @@ vi.stubGlobal(
     asRouteEvent(event).headers[name] = value;
   },
 );
+vi.stubGlobal('getQuery', (event: H3Event) => asRouteEvent(event).query);
 vi.stubGlobal(
   'getRouterParam',
   (event: H3Event, name: string) => asRouteEvent(event).params[name],
@@ -223,6 +242,7 @@ export function resetHarness(): void {
   withTenantFeatures({});
   getConfiguratorBackend.mockReturnValue(backend);
   buildConfiguratorRequestContext.mockResolvedValue(CTX);
+  getChannelMarkets.mockRejectedValue(new Error('no channel read expected'));
 }
 
 // ---------------------------------------------------------------------------

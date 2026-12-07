@@ -15,6 +15,7 @@ import type {
 import {
   landed,
   replayChanges,
+  reopenQuoteLine,
   replayOrderLine,
   replayQuoteLine,
   restoreConfiguration,
@@ -943,5 +944,95 @@ describe.each([
     expect(backend.applyChanges).not.toHaveBeenCalled();
     expect(backend.release).not.toHaveBeenCalled();
     expect(backend.create).toHaveBeenCalledOnce();
+  });
+});
+
+describe('reopenQuoteLine', () => {
+  const { productId: PRODUCT, ...LINE_CHOICES } = CHOICES;
+  const LINE = { productId: PRODUCT, quantity: 2, choices: LINE_CHOICES };
+  const REOPENED = heldSession();
+
+  let backend: Backend & { reopen: Mock };
+
+  beforeEach(() => {
+    backend = { ...backendDouble(), reopen: vi.fn(async () => REOPENED) };
+  });
+
+  const reopen = (productId = '1359', line = LINE) =>
+    reopenQuoteLine(
+      backend as unknown as ConfiguratorBackend,
+      { productId, quoteId: 'quote-1', lineId: 'line-1', line },
+      CTX,
+    );
+
+  it("opens the line's committed configuration again, by the draft and the line", async () => {
+    await expect(reopen()).resolves.toEqual({
+      configuration: REOPENED,
+      replayed: true,
+    });
+    expect(backend.reopen).toHaveBeenCalledWith('quote-1', 'line-1', CTX);
+    expect(backend.create).not.toHaveBeenCalled();
+  });
+
+  it("replays the line's choices at its amount when the configuration cannot be reopened", async () => {
+    backend.reopen.mockRejectedValue(
+      createAppError(ErrorCode.CONFIGURATION_NOT_REOPENABLE, 'not revisable'),
+    );
+
+    await expect(reopen()).resolves.toEqual({
+      configuration: heldSession(),
+      replayed: true,
+    });
+    expect(backend.create).toHaveBeenCalledWith(
+      { productId: '1359', quantity: 2 },
+      CTX,
+    );
+    expect(backend.applyChanges).toHaveBeenCalledWith(
+      'fresh-1',
+      replayChanges(LINE_CHOICES, freshSession()),
+      CTX,
+    );
+  });
+
+  it.each([
+    ['a line the provider finds unconfigured', ErrorCode.CART_LINE_GONE],
+    ['a configuration the provider does not know', ErrorCode.NOT_FOUND],
+  ])('says the line is gone for %s, creating nothing', async (_case, code) => {
+    backend.reopen.mockRejectedValue(createAppError(code, 'upstream'));
+
+    await expect(reopen()).rejects.toMatchObject({
+      statusCode: 404,
+      data: { code: 'QUOTE_LINE_GONE' },
+    });
+    expect(backend.create).not.toHaveBeenCalled();
+  });
+
+  it('passes on any other failure as it is', async () => {
+    const mismatch = createAppError(ErrorCode.CURRENCY_MISMATCH, 'currency');
+    backend.reopen.mockRejectedValue(mismatch);
+
+    await expect(reopen()).rejects.toBe(mismatch);
+    expect(backend.create).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['another product', 7],
+    ['no product', null],
+  ])(
+    'says the line is gone when it names %s, opening nothing',
+    async (_case, productId) => {
+      await expect(
+        reopen('1359', { ...LINE, productId }),
+      ).rejects.toMatchObject({ data: { code: 'QUOTE_LINE_GONE' } });
+      expect(backend.reopen).not.toHaveBeenCalled();
+      expect(backend.create).not.toHaveBeenCalled();
+    },
+  );
+
+  it('says the line is gone for a line with no product, even on a page that names itself null', async () => {
+    await expect(
+      reopen('null', { ...LINE, productId: null }),
+    ).rejects.toMatchObject({ data: { code: 'QUOTE_LINE_GONE' } });
+    expect(backend.reopen).not.toHaveBeenCalled();
   });
 });

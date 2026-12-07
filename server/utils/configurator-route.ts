@@ -7,6 +7,12 @@ import {
 } from '../services/configurator';
 import { canConfigureServer } from './feature-access';
 import { assertCommerceMode } from './catalog-mode';
+import { getChannelMarkets } from './channel-markets';
+import {
+  isChannelMarketId,
+  quotationMarketId,
+  type MarketRef,
+} from './market-id';
 
 // ---------------------------------------------------------------------------
 // What every configuration route does before it does anything else.
@@ -36,8 +42,75 @@ export async function requireConfigurator(
 
   return {
     backend: getConfiguratorBackend(event),
-    ctx: await buildConfiguratorRequestContext(event),
+    ctx: await inNamedMarket(
+      event,
+      await buildConfiguratorRequestContext(event),
+    ),
   };
+}
+
+/**
+ * The channel's markets, read here when the middleware's read failed: a
+ * market id is never dropped for the cookie's market. Kept on the context, as
+ * the middleware does, since the request's later Geins calls resolve the
+ * market from it too.
+ */
+async function channelMarketsOf(event: H3Event): Promise<readonly MarketRef[]> {
+  event.context.channelMarkets ??= await getChannelMarkets(event);
+  return event.context.channelMarkets;
+}
+
+function withMarket(
+  ctx: ConfiguratorContext,
+  marketId: string,
+): ConfiguratorContext {
+  return ctx.sdk
+    ? { ...ctx, sdk: { ...ctx.sdk, channel: { ...ctx.sdk.channel, marketId } } }
+    : ctx;
+}
+
+/**
+ * The context in the market a call names by id. A session's currency is fixed
+ * at its start, so a draft line's session is driven in the draft's market,
+ * which the page names; one the channel does not hold is refused.
+ */
+async function inNamedMarket(
+  event: H3Event,
+  ctx: ConfiguratorContext,
+): Promise<ConfiguratorContext> {
+  const named = getQuery(event).market;
+  if (typeof named !== 'string' || !named.includes('|')) return ctx;
+  if (!isChannelMarketId(await channelMarketsOf(event), named)) {
+    throw createAppError(
+      ErrorCode.BAD_REQUEST,
+      `'${named}' is not a market of this channel`,
+    );
+  }
+  return withMarket(ctx, named);
+}
+
+/**
+ * The context in a request draft's own market, which is the only one Geins
+ * takes a configuration onto the draft from. A draft this storefront cannot
+ * place is not edited here.
+ */
+export async function inQuotationMarket(
+  event: H3Event,
+  ctx: ConfiguratorContext,
+  quotation: { channelId?: string; marketId?: string },
+): Promise<{ ctx: ConfiguratorContext; marketId: string }> {
+  const marketId = quotationMarketId(
+    await channelMarketsOf(event),
+    ctx.sdk?.channel.channelId,
+    quotation,
+  );
+  if (!marketId) {
+    throw createAppError(
+      ErrorCode.QUOTE_LINE_NOT_EDITABLE,
+      `A draft in market ${quotation.marketId} of channel ${quotation.channelId}`,
+    );
+  }
+  return { ctx: withMarket(ctx, marketId), marketId };
 }
 
 /**

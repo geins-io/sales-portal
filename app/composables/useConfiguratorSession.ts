@@ -167,11 +167,16 @@ export function reopenFailure(
   return null;
 }
 
-/** The same for a draft line: gone, sent with its draft, or worth another try. */
+/**
+ * The same for a draft line: gone, sent with its draft, in a draft this
+ * storefront cannot open it in, or worth another try.
+ */
 function draftReopenFailure(
   failure: ConfiguratorSessionError,
 ): ConfiguratorEditNotice | null {
-  return failure.code === QUOTE_LINE_GONE ? 'line_gone' : null;
+  if (failure.code === QUOTE_LINE_GONE) return 'line_gone';
+  if (failure.code === 'QUOTE_LINE_NOT_EDITABLE') return 'not_editable';
+  return null;
 }
 
 const QUOTE_LINE_GONE = 'QUOTE_LINE_GONE';
@@ -266,6 +271,21 @@ export function useConfiguratorSession({
   let leftId: string | null = null;
 
   /**
+   * The draft's market, which the server opened a draft line's session in. A
+   * session's currency is fixed at its start, so every later call on it is
+   * made there, whatever market the page is on. Kept through a failed save:
+   * the retry opens its new session there too.
+   */
+  let sessionMarket: string | null = null;
+
+  /** A session call's options, in the session's market when it has one. */
+  function inSessionMarket<T extends object>(options: T): T {
+    return sessionMarket
+      ? { ...options, query: { market: sessionMarket } }
+      : options;
+  }
+
+  /**
    * Another tab changed who is signed in. The page says so and leaves; a
    * renew would only be refused again.
    */
@@ -287,10 +307,10 @@ export function useConfiguratorSession({
   function drop(id: string): void {
     leftId = id;
     void Promise.resolve(
-      $fetch(`/api/configurations/${id}`, {
-        method: 'DELETE',
-        keepalive: true,
-      }),
+      $fetch(
+        `/api/configurations/${id}`,
+        inSessionMarket({ method: 'DELETE' as const, keepalive: true }),
+      ),
     ).catch(() => {});
   }
 
@@ -395,6 +415,7 @@ export function useConfiguratorSession({
   async function start(productId: string, quantity = 1): Promise<void> {
     if (!isBrowser() || status.value === 'active') return;
     started = { productId, quantity };
+    sessionMarket = null;
 
     const created = await run((signal) =>
       $fetch<Configuration>('/api/configurations', {
@@ -413,6 +434,7 @@ export function useConfiguratorSession({
   async function replay(productId: string, row: OrderRowRef): Promise<void> {
     if (!isBrowser() || status.value === 'active') return;
     started = { productId, quantity: 1 };
+    sessionMarket = null;
 
     const result = await run((signal) =>
       $fetch<{ configuration: Configuration; replayed: boolean }>(
@@ -432,6 +454,7 @@ export function useConfiguratorSession({
   async function edit(productId: string, line: CartLineRef): Promise<void> {
     if (!isBrowser() || status.value === 'active') return;
     started = { productId, quantity: 1 };
+    sessionMarket = null;
     editing.value = line;
     editNotice.value = null;
     await reopenLine();
@@ -447,6 +470,7 @@ export function useConfiguratorSession({
   ): Promise<void> {
     if (!isBrowser() || status.value === 'active') return;
     started = { productId, quantity: 1 };
+    sessionMarket = null;
     quoteLine.value = line;
     editNotice.value = null;
     await reopenLine();
@@ -457,6 +481,7 @@ export function useConfiguratorSession({
    * with nothing asked of the server.
    */
   function refuseQuoteLine(line: QuoteLineRef): void {
+    sessionMarket = null;
     quoteLine.value = line;
     editNotice.value = 'not_editable';
   }
@@ -483,14 +508,20 @@ export function useConfiguratorSession({
     line: QuoteLineRef,
     signal: AbortSignal,
   ): Promise<Reopened> {
-    const { configuration: document, replayed } = await $fetch<{
+    const {
+      configuration: document,
+      replayed,
+      marketId,
+    } = await $fetch<{
       configuration: Configuration;
       replayed: boolean;
+      marketId?: string;
     }>('/api/configurations/from-quote', {
       method: 'POST',
       body: { productId, ...line },
       signal,
     });
+    sessionMarket = marketId ?? null;
     return { document, notice: replayed ? null : 'not_reopenable' };
   }
 
@@ -543,11 +574,14 @@ export function useConfiguratorSession({
 
     const updated = await run(
       (signal) =>
-        $fetch<Configuration>(`/api/configurations/${id}/changes`, {
-          method: 'POST',
-          body: { changes },
-          signal,
-        }),
+        $fetch<Configuration>(
+          `/api/configurations/${id}/changes`,
+          inSessionMarket({
+            method: 'POST' as const,
+            body: { changes },
+            signal,
+          }),
+        ),
       'change',
     );
     const press = pressed;
@@ -588,7 +622,7 @@ export function useConfiguratorSession({
     try {
       const { expiresAt } = await $fetch<{ expiresAt: string }>(
         `/api/configurations/${id}/renew`,
-        { method: 'POST', signal: controller.signal },
+        inSessionMarket({ method: 'POST' as const, signal: controller.signal }),
       );
       const current = configuration.value;
       if (liveId() === id && current) {
@@ -627,11 +661,11 @@ export function useConfiguratorSession({
     const result = await run((signal) =>
       $fetch<{ configuration: Configuration; replayed: boolean }>(
         '/api/configurations/restore',
-        {
-          method: 'POST',
+        inSessionMarket({
+          method: 'POST' as const,
           body: { productId, quantity: held.quantity, ...choicesOf(held) },
           signal,
-        },
+        }),
       ),
     );
     if (!result) return;
@@ -765,11 +799,14 @@ export function useConfiguratorSession({
   async function saveToQuote(id: string, line: QuoteLineRef): Promise<void> {
     const saved = await run(
       (signal) =>
-        $fetch<{ quote: Quote }>(`/api/configurations/${id}/quote-line`, {
-          method: 'POST',
-          body: { productId: started?.productId, ...line },
-          signal,
-        }),
+        $fetch<{ quote: Quote }>(
+          `/api/configurations/${id}/quote-line`,
+          inSessionMarket({
+            method: 'POST' as const,
+            body: { productId: started?.productId, ...line },
+            signal,
+          }),
+        ),
       'commit',
     );
     if (saved) {
@@ -810,16 +847,23 @@ export function useConfiguratorSession({
     const result = await run(async (signal) => {
       const { quote } = await $fetch<{ quote: Quote }>(
         `/api/configurations/${id}/quote-add`,
-        { method: 'POST', body: { skuId, ...target }, signal },
+        inSessionMarket({
+          method: 'POST' as const,
+          body: { skuId, ...target },
+          signal,
+        }),
       );
       const next = await $fetch<{
         configuration: Configuration;
         replayed: boolean;
-      }>('/api/configurations/restore', {
-        method: 'POST',
-        body: { productId, quantity: held.quantity, ...choicesOf(held) },
-        signal,
-      }).catch(() => null);
+      }>(
+        '/api/configurations/restore',
+        inSessionMarket({
+          method: 'POST' as const,
+          body: { productId, quantity: held.quantity, ...choicesOf(held) },
+          signal,
+        }),
+      ).catch(() => null);
       return { quote, next };
     }, 'commit');
 
@@ -904,10 +948,10 @@ export function useConfiguratorSession({
     // than a body — and leaving the body type to be inferred is what overflows
     // Nitro's route types.
     const released = await run(async (signal) => {
-      await $fetch<null>(`/api/configurations/${id}`, {
-        method: 'DELETE',
-        signal,
-      });
+      await $fetch<null>(
+        `/api/configurations/${id}`,
+        inSessionMarket({ method: 'DELETE' as const, signal }),
+      );
       return true;
     });
     if (released) {

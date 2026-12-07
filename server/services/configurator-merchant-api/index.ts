@@ -77,7 +77,7 @@ function knownFailure(code: string) {
       );
     case 'ConfigurationNotReopenable':
       return createAppError(
-        ErrorCode.VALIDATION_ERROR,
+        ErrorCode.CONFIGURATION_NOT_REOPENABLE,
         'The configuration cannot be reopened',
       );
     case 'CartItemNotConfigured':

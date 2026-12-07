@@ -13,6 +13,7 @@ import {
   isSingleSelect,
   singleChoiceChanges,
 } from '#shared/utils/configurator-choice';
+import { appErrorCodeOf } from '../utils/errors';
 import type { ConfiguratorBackend, ConfiguratorContext } from './configurator';
 
 // ---------------------------------------------------------------------------
@@ -277,4 +278,53 @@ export async function replayQuoteLine(
     Promise.resolve(line.choices),
     ctx,
   );
+}
+
+/** A configured draft line to open again, as the caller read it. */
+export interface QuoteLineReopenInput {
+  productId: string;
+  quoteId: string;
+  lineId: string;
+  line: Awaited<ReturnType<QuoteLineReplayInput['read']>>;
+}
+
+/**
+ * A new session from the draft line's committed configuration, opened again by
+ * the provider at the line's amount. One it cannot open again has the line's
+ * choices replayed instead. A line the provider no longer finds configured is
+ * gone, as is a line of another product than the page's.
+ */
+export async function reopenQuoteLine(
+  backend: ConfiguratorBackend,
+  { productId, quoteId, lineId, line }: QuoteLineReopenInput,
+  ctx: ConfiguratorContext,
+): Promise<ReplayedConfiguration> {
+  if (line.productId === null || String(line.productId) !== productId) {
+    throw createAppError(
+      ErrorCode.QUOTE_LINE_GONE,
+      `The draft line is not a line of product ${productId}`,
+    );
+  }
+  try {
+    return {
+      configuration: await backend.reopen(quoteId, lineId, ctx),
+      replayed: true,
+    };
+  } catch (error) {
+    const code = appErrorCodeOf(error);
+    if (code === ErrorCode.CONFIGURATION_NOT_REOPENABLE) {
+      return replayQuoteLine(
+        backend,
+        { productId, read: async () => line },
+        ctx,
+      );
+    }
+    if (code === ErrorCode.CART_LINE_GONE || code === ErrorCode.NOT_FOUND) {
+      throw createAppError(
+        ErrorCode.QUOTE_LINE_GONE,
+        `Line ${lineId} of draft ${quoteId} cannot be reopened`,
+      );
+    }
+    throw error;
+  }
 }

@@ -36,6 +36,7 @@ interface RequestOptions {
   body?: unknown;
   signal?: AbortSignal;
   keepalive?: boolean;
+  query?: Record<string, string>;
 }
 
 const mockFetch = vi.fn<(url: string, options?: RequestOptions) => unknown>();
@@ -3565,6 +3566,195 @@ describe('useConfiguratorSession editing a quotation draft line', () => {
       await session.retryQuoteSave();
 
       expect(mockFetch).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("the draft's market", () => {
+    // The draft is in SE|SEK while the page is on another market: the session
+    // the server opened is priced in the draft's currency, and Geins refuses
+    // any call on it from a market in another one.
+    const MARKET = 'SE|SEK';
+    const IN_MARKET = { market: MARKET };
+    const MINUTE = 60_000;
+
+    async function editingInMarket(document = makeValidConfiguration()) {
+      const opened = openOnQuote();
+      mockFetch.mockResolvedValueOnce({
+        configuration: document,
+        replayed: true,
+        marketId: MARKET,
+      });
+      await opened.session.editQuoteLine(PRODUCT_ID, LINE);
+      mockFetch.mockReset();
+      return opened;
+    }
+
+    const queryOf = (url: string) =>
+      mockFetch.mock.calls.find(([called]) => called === url)?.[1]?.query;
+
+    it('opens the line without naming a market: the server reads the draft', async () => {
+      await editingInMarket();
+      const { session } = openOnQuote();
+      mockFetch.mockResolvedValueOnce({
+        configuration: makeValidConfiguration(),
+        replayed: true,
+        marketId: MARKET,
+      });
+
+      await session.editQuoteLine(PRODUCT_ID, LINE);
+
+      expect(queryOf('/api/configurations/from-quote')).toBeUndefined();
+    });
+
+    it('sends it with a change batch', async () => {
+      const document = makeValidConfiguration();
+      const { session } = await editingInMarket(document);
+      mockFetch.mockResolvedValue(document);
+
+      await session.applyChanges([
+        { type: 'variable', variableId: 'width', value: 600 },
+      ]);
+
+      expect(
+        queryOf(`/api/configurations/${document.configurationId}/changes`),
+      ).toEqual(IN_MARKET);
+    });
+
+    it('sends it with a renew', async () => {
+      const document = makeValidConfiguration({
+        expiresAt: new Date(NOW.getTime() + 10 * MINUTE).toISOString(),
+      });
+      await editingInMarket(document);
+      mockFetch.mockResolvedValue({
+        expiresAt: new Date(NOW.getTime() + 240 * MINUTE).toISOString(),
+      });
+
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      window.dispatchEvent(new Event('pointerdown'));
+      await vi.advanceTimersByTimeAsync(5 * MINUTE);
+
+      expect(
+        queryOf(`/api/configurations/${document.configurationId}/renew`),
+      ).toEqual(IN_MARKET);
+    });
+
+    it('sends it with the save onto the line', async () => {
+      const document = makeValidConfiguration();
+      const { session } = await editingInMarket(document);
+      mockFetch.mockResolvedValue({ quote: QUOTE });
+
+      await session.commit();
+
+      expect(
+        queryOf(`/api/configurations/${document.configurationId}/quote-line`),
+      ).toEqual(IN_MARKET);
+    });
+
+    it('sends it with a release', async () => {
+      const document = makeValidConfiguration();
+      const { session } = await editingInMarket(document);
+      mockFetch.mockResolvedValue(null);
+
+      await session.release();
+
+      expect(lastRequest()).toMatchObject({
+        url: `/api/configurations/${document.configurationId}`,
+        options: { method: 'DELETE', query: IN_MARKET },
+      });
+    });
+
+    it('sends it with the quiet delete after a failed save, and keeps it for the new session the retry opens', async () => {
+      const document = makeValidConfiguration();
+      const { session } = await editingInMarket(document);
+      mockFetch.mockRejectedValueOnce(fetchError(502, 'Geins down'));
+      await session.commit();
+      await Promise.resolve();
+
+      expect(
+        mockFetch.mock.calls.find(
+          ([url, options]) =>
+            url === `/api/configurations/${document.configurationId}` &&
+            options?.method === 'DELETE',
+        )?.[1],
+      ).toMatchObject({ keepalive: true, query: IN_MARKET });
+
+      mockFetch.mockReset();
+      const fresh = { ...makeValidConfiguration(), configurationId: 'fresh-2' };
+      mockFetch.mockImplementation(async (url) =>
+        url === '/api/configurations/restore'
+          ? { configuration: fresh, replayed: true }
+          : { quote: QUOTE },
+      );
+
+      await session.retryQuoteSave();
+
+      expect(queryOf('/api/configurations/restore')).toEqual(IN_MARKET);
+      expect(queryOf('/api/configurations/fresh-2/quote-line')).toEqual(
+        IN_MARKET,
+      );
+    });
+
+    it('sends it with an add of the session to a draft, and with the new session after it', async () => {
+      const document = makeValidConfiguration();
+      const { session } = await editingInMarket(document);
+      mockFetch.mockImplementation(async (url) =>
+        url === '/api/configurations/restore'
+          ? { configuration: makeValidConfiguration(), replayed: true }
+          : { quote: QUOTE },
+      );
+
+      await session.addToQuote({ quoteId: LINE.quoteId }, 1534);
+
+      expect(
+        queryOf(`/api/configurations/${document.configurationId}/quote-add`),
+      ).toEqual(IN_MARKET);
+      expect(queryOf('/api/configurations/restore')).toEqual(IN_MARKET);
+    });
+
+    it('sends none once the page starts a session of its own', async () => {
+      const { session } = await editingInMarket();
+      mockFetch.mockResolvedValue(null);
+      await session.release();
+      const started = makeValidConfiguration();
+      mockFetch.mockReset().mockResolvedValue(started);
+
+      await session.start(PRODUCT_ID);
+      await session.applyChanges([
+        { type: 'variable', variableId: 'width', value: 600 },
+      ]);
+
+      expect(queryOf('/api/configurations')).toBeUndefined();
+      expect(
+        queryOf(`/api/configurations/${started.configurationId}/changes`),
+      ).toBeUndefined();
+    });
+
+    it('sends none for a line the server opened without naming one', async () => {
+      const document = makeValidConfiguration();
+      const { session } = await editingLine(document);
+      mockFetch.mockResolvedValue({ quote: QUOTE });
+
+      await session.commit();
+
+      expect(
+        queryOf(`/api/configurations/${document.configurationId}/quote-line`),
+      ).toBeUndefined();
+    });
+  });
+
+  describe('a draft this storefront cannot open the line in', () => {
+    it('says the line cannot be edited here, opening nothing', async () => {
+      mockFetch.mockRejectedValue(
+        fetchError(409, 'not here', 'QUOTE_LINE_NOT_EDITABLE'),
+      );
+      const { session } = openOnQuote();
+
+      await session.editQuoteLine(PRODUCT_ID, LINE);
+
+      expect(session.editNotice.value).toBe('not_editable');
+      expect(session.error.value).toBeNull();
+      expect(session.status.value).not.toBe('active');
+      expect(methods()).toEqual(['POST /api/configurations/from-quote']);
     });
   });
 
