@@ -206,6 +206,16 @@ export function usesChooser(rowCount: number): boolean {
 }
 
 /**
+ * Above this many options a group's panel offers a search: a shorter list is
+ * read at a glance. "Nothing chosen" is not an option and does not count.
+ */
+export const OPTION_SEARCH_ABOVE = 7;
+
+export function usesSearch(optionCount: number): boolean {
+  return optionCount > OPTION_SEARCH_ABOVE;
+}
+
+/**
  * The first image of the option's product, as the product card: the option's
  * product selects no `isPrimary`. Typed for what the API may send, which is no
  * image list at all.

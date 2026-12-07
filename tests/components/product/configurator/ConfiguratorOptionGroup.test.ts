@@ -1117,6 +1117,83 @@ describe('ConfiguratorOptionGroup', () => {
     ).toBe('configurator.no_matches');
   });
 
+  describe('the search in the panel', () => {
+    const SEARCH = '[data-testid="configurator-group-search"]';
+
+    /** The colour group cut down to its first `count` options. */
+    function colours(count: number): ConfigurationOptionGroup {
+      const group = findOptionGroup(makeInitialConfiguration(), 'color');
+      group.options = group.options.slice(0, count);
+      return group;
+    }
+
+    /** A single choice opens from its chooser, a multi choice from its add row. */
+    async function openPanel(group: ConfigurationOptionGroup) {
+      const wrapper = mountGroup(group);
+      await wrapper
+        .find(group.maxSelections === 1 ? CHOOSER : ADD)
+        .trigger('click');
+      return wrapper;
+    }
+
+    it('leaves the search out of a panel of seven options', async () => {
+      const wrapper = await openPanel(colours(7));
+
+      expect(wrapper.find(SEARCH).exists()).toBe(false);
+      expect(
+        wrapper.find(SHEET).findAll('[data-testid="configurator-option"]'),
+      ).toHaveLength(7);
+    });
+
+    it('offers the search in a panel of eight options', async () => {
+      const wrapper = await openPanel(colours(8));
+
+      expect(wrapper.find(SEARCH).exists()).toBe(true);
+    });
+
+    it('counts the options on show, not the blank ones left out', async () => {
+      const group = colours(8);
+      group.options[7] = {
+        ...group.options[7]!,
+        name: '',
+        articleNumber: '',
+        selected: false,
+      };
+
+      const wrapper = await openPanel(group);
+
+      expect(wrapper.find(SEARCH).exists()).toBe(false);
+    });
+
+    it('does not count "nothing chosen" as an option', async () => {
+      const group = { ...colours(7), minSelections: undefined };
+
+      const wrapper = await openPanel(group);
+
+      expect(
+        wrapper.find('[data-testid="configurator-option-none"]').exists(),
+      ).toBe(true);
+      expect(wrapper.find(SEARCH).exists()).toBe(false);
+    });
+
+    // A multi choice keeps its panel open across picks, so the provider's
+    // answer can shorten the list under a query the buyer typed.
+    it('stops filtering once the list is too short to search', async () => {
+      const wrapper = await openPanel({ ...colours(8), maxSelections: 99 });
+      await wrapper.find(SEARCH).setValue('mahogany');
+      expect(
+        wrapper.find(SHEET).findAll('[data-testid="configurator-option"]'),
+      ).toHaveLength(0);
+
+      await wrapper.setProps({ group: { ...colours(7), maxSelections: 99 } });
+
+      expect(wrapper.find(SEARCH).exists()).toBe(false);
+      expect(
+        wrapper.find(SHEET).findAll('[data-testid="configurator-option"]'),
+      ).toHaveLength(7);
+    });
+  });
+
   it('emits the choice made in the panel and closes it', async () => {
     const workbench = makeInitialConfiguration();
 
@@ -1707,14 +1784,16 @@ describe('ConfiguratorOptionGroup', () => {
       expect(wrapper.find(SHEET).findAll(IMAGE)).toHaveLength(3);
     });
 
+    // The colour group, since only a list long enough to search has the box.
     it('finds "nothing chosen" by its label, and drops it from other searches', async () => {
-      const { top } = optionalTop();
+      const colour = findOptionGroup(makeInitialConfiguration(), 'color');
+      colour.minSelections = undefined;
 
-      const wrapper = mountGroup(top);
+      const wrapper = mountGroup(colour);
       await wrapper.find(CHOOSER).trigger('click');
       const search = wrapper.find('[data-testid="configurator-group-search"]');
 
-      await search.setValue('beech');
+      await search.setValue('grey');
       expect(wrapper.find(NONE).exists()).toBe(false);
 
       await search.setValue('none_option');
