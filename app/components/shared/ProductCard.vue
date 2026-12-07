@@ -307,18 +307,8 @@ async function addToCart() {
         size="sm"
       />
 
-      <!-- The catalogue price is not what a configuration costs. -->
-      <div
-        v-if="isConfigurable || signInToConfigure"
-        class="text-sm font-semibold"
-      >
-        <p
-          v-if="isConfigurable && showPrice"
-          data-testid="card-price-on-configuration"
-        >
-          {{ t('configurator.price_on_configuration') }}
-        </p>
-      </div>
+      <!-- A guest gets no price for a configurable product. -->
+      <div v-if="signInToConfigure" />
 
       <!-- Price (full Geins shape) -->
       <PriceDisplay
@@ -499,28 +489,12 @@ async function addToCart() {
       </div>
     </div>
 
-    <!-- Below md the configuration text is too long to share the row with
-         the buttons, so it takes a line of its own above them. -->
     <div
-      class="flex items-center gap-3 md:contents md:justify-end"
-      :class="
-        isConfigurable && showPrice
-          ? 'flex-wrap justify-end'
-          : 'justify-between'
-      "
+      class="flex items-center justify-between gap-3 md:contents md:justify-end"
     >
-      <!-- Kept when empty: it holds the left slot, as PriceDisplay's root does. -->
-      <div
-        v-if="isConfigurable || signInToConfigure"
-        class="basis-full text-sm font-semibold md:shrink-0 md:basis-auto"
-      >
-        <p
-          v-if="isConfigurable && showPrice"
-          data-testid="card-price-on-configuration"
-        >
-          {{ t('configurator.price_on_configuration') }}
-        </p>
-      </div>
+      <!-- A guest gets no price for a configurable product. Kept when empty:
+           it holds the left slot, as PriceDisplay's root does. -->
+      <div v-if="signInToConfigure" />
       <PriceDisplay
         v-else-if="isFullProduct(product) && product.unitPrice"
         :price="product.unitPrice"

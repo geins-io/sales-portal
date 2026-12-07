@@ -191,7 +191,23 @@ function shownAs(product: SummedProduct, fromCatalogue?: CatalogueProduct) {
     alias: fromCatalogue?.alias || product.alias,
     imageFileName: hasImage ? image.fileName : null,
     imageUrl: hasImage ? (image.url ?? null) : null,
-    ...pricesOf(product.latestLine),
+  };
+}
+
+/**
+ * A card links to the product page, so it shows that page's price: the
+ * catalogue's, for this buyer. Never the paid price in its place, which
+ * would read as today's price.
+ */
+function cataloguePricesOf(fromCatalogue?: CatalogueProduct) {
+  const price = fromCatalogue?.unitPrice;
+  return {
+    ...(price?.sellingPriceExVatFormatted != null && {
+      priceExVatFormatted: price.sellingPriceExVatFormatted,
+    }),
+    ...(price?.sellingPriceIncVatFormatted != null && {
+      priceIncVatFormatted: price.sellingPriceIncVatFormatted,
+    }),
   };
 }
 
@@ -243,6 +259,7 @@ export async function getPurchasedProducts(
   const catalogueOf = await readCatalogue(summed, event, userToken);
   const products = newestFirst(summed).map((product) => ({
     ...shownAs(product, catalogueOf(product)),
+    ...pricesOf(product.latestLine),
     totalQuantity: product.totalQuantity,
     latestOrderDate: product.latestOrder.createdAt ?? '',
     latestOrderId: String(product.latestOrder.id ?? ''),
@@ -294,6 +311,7 @@ export async function getPurchasedProductsOverview(
       catalogued?.skus?.filter((sku) => sku?.skuId != null).length ?? 0;
     return {
       ...shownAs(product, catalogued),
+      ...cataloguePricesOf(catalogued),
       ...(product.skuId != null && { skuId: product.skuId }),
       ...(skuCount > 0 && { skuCount }),
       ...(configurable ? { configurable } : {}),

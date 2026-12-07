@@ -195,6 +195,10 @@ export interface CatalogueProduct {
     url?: string | null;
   } | null> | null;
   skus?: Array<{ skuId?: number | null } | null> | null;
+  unitPrice?: {
+    sellingPriceExVatFormatted?: string | null;
+    sellingPriceIncVatFormatted?: string | null;
+  } | null;
 }
 
 /** The ids one `productIds` filter takes. */
