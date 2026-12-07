@@ -31,6 +31,11 @@ vi.mock('../../../app/composables/useFeatureAccess', async () => {
   };
 });
 
+const mockShowPrice = ref(true);
+vi.mock('../../../app/composables/usePriceVisibility', () => ({
+  usePriceVisibility: () => ({ showPrice: mockShowPrice }),
+}));
+
 // ---------------------------------------------------------------------------
 // Favorites store mock. getListById returns a fixed list regardless of the
 // route id, so the test does not depend on route-param plumbing.
@@ -653,5 +658,44 @@ describe('Saved list detail with a product in several SKUs', () => {
         1,
       ],
     ]);
+  });
+});
+
+describe('Saved list detail price visibility', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    mockShowIncVat.value = true;
+    mockCanAccess.mockReset();
+    mockCanAccess.mockReturnValue(true);
+    mockQuantities.value = {};
+  });
+
+  afterEach(() => {
+    mockShowPrice.value = true;
+  });
+
+  it('shows no row price, no total card and no amount when prices are hidden', () => {
+    mockShowPrice.value = false;
+
+    const wrapper = mountPage();
+
+    expect(wrapper.findAll('[data-testid="list-item-row"]')).toHaveLength(2);
+    expect(wrapper.find('[data-testid="list-total-card"]').exists()).toBe(
+      false,
+    );
+    for (const amount of ['1 500 kr', '730 kr', INC_TOTAL]) {
+      expect(wrapper.text()).not.toContain(amount);
+    }
+  });
+
+  it('shows row prices and the total card when prices are visible', () => {
+    const wrapper = mountPage();
+
+    const rows = wrapper.findAll('[data-testid="list-item-row"]');
+    expect(rows[0]!.text()).toContain('1 500 kr');
+    expect(rows[1]!.text()).toContain('730 kr');
+    expect(wrapper.find('[data-testid="list-total-amount"]').text()).toBe(
+      INC_TOTAL,
+    );
   });
 });
