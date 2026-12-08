@@ -13,7 +13,6 @@ import {
   emptyStep,
   groupInfoSeverity,
   groupRowCount,
-  groupSummary,
   hasImageColumn,
   hasNothingToChoose,
   isAtSelectionLimit,
@@ -410,59 +409,6 @@ describe('optionPricePrefix', () => {
 
   it('renders nothing for a row that adds nothing', () => {
     expect(optionPricePrefix(0)).toBeNull();
-  });
-});
-
-describe('groupSummary', () => {
-  it('says the group is empty when nothing is chosen', () => {
-    const workbench = makeInitialConfiguration();
-
-    // The made-to-order colour is what a fresh document leaves unanswered.
-    expect(groupSummary(findOptionGroup(workbench, 'color'))).toEqual({
-      kind: 'none',
-    });
-  });
-
-  it('names the one row that is chosen', () => {
-    const workbench = makeInitialConfiguration();
-
-    expect(groupSummary(findOptionGroup(workbench, 'top'))).toEqual({
-      kind: 'one',
-      name: 'Laminate top',
-    });
-  });
-
-  it("names the chosen row by the option's own name", () => {
-    const workbench = makeInitialConfiguration();
-    const group = findOptionGroup(workbench, 'top');
-    const laminate = group.options.find((option) => option.selected)!;
-    laminate.name = 'Provider name';
-    laminate.product = null;
-
-    expect(groupSummary(group)).toEqual({ kind: 'one', name: 'Provider name' });
-  });
-
-  it('counts the rows when there are several', () => {
-    const workbench = makeInitialConfiguration();
-    const group = findOptionGroup(workbench, 'accessories');
-    group.options[0]!.selected = true;
-    group.options[1]!.selected = true;
-
-    expect(groupSummary(group)).toEqual({ kind: 'many', count: 2 });
-  });
-
-  it('counts a chosen row the rules turned unavailable', () => {
-    const cascaded = makeCascadedConfiguration();
-    const castors = findOption(cascaded, 'acc-castors');
-    castors.selected = true;
-
-    // It is still part of the configuration; a summary that left it out would
-    // make the folded group look emptier than it is.
-    expect(castors.available).toBe(false);
-    expect(groupSummary(findOptionGroup(cascaded, 'accessories'))).toEqual({
-      kind: 'many',
-      count: 2,
-    });
   });
 });
 

@@ -142,10 +142,9 @@ function onRow() {
     data-testid="configurator-option"
     :data-option-id="option.id"
     :data-selected="option.selected"
-    class="@container/option rounded-lg border p-3 transition-colors"
+    class="@container/option p-3 transition-colors"
     :class="[
-      option.selected ? 'border-success/60 bg-success/5' : '',
-      blocked ? 'opacity-50' : 'hover:bg-accent/50 cursor-pointer',
+      blocked ? 'opacity-50' : 'hover:bg-muted cursor-pointer',
       readOnly ? 'cursor-default' : '',
     ]"
     @click="onRow"
@@ -163,7 +162,7 @@ function onRow() {
         :value="option.id"
         :disabled="blocked"
         :title="reason"
-        class="data-[state=checked]:border-success [&_svg]:fill-success"
+        class="data-[state=checked]:border-success [&_svg]:fill-success cursor-pointer disabled:cursor-default"
         :class="indicatorClass"
         @click.stop
       />
@@ -172,7 +171,7 @@ function onRow() {
         :model-value="option.selected"
         :disabled="blocked"
         :title="reason"
-        class="data-[state=checked]:border-success data-[state=checked]:bg-success"
+        class="data-[state=checked]:border-success data-[state=checked]:bg-success cursor-pointer disabled:cursor-default"
         :class="indicatorClass"
         @click.stop
         @update:model-value="onToggle"

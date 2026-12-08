@@ -140,28 +140,6 @@ export function groupInfoSeverity(
 }
 
 /**
- * What a collapsed group says about itself in parentheses.
- *
- * A selected row the rules made unavailable still counts: it is part of the
- * configuration, and leaving it out would make a collapsed group look emptier
- * than it is.
- */
-export type GroupSummary =
-  | { kind: 'none' }
-  | { kind: 'one'; name: string }
-  | { kind: 'many'; count: number };
-
-export function groupSummary(
-  group: Pick<ConfigurationOptionGroup, 'options'>,
-): GroupSummary {
-  const selected = group.options.filter((option) => option.selected);
-  const first = selected[0];
-  if (!first) return { kind: 'none' };
-  if (selected.length === 1) return { kind: 'one', name: first.name };
-  return { kind: 'many', count: selected.length };
-}
-
-/**
  * The options a group shows the buyer: one with neither a name nor an article
  * number says nothing a buyer could choose by, so it is left out, unless the
  * provider has it selected, because a selection is never hidden. What is

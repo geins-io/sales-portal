@@ -185,10 +185,16 @@ describe('ConfiguratorOptionGroup', () => {
     const info = wrapper.find(INFO);
     expect(info.attributes('data-severity')).toBe('error');
     expect(info.attributes('aria-label')).toBe('configurator.group_info');
-    // In the header, after the title, and not inside the fold button.
+    // In the heading after the title, a control of its own for the keyboard.
     const header = wrapper.find('[data-testid="configurator-group-header"]');
+    const heading = header.element.closest('h1, h2, h3, h4, h5, h6')!;
     expect(header.find(INFO).exists()).toBe(false);
-    expect(header.element.parentElement!.contains(info.element)).toBe(true);
+    expect(heading.contains(info.element)).toBe(true);
+    expect(
+      header.element.compareDocumentPosition(info.element) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(info.element.tagName).toBe('BUTTON');
     const message = wrapper.find('[data-testid="configurator-message"]');
     expect(message.attributes('data-severity')).toBe('error');
     expect(message.text()).toContain('That table top is out of production.');
@@ -396,93 +402,184 @@ describe('ConfiguratorOptionGroup', () => {
   });
 
   // ---------------------------------------------------------------------
-  // Folding
+  // Header: a plain heading, the rows always under it
   // ---------------------------------------------------------------------
-  it('opens the group and folds it on the header', async () => {
+  const HEADER = '[data-testid="configurator-group-header"]';
+  /** Any control in a heading other than the message icon. */
+  const FOLD_CONTROL = `button:not(${INFO}), [aria-expanded], [data-name="chevron-down"]`;
+
+  /** Hidden by `v-show` on it or on any block it sits in. */
+  function hidden(element: Element): boolean {
+    for (let node: Element | null = element; node; node = node.parentElement)
+      if ((node as HTMLElement).style.display === 'none') return true;
+    return false;
+  }
+
+  function headings(wrapper: ReturnType<typeof mountGroup>): Element[] {
+    return wrapper
+      .findAll(HEADER)
+      .map((header) => header.element.closest('h1, h2, h3, h4, h5, h6')!);
+  }
+
+  it('heads every kind of group with its name and no control to fold it', () => {
     const workbench = makeInitialConfiguration();
+    const groups = {
+      single: findOptionGroup(workbench, 'top'),
+      multi: findOptionGroup(workbench, 'accessories'),
+      oneOption: oneOption('industrial'),
+      nested: findOptionGroup(makeNestedGroupConfiguration(), 'legs'),
+    };
 
-    const wrapper = mountGroup(findOptionGroup(workbench, 'top'));
-    const header = wrapper.find('[data-testid="configurator-group-header"]');
-    expect(header.attributes('aria-expanded')).toBe('true');
+    for (const [kind, group] of Object.entries(groups)) {
+      const wrapper = mountGroup(group);
+      const found = headings(wrapper);
 
-    await header.trigger('click');
-
-    expect(header.attributes('aria-expanded')).toBe('false');
+      expect(found.length, kind).toBeGreaterThan(0);
+      for (const heading of found) {
+        expect(heading.querySelector(FOLD_CONTROL), kind).toBeNull();
+      }
+      expect(wrapper.find(HEADER).text(), kind).toContain(group.name);
+    }
   });
 
-  it('keeps the rows mounted while the group is folded', async () => {
-    const workbench = makeInitialConfiguration();
-    const accessories = findOptionGroup(workbench, 'accessories');
+  it('keeps the level it is given', () => {
+    const wrapper = mountComponent(ConfiguratorOptionGroup, {
+      props: {
+        group: findOptionGroup(makeInitialConfiguration(), 'top'),
+        level: 5,
+      },
+    });
+
+    expect(wrapper.find(HEADER).element.closest('h5')).not.toBeNull();
+  });
+
+  it('always shows the rows and the nested groups, and no summary', () => {
+    const workbench = makeNestedGroupConfiguration();
     findOption(workbench, 'acc-light').selected = true;
 
-    const wrapper = mountGroup(accessories);
-    await wrapper
-      .find('[data-testid="configurator-group-header"]')
-      .trigger('click');
+    const multi = mountGroup(findOptionGroup(workbench, 'accessories'));
+    expect(
+      hidden(multi.find('[data-testid="configurator-option"]').element),
+    ).toBe(false);
+    expect(hidden(multi.find(ADD).element)).toBe(false);
 
-    // Hidden, not dropped: an unsent draft and the panel's state belong to the
-    // rows, and folding a group is not a reason to lose them.
-    expect(wrapper.findAll('[data-testid="configurator-option"]')).toHaveLength(
-      1,
+    const nested = mountGroup(findOptionGroup(workbench, 'legs'));
+    const inner = nested.findAll('[data-testid="configurator-group"]')[1]!;
+    expect(inner.attributes('data-group-id')).toBe('industrial');
+    expect(hidden(inner.element)).toBe(false);
+
+    for (const wrapper of [multi, nested]) {
+      expect(
+        wrapper.find('[data-testid="configurator-group-summary"]').exists(),
+      ).toBe(false);
+    }
+  });
+
+  // ---------------------------------------------------------------------
+  // The look: a flat heading over one box of flat rows
+  // ---------------------------------------------------------------------
+  const BOX = '[data-testid="configurator-group-options"]';
+  const ACTION = '[data-testid="configurator-chooser-action"]';
+  /** What a row used to carry as its own card and its chosen wash. */
+  const CARD = ['border', 'rounded-lg', 'border-success/60', 'bg-success/5'];
+
+  it('frames the options in one box under a heading flat at its foot', () => {
+    const wrapper = mountGroup(
+      findOptionGroup(makeInitialConfiguration(), 'top'),
     );
-    expect(wrapper.find(ADD).exists()).toBe(true);
+    const heading = wrapper.find(HEADER).element.closest('h4')!;
+    const box = wrapper.find(BOX);
+
+    expect(heading.classList).toContain('rounded-t-md');
+    expect(heading.classList).not.toContain('rounded-md');
+    expect(box.classes()).toEqual(
+      expect.arrayContaining([
+        'border',
+        'border-t-0',
+        'rounded-b-md',
+        'divide-y',
+      ]),
+    );
+    expect(box.find(CHOOSER).exists()).toBe(true);
   });
 
-  it('names the one chosen row while folded, and nothing while open', async () => {
+  it('gives a chosen row, the chooser and the add row no card of their own', () => {
     const workbench = makeInitialConfiguration();
+    findOption(workbench, 'acc-light').selected = true;
 
-    const wrapper = mountGroup(findOptionGroup(workbench, 'top'));
-    const summary = '[data-testid="configurator-group-summary"]';
-    expect(wrapper.find(summary).exists()).toBe(false);
+    const multi = mountGroup(findOptionGroup(workbench, 'accessories'));
+    const chooser = mountGroup(findOptionGroup(workbench, 'top')).find(CHOOSER);
 
-    await wrapper
-      .find('[data-testid="configurator-group-header"]')
-      .trigger('click');
-
-    expect(wrapper.find(summary).text()).toBe('(Laminate top)');
+    const row = multi.find('[data-testid="configurator-option"]');
+    for (const name of CARD) {
+      expect(row.classes(), name).not.toContain(name);
+      expect(chooser.classes(), name).not.toContain(name);
+    }
+    expect(multi.find(ADD).classes()).not.toContain('border-dashed');
   });
 
-  it('says a group is empty and counts one that holds several', async () => {
-    const workbench = makeInitialConfiguration();
-    const accessories = findOptionGroup(workbench, 'accessories');
+  it('boxes a nested group in line with its parent, its title a step smaller', () => {
+    const wrapper = mountComponent(ConfiguratorOptionGroup, {
+      props: {
+        group: findOptionGroup(makeNestedGroupConfiguration(), 'legs'),
+        level: 5,
+      },
+    });
+    const [outer, inner] = wrapper.findAll(HEADER);
+    const nested = wrapper.findAll('[data-testid="configurator-group"]')[1]!;
 
-    const empty = mountGroup(findOptionGroup(workbench, 'color'));
-    await empty
-      .find('[data-testid="configurator-group-header"]')
-      .trigger('click');
-    expect(
-      empty.find('[data-testid="configurator-group-summary"]').text(),
-    ).toBe('(configurator.summary.none)');
-
-    accessories.options[0]!.selected = true;
-    accessories.options[1]!.selected = true;
-    const several = mountGroup(accessories);
-    await several
-      .find('[data-testid="configurator-group-header"]')
-      .trigger('click');
-    expect(
-      several.find('[data-testid="configurator-group-summary"]').text(),
-    ).toBe('(configurator.summary.many)');
+    expect(nested.classes()).not.toContain('ml-3');
+    expect(nested.classes()).not.toContain('border-l');
+    expect(wrapper.find(BOX).element.contains(nested.element)).toBe(true);
+    expect(nested.find(BOX).exists()).toBe(true);
+    expect(outer!.classes()).toContain('text-base');
+    expect(inner!.classes()).toContain('text-sm');
   });
 
-  it('keeps the icon of a blocking message in sight while the group is folded', async () => {
-    const invalid = makeInvalidConfiguration();
-    const top = findOptionGroup(invalid, 'top');
-    top.messages = [
-      { severity: 'error', text: 'That table top is out of production.' },
-    ];
+  describe("the word by the chooser's arrow", () => {
+    function word(group: ConfigurationOptionGroup) {
+      return mountGroup(group).find(CHOOSER).find(ACTION);
+    }
 
-    const wrapper = mountGroup(top);
-    await wrapper
-      .find('[data-testid="configurator-group-header"]')
-      .trigger('click');
+    it('says "choose" while nothing is chosen', () => {
+      const colour = findOptionGroup(makeInitialConfiguration(), 'color');
 
-    // The message is why the configuration is not finished. A buyer may fold
-    // the rows away; the reason they are being asked for stays.
-    expect(wrapper.find(INFO).isVisible()).toBe(true);
-    expect(
-      wrapper.find('[data-testid="configurator-message"]').text(),
-    ).toContain('That table top is out of production.');
+      expect(word(colour).text()).toBe('configurator.choose');
+    });
+
+    it('says "change" once a real option is chosen', () => {
+      const top = findOptionGroup(makeInitialConfiguration(), 'top');
+
+      expect(word(top).text()).toBe('configurator.change_choice');
+    });
+
+    it('says "change" when "nothing chosen" is the choice', () => {
+      const top = findOptionGroup(makeInitialConfiguration(), 'top');
+      top.minSelections = undefined;
+      for (const option of top.options) option.selected = false;
+
+      expect(word(top).text()).toBe('configurator.change_choice');
+    });
+
+    it('says nothing when there is nothing to choose', () => {
+      const colour = {
+        ...findOptionGroup(makeInitialConfiguration(), 'color'),
+        available: false,
+      };
+
+      const wrapper = mountGroup(colour);
+
+      expect(wrapper.find(CHOOSER).exists()).toBe(true);
+      expect(wrapper.find(ACTION).exists()).toBe(false);
+    });
+
+    it('gives the word up on a narrow column', () => {
+      const top = findOptionGroup(makeInitialConfiguration(), 'top');
+
+      expect(word(top).classes()).toEqual(
+        expect.arrayContaining(['hidden', '@sm/option:inline']),
+      );
+    });
   });
 
   it('gives a group without messages no icon', () => {
@@ -1637,15 +1734,17 @@ describe('ConfiguratorOptionGroup', () => {
       expect(chooser.classes()).not.toContain('bg-success/5');
     });
 
-    it('keeps the selected colour on a real chosen option in the same group', () => {
+    // The tick or dot marks a choice; no row carries a wash behind it.
+    it('puts no selected colour behind a real chosen option either', () => {
       const { top } = optionalTop(
         findOptionGroup(makeInitialConfiguration(), 'top').options[0]!.id,
       );
 
       const chooser = mountGroup(top).find(CHOOSER);
 
-      expect(chooser.classes()).toContain('border-success/60');
-      expect(chooser.classes()).toContain('bg-success/5');
+      expect(chooser.attributes('data-selected')).toBe('true');
+      expect(chooser.classes()).not.toContain('border-success/60');
+      expect(chooser.classes()).not.toContain('bg-success/5');
     });
 
     it('gives the "nothing chosen" row in the sheet no selected colour, checked or not', async () => {
@@ -1661,6 +1760,7 @@ describe('ConfiguratorOptionGroup', () => {
         expect(row.attributes('data-selected')).toBe(String(!chosenId));
         expect(row.classes()).not.toContain('border-success/60');
         expect(row.classes()).not.toContain('bg-success/5');
+        expect(row.classes()).not.toContain('border');
         const radio = row.find('[role="radio"]');
         expect(radio.attributes('aria-checked')).toBe(String(!chosenId));
         expect(radio.classes().join(' ')).not.toContain('selected');
@@ -1801,19 +1901,6 @@ describe('ConfiguratorOptionGroup', () => {
       expect(
         wrapper.find('[data-testid="configurator-group-no-matches"]').exists(),
       ).toBe(false);
-    });
-
-    it('says "nothing chosen" while folded', async () => {
-      const { top } = optionalTop();
-
-      const wrapper = mountGroup(top);
-      await wrapper
-        .find('[data-testid="configurator-group-header"]')
-        .trigger('click');
-
-      expect(
-        wrapper.find('[data-testid="configurator-group-summary"]').text(),
-      ).toBe('(configurator.none_option)');
     });
 
     // One real option and "nothing chosen" is a choice of two.

@@ -372,6 +372,7 @@
     "quantity": "Antal",
     "choose_in_group": "Vælg {name}",
     "choose": "Vælg",
+    "change_choice": "Ændr",
     "option_count": "{count} valg",
     "add_more": "Tilføj flere",
     "add_bounded": "Tilføj ({count} af {max} valgt)",
@@ -379,10 +380,6 @@
     "search": "Søg…",
     "no_matches": "Ingen resultater.",
     "bounds_narrowed": "grænse justeret af tidligere valg",
-    "summary": {
-      "none": "intet valgt",
-      "many": "{count} valgt"
-    },
     "yes": "Ja",
     "no": "Nej",
     "commit_incomplete": "Påkrævede valg mangler",

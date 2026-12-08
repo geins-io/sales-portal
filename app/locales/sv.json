@@ -372,6 +372,7 @@
     "quantity": "Antal",
     "choose_in_group": "Välj {name}",
     "choose": "Välj",
+    "change_choice": "Ändra",
     "option_count": "{count} val",
     "add_more": "Lägg till fler",
     "add_bounded": "Lägg till ({count} av {max} valda)",
@@ -379,10 +380,6 @@
     "search": "Sök…",
     "no_matches": "Inga träffar.",
     "bounds_narrowed": "gräns justerad av tidigare val",
-    "summary": {
-      "none": "inget valt",
-      "many": "{count} valda"
-    },
     "yes": "Ja",
     "no": "Nej",
     "commit_incomplete": "Obligatoriska val återstår",

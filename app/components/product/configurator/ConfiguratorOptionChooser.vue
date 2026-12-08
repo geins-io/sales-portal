@@ -107,8 +107,7 @@ const reason = computed(() => {
     :data-option-id="chosen?.id"
     :data-selected="!!chosen"
     :data-none="showsNone"
-    class="hover:bg-accent/50 @container/option relative flex w-full cursor-pointer items-center gap-3 rounded-lg border p-3 text-left transition-colors"
-    :class="chosen ? 'border-success/60 bg-success/5' : ''"
+    class="hover:bg-muted @container/option relative flex w-full cursor-pointer items-center gap-3 p-3 text-left transition-colors"
     @click="emit('open')"
   >
     <ConfiguratorOptionImage
@@ -120,7 +119,7 @@ const reason = computed(() => {
     <ConfiguratorOptionBody :stacked="steppable">
       <button
         type="button"
-        class="focus-visible:after:ring-ring min-w-0 flex-1 text-left after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2"
+        class="focus-visible:after:ring-ring min-w-0 flex-1 cursor-pointer text-left after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2"
       >
         <span
           class="flex min-w-0 items-center gap-1.5 truncate text-sm font-medium"
@@ -186,9 +185,25 @@ const reason = computed(() => {
         />
       </template>
     </ConfiguratorOptionBody>
-    <ChevronRight
-      class="text-muted-foreground size-5 shrink-0"
+    <!-- What the arrow does, in a word; none when the list only shows what
+         the earlier choices ruled out. A narrow row gives it up for the
+         price and the stepper. -->
+    <span
+      class="ml-3 flex shrink-0 items-center gap-0.5"
       :class="steppable ? 'self-start @sm/option:self-center' : ''"
-    />
+    >
+      <span
+        v-if="!showsNothing"
+        data-testid="configurator-chooser-action"
+        class="text-muted-foreground hidden text-xs @sm/option:inline"
+      >
+        {{
+          chosen || showsNone
+            ? t('configurator.change_choice')
+            : t('configurator.choose')
+        }}
+      </span>
+      <ChevronRight class="text-muted-foreground size-5 shrink-0" />
+    </span>
   </div>
 </template>

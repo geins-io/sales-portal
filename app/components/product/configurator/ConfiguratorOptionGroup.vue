@@ -6,7 +6,6 @@ import type {
 import { AlertCircle, ChevronRight, Plus, Search } from 'lucide-vue-next';
 import {
   groupRowCount,
-  groupSummary,
   hasImageColumn,
   hasNothingToChoose,
   isAtSelectionLimit,
@@ -45,8 +44,12 @@ import {
  * A single choice the buyer may skip leads with "nothing chosen", which is
  * chosen whenever no real option is. Choosing it deselects the chosen option.
  *
- * The folding and the header are `ConfiguratorFoldable`'s. The group's own
- * messages sit beside its title as an icon, as the prototype.
+ * The group's own messages sit beside its title as an icon, as the prototype.
+ * The icon is a control of its own, so the heading holds no other.
+ *
+ * Under the heading the options sit in one box, the only outline: the rows
+ * inside it are flat and one line separates them. A nested group is a box of
+ * its own inside it, in line with the rows rather than indented.
  *
  * A group with nothing to choose says so, and its rows stay on show, disabled,
  * each with the reason: the buyer sees what the earlier choices ruled out.
@@ -94,17 +97,9 @@ const locked = computed(() => disabled || unavailable.value);
 const nothing = computed(() => unavailable.value || hasNothingToChoose(group));
 const refusedHere = computed(() => refusesOptionIn(refused, group));
 const none = computed(() => offersNoneRow(group));
-
-/** What the header says the group holds while it is folded. */
-const summary = computed(() => {
-  const chosen = groupSummary(group);
-  if (chosen.kind === 'one') return chosen.name;
-  if (chosen.kind === 'many')
-    return t('configurator.summary.many', { count: chosen.count });
-  return none.value
-    ? t('configurator.none_option')
-    : t('configurator.summary.none');
-});
+const heading = computed(() => `h${Math.min(level, 6)}`);
+/** A section heads its groups at level 5, so a deeper one is nested. */
+const titleSize = computed(() => (level > 5 ? 'text-sm' : 'text-base'));
 
 // A group with a choice to make is chosen from a panel rather than listed, as
 // the prototype's option layouts: a single choice shows one row for it, a
@@ -220,28 +215,40 @@ function onSheetPick(value: unknown) {
 </script>
 
 <template>
-  <section
-    data-testid="configurator-group"
-    :data-group-id="group.id"
-    class="space-y-2"
-  >
-    <ConfiguratorFoldable
-      name="configurator-group"
-      :title="group.name"
-      :required="required"
-      :summary="summary"
-      :level="level"
+  <section data-testid="configurator-group" :data-group-id="group.id">
+    <component
+      :is="heading"
+      class="bg-muted flex items-center gap-1.5 rounded-t-md px-3 py-2.5"
     >
-      <template v-if="group.messages.length" #info>
-        <ConfiguratorGroupInfo
-          :messages="group.messages"
-          :group-name="group.name"
-        />
-      </template>
+      <span
+        data-testid="configurator-group-header"
+        class="font-medium"
+        :class="titleSize"
+      >
+        {{ group.name }}
+        <span
+          v-if="required"
+          class="text-danger"
+          data-testid="configurator-group-required"
+        >
+          <span aria-hidden="true">*</span>
+          <span class="sr-only">{{ t('configurator.required') }}</span>
+        </span>
+      </span>
+      <ConfiguratorGroupInfo
+        v-if="group.messages.length"
+        :messages="group.messages"
+        :group-name="group.name"
+      />
+    </component>
 
+    <div
+      data-testid="configurator-group-options"
+      class="divide-border divide-y rounded-b-md border border-t-0 p-2"
+    >
       <p
         v-if="refusedHere"
-        class="text-danger flex items-start gap-2 text-sm"
+        class="text-danger flex items-start gap-2 p-3 text-sm"
         data-testid="configurator-change-refused"
       >
         <AlertCircle class="mt-0.5 size-4 shrink-0" />
@@ -262,7 +269,7 @@ function onSheetPick(value: unknown) {
         @change="onRowChange"
       />
 
-      <div v-else-if="chooser" class="space-y-2">
+      <div v-else-if="chooser" class="divide-border divide-y">
         <ConfiguratorOptionRow
           v-for="option in chosen"
           :key="`${option.id}-${option.instanceId}`"
@@ -279,7 +286,7 @@ function onSheetPick(value: unknown) {
           v-if="chosen.length < shown.options.length && !atLimit"
           type="button"
           data-testid="configurator-group-add"
-          class="text-primary hover:bg-accent/50 hover:text-primary/80 flex w-full items-center justify-between gap-3 rounded-lg border border-dashed p-3 text-left text-sm font-medium transition-colors"
+          class="text-primary hover:bg-muted hover:text-primary/80 flex w-full cursor-pointer items-center justify-between gap-3 p-3 text-left text-sm font-medium transition-colors"
           @click="openSheet"
         >
           <span class="flex items-center gap-2">
@@ -302,7 +309,7 @@ function onSheetPick(value: unknown) {
         v-else-if="single"
         :model-value="selectedId"
         :disabled="locked"
-        class="gap-2"
+        class="divide-border gap-0 divide-y"
         @update:model-value="onPick"
       >
         <ConfiguratorOptionRow
@@ -318,7 +325,7 @@ function onSheetPick(value: unknown) {
         />
       </RadioGroup>
 
-      <div v-else class="space-y-2">
+      <div v-else class="divide-border divide-y">
         <ConfiguratorOptionRow
           v-for="option in shown.options"
           :key="`${option.id}-${option.instanceId}`"
@@ -335,7 +342,7 @@ function onSheetPick(value: unknown) {
       <p
         v-if="!chooser && nothing"
         data-testid="configurator-group-nothing"
-        class="text-muted-foreground text-sm"
+        class="text-muted-foreground p-3 text-sm"
       >
         {{ t('configurator.nothing_to_choose') }}
       </p>
@@ -348,10 +355,10 @@ function onSheetPick(value: unknown) {
         :disabled="disabled"
         :parent-unavailable="unavailable"
         :refused="refused"
-        class="border-muted ml-3 border-l pl-3"
+        class="mt-3 border-t-0!"
         @change="emit('change', $event)"
       />
-    </ConfiguratorFoldable>
+    </div>
 
     <!-- The whole list, in the same rows, so a choice looks the same wherever
          it is made. The panel carries its own RadioGroup: its content is
@@ -392,7 +399,7 @@ function onSheetPick(value: unknown) {
             v-if="single"
             :model-value="sheetValue"
             :disabled="locked"
-            class="gap-2"
+            class="divide-border gap-0 divide-y"
             @update:model-value="onSheetPick"
           >
             <ConfiguratorNoneRow
@@ -414,7 +421,7 @@ function onSheetPick(value: unknown) {
             />
           </RadioGroup>
 
-          <div v-else class="space-y-2">
+          <div v-else class="divide-border divide-y">
             <ConfiguratorOptionRow
               v-for="option in matches"
               :key="`${option.id}-${option.instanceId}`"
