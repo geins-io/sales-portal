@@ -48,7 +48,7 @@ const labelAttrs = (key: SummaryRowKey) =>
   >
     <div
       v-if="$slots['heading-aside']"
-      class="mb-4 flex items-baseline justify-between gap-3"
+      class="mb-4 flex flex-wrap items-baseline justify-between gap-x-3"
     >
       <h3 class="text-base font-semibold">{{ heading }}</h3>
       <slot name="heading-aside" />

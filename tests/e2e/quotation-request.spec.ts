@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Route } from './fixtures';
+import { test, expect, type Locator, type Page, type Route } from './fixtures';
 import {
   hasE2ECredentials,
   openInApp,
@@ -248,6 +248,33 @@ async function answerQuotation(
   return calls;
 }
 
+/** The badge ends within the card's padding, where the amounts below end. */
+async function expectBadgeInsideCard(card: Locator): Promise<void> {
+  const badge = card.locator('[data-testid="quote-estimate-badge"]');
+  await expect(badge).toBeVisible({ timeout: PAGE_TIMEOUT });
+  const overflow = await card.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const style = getComputedStyle(el);
+    const right =
+      box.right -
+      parseFloat(style.borderRightWidth) -
+      parseFloat(style.paddingRight);
+    const left =
+      box.left +
+      parseFloat(style.borderLeftWidth) +
+      parseFloat(style.paddingLeft);
+    const badgeBox = el
+      .querySelector('[data-testid="quote-estimate-badge"]')!
+      .getBoundingClientRect();
+    return {
+      right: Math.round(badgeBox.right - right),
+      left: Math.round(left - badgeBox.left),
+    };
+  });
+  expect(overflow.right).toBeLessThanOrEqual(0);
+  expect(overflow.left).toBeLessThanOrEqual(0);
+}
+
 /** A Guid for the n-th message the buyer writes, as Geins ids look. */
 const writtenId = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -436,6 +463,20 @@ test.describe('Send a quote request', () => {
     await expect(note).toBeVisible();
     await page.locator('[data-testid="quote-request-title"]').click();
     await expect(note).toHaveCount(0);
+  });
+
+  test('keeps the estimate badge inside the summary card, on the request page and in the view', async ({
+    page,
+  }) => {
+    await answerQuotation(page, 'request_draft');
+
+    await openInApp(page, LIST_PATH, `${VIEW_PATH}/request`);
+    await expectBadgeInsideCard(
+      page.locator('[data-testid="checkout-order-summary"]'),
+    );
+
+    await openInApp(page, LIST_PATH, VIEW_PATH);
+    await expectBadgeInsideCard(page.locator('[data-testid="order-summary"]'));
   });
 
   test('keeps the request on the page when sending fails', async ({ page }) => {
