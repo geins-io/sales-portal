@@ -207,6 +207,7 @@ const activeDescendant = computed(() =>
       >
         <ProductThumbnail
           :file-name="hit.product.productImages?.[0]?.fileName"
+          :url="hit.product.productImages?.[0]?.url"
           :alt="hit.product.name"
           size="size-9"
         />
