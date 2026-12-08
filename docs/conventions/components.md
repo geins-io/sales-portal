@@ -61,3 +61,11 @@ edge goes on a wrapper around it. A narrower block keeps its own `mx-auto max-w-
 `px-*`, `mx-*` or `max-w-*` class on the same element as `content-column`: tailwind-merge does not
 know the utility, so it would not resolve the clash. Where padding cannot carry the gutter (the
 menu bar's arrow slots), use `--content-max` and `--content-gutter` directly.
+
+## Product images pass both `fileName` and `url`
+
+A product image always passes both `fileName` and `url` (the asset library URL) to
+`ProductThumbnail` or `GeinsImage`, never just one: the file name alone builds the legacy image
+URL, which does not serve images uploaded to the asset library, and accounts outside the asset
+library send `url` as null. Which one wins is in
+[patterns/images.md](../patterns/images.md#where-an-image-comes-from).
