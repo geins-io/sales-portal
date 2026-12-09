@@ -3,7 +3,9 @@ import { Card, CardContent } from '~/components/ui/card';
 import { Button } from '~/components/ui/button';
 import { useLogout } from '~/composables/useLogout';
 import { useAuthStore } from '~/stores/auth';
+import { handOverToOwnCompany } from '~/utils/sales-rep-hand-over';
 import SalesRepCustomerPicker from './SalesRepCustomerPicker.vue';
+import SalesRepOwnCompany from './SalesRepOwnCompany.vue';
 
 const { t } = useI18n();
 const authStore = useAuthStore();
@@ -11,6 +13,36 @@ const { logout } = useLogout();
 
 function retry() {
   reloadNuxtApp({ force: true });
+}
+
+/** Also a buyer at its own company: that company is a place to work too. */
+const buysForOwn = computed(
+  () =>
+    authStore.salesRep?.buysForOwnCompany === true ||
+    authStore.salesRepChoosing,
+);
+
+// Only the not-active card reads it here; the picker reads its own.
+const { data: ownCompany } = useFetch<{ id: string; name: string | null }>(
+  '/api/sales-rep/own-company',
+  {
+    key: 'sales-rep-own-company',
+    server: false,
+    immediate: buysForOwn.value && authStore.salesRepInactive,
+    watch: false,
+    dedupe: 'defer',
+  },
+);
+const openingOwn = ref(false);
+const ownFailed = ref(false);
+
+/** An inactive rep who also buys still buys at its own company. */
+async function openOwn() {
+  openingOwn.value = true;
+  ownFailed.value = false;
+  if ((await handOverToOwnCompany()) === 'handed-over') return;
+  openingOwn.value = false;
+  ownFailed.value = true;
 }
 
 /** The customer session ran out and could not be renewed on this page load. */
@@ -62,6 +94,24 @@ const unavailable = computed(() =>
         <p class="text-muted-foreground mt-2 text-sm">
           {{ t('sales_rep.inactive.text') }}
         </p>
+        <template v-if="buysForOwn">
+          <p
+            v-if="ownFailed"
+            role="alert"
+            class="text-destructive mt-4 text-sm"
+            data-testid="sales-rep-picker-open-failed"
+          >
+            {{ t('sales_rep.customers.open_failed') }}
+          </p>
+          <SalesRepOwnCompany
+            class="mt-6"
+            :name="ownCompany?.name ?? null"
+            :current="false"
+            :disabled="openingOwn"
+            :opening="openingOwn"
+            @open="openOwn"
+          />
+        </template>
         <div class="border-border mt-6 border-t pt-4 text-center">
           <button
             type="button"
@@ -79,17 +129,28 @@ const unavailable = computed(() =>
       >
         <div class="mb-6">
           <h1 class="text-xl font-semibold tracking-tight">
-            {{ t('sales_rep.choose_customer.title') }}
+            {{
+              t(
+                buysForOwn
+                  ? 'sales_rep.choose_customer.title_both'
+                  : 'sales_rep.choose_customer.title',
+              )
+            }}
           </h1>
           <p
             v-if="authStore.salesRep"
             class="text-muted-foreground mt-1 text-sm"
           >
             {{
-              t('sales_rep.choose_customer.signed_in_as', {
-                name: authStore.salesRep.name,
-                organisation: authStore.salesRep.organization.name,
-              })
+              t(
+                buysForOwn
+                  ? 'sales_rep.choose_customer.signed_in_as_both'
+                  : 'sales_rep.choose_customer.signed_in_as',
+                {
+                  name: authStore.salesRep.name,
+                  organisation: authStore.salesRep.organization.name,
+                },
+              )
             }}
           </p>
         </div>

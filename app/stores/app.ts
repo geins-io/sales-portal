@@ -6,6 +6,9 @@ export const useAppStore = defineStore('app', () => {
   // Mobile search overlay. Desktop has the always-visible inline SearchBar;
   // on mobile the header search icon toggles this dropdown overlay open/closed.
   const mobileSearchOpen = ref(false);
+  // A rep's Switch company panel: opened from the rep banner, or from the top
+  // bar by a rep who also buys, at its own company, where there is no banner.
+  const salesRepSwitchOpen = ref(false);
 
   function setLoading(loading: boolean) {
     isLoading.value = loading;
@@ -31,6 +34,7 @@ export const useAppStore = defineStore('app', () => {
     isLoading,
     sidebarOpen,
     mobileSearchOpen,
+    salesRepSwitchOpen,
     setLoading,
     toggleSidebar,
     setSidebarOpen,

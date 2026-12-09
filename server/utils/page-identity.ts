@@ -37,6 +37,7 @@ const NONE = 'none';
 const EXEMPT = [
   '/api/auth/',
   '/api/sales-rep/session',
+  '/api/sales-rep/own-company',
   '/api/internal/',
   '/api/newsletter/',
   '/api/external/',

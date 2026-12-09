@@ -1273,6 +1273,8 @@
     "choose_customer": {
       "title": "Velg kundebedrift",
       "signed_in_as": "Logget inn som {name}, {organisation}. Velg hvilken bedrift du skal jobbe for.",
+      "title_both": "Velg hvor du vil jobbe",
+      "signed_in_as_both": "Logget inn som {name}, {organisation}. Velg din egen bedrift eller en av kundebedriftene dine.",
       "sign_out": "Logg ut",
       "unavailable_title": "Vi kunne ikke hente opplysningene dine",
       "unavailable_text": "Vi kunne ikke hente opplysningene dine som selger. Prøv igjen om litt.",
@@ -1296,7 +1298,9 @@
     },
     "picker": {
       "others": "Andre kundebedrifter",
-      "current_title": "Gjeldende kundebedrift"
+      "current_title": "Gjeldende kundebedrift",
+      "your_company": "Din bedrift",
+      "customer_companies": "Kundebedrifter"
     },
     "unavailable": {
       "title": "Denne bedriften er ikke blant kundene dine",
@@ -1312,7 +1316,8 @@
     },
     "panel": {
       "title": "Bytt bedrift",
-      "description": "Du legger inn ordre for {name} nå. Velg en annen kundebedrift."
+      "description": "Du legger inn ordre for {name} nå. Velg en annen kundebedrift.",
+      "description_own": "Du jobber hos {name}. Velg en kundebedrift hvis du vil jobbe med en kunde i stedet."
     },
     "inactive": {
       "title": "Selgerkontoen din er ikke aktiv",

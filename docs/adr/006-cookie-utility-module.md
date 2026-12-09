@@ -39,6 +39,7 @@ The `COOKIE_NAMES` constant lives in `shared/constants/storage.ts` (alongside `K
 | `session_only`      | yes        | session              | Sign-in without "remember me"; rotations keep auth cookies session-only                                  |
 | `sales_rep_session` | yes        | as `refresh_token`   | A rep's customer session token, kept apart from the rep's own pair; the server renews it for its company |
 | `sales_rep_company` | yes        | as `refresh_token`   | That session's company id, state and name; kept as lost or inactive once the session ends                |
+| `sales_rep_own`     | yes        | as `refresh_token`   | A rep who also buys chose its own company since signing in; set again on each rotation                   |
 | `tenant_id`         | yes        | 1 day                | Real tenantId (not hostname) for edge workers                                                            |
 | `cart_id`           | **no**     | 30 days              | Client reads for optimistic UI                                                                           |
 | `cart_owner`        | yes        | 30 days              | Up to 20 carts: per buyer `sid`, per rep `sid` and company in a customer session; picks the sign-in cart |

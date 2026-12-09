@@ -1273,6 +1273,8 @@
     "choose_customer": {
       "title": "Kundenunternehmen wählen",
       "signed_in_as": "Angemeldet als {name}, {organisation}. Wählen Sie, für welches Unternehmen Sie arbeiten.",
+      "title_both": "Wählen Sie, wo Sie arbeiten",
+      "signed_in_as_both": "Angemeldet als {name}, {organisation}. Wählen Sie Ihr eigenes Unternehmen oder eines Ihrer Kundenunternehmen.",
       "sign_out": "Abmelden",
       "unavailable_title": "Ihre Daten konnten nicht geladen werden",
       "unavailable_text": "Wir konnten Ihre Daten als Vertriebsmitarbeiter nicht laden. Bitte versuchen Sie es gleich noch einmal.",
@@ -1296,7 +1298,9 @@
     },
     "picker": {
       "others": "Weitere Kundenunternehmen",
-      "current_title": "Aktuelles Kundenunternehmen"
+      "current_title": "Aktuelles Kundenunternehmen",
+      "your_company": "Ihr Unternehmen",
+      "customer_companies": "Kundenunternehmen"
     },
     "unavailable": {
       "title": "Dieses Unternehmen gehört nicht zu Ihren Kunden",
@@ -1312,7 +1316,8 @@
     },
     "panel": {
       "title": "Unternehmen wechseln",
-      "description": "Sie bestellen gerade für {name}. Wählen Sie ein anderes Kundenunternehmen."
+      "description": "Sie bestellen gerade für {name}. Wählen Sie ein anderes Kundenunternehmen.",
+      "description_own": "Sie arbeiten bei {name}. Wählen Sie ein Kundenunternehmen, wenn Sie stattdessen für einen Kunden arbeiten möchten."
     },
     "inactive": {
       "title": "Ihr Vertriebskonto ist nicht aktiv",

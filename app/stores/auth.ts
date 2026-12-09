@@ -24,6 +24,8 @@ export const useAuthStore = defineStore('auth', () => {
   const salesRepLost = ref<SalesRepCompanyRef | null>(null);
   /** The rep or its organisation is deactivated. */
   const salesRepInactive = ref(false);
+  /** A rep who also buys has not chosen where to work since signing in. */
+  const salesRepChoosing = ref(false);
   /**
    * Who the page was rendered for, sent with every write. Set by the first
    * `/api/auth/me` answer and by this tab's own register and sign-out, never
@@ -66,15 +68,24 @@ export const useAuthStore = defineStore('auth', () => {
    * A rep with no customer session who has to choose one: its customer is
    * gone, it is inactive, or its session could not be renewed. Also a rep who
    * buys for its own company, whose profile read may have failed: it never
-   * silently becomes that buyer instead. The server answers these for a rep's
-   * sign-in only.
+   * silently becomes that buyer instead, and after signing in it chooses
+   * between that company and a customer. The server answers these for a
+   * rep's sign-in only.
    */
   const salesRepMustChoose = computed(
     () =>
       !inCustomerSession.value &&
       (salesRepLost.value !== null ||
         salesRepInactive.value ||
-        salesRepRefusal.value !== null),
+        salesRepRefusal.value !== null ||
+        salesRepChoosing.value),
+  );
+  /** A rep who also buys, working at its own company as a buyer. */
+  const salesRepAtOwnCompany = computed(
+    () =>
+      salesRep.value?.buysForOwnCompany === true &&
+      !inCustomerSession.value &&
+      !salesRepMustChoose.value,
   );
   /** A rep who buys for no company: no store page until a customer is chosen. */
   const isRepOnly = computed(
@@ -181,6 +192,7 @@ export const useAuthStore = defineStore('auth', () => {
       salesRepRefusedCompany.value = null;
       salesRepLost.value = null;
       salesRepInactive.value = false;
+      salesRepChoosing.value = false;
       error.value = null;
       isLoading.value = false;
     }
@@ -211,6 +223,7 @@ export const useAuthStore = defineStore('auth', () => {
         salesRepRefusedCompany.value = response.salesRepRefusedCompany ?? null;
         salesRepLost.value = response.salesRepLost ?? null;
         salesRepInactive.value = response.salesRepInactive === true;
+        salesRepChoosing.value = response.salesRepChoosing === true;
         buyerMarkets.value = response.markets ?? null;
         // The server moved the buyer to one of their markets: full reload
         // onto it, even on the same URL when two markets share the alias.
@@ -232,6 +245,7 @@ export const useAuthStore = defineStore('auth', () => {
         salesRepRefusedCompany.value = null;
         salesRepLost.value = null;
         salesRepInactive.value = false;
+        salesRepChoosing.value = false;
         logger.warn('Failed to fetch current user');
       } finally {
         isInitialized.value = true;
@@ -308,7 +322,9 @@ export const useAuthStore = defineStore('auth', () => {
     salesRepRefusedCompany,
     salesRepLost,
     salesRepInactive,
+    salesRepChoosing,
     salesRepMustChoose,
+    salesRepAtOwnCompany,
     // Actions
     login,
     register,

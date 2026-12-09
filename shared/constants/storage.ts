@@ -55,6 +55,8 @@ export const COOKIE_NAMES = {
   SALES_REP_SESSION: 'sales_rep_session',
   /** Server-only: the company of that session, `id|active|name`, kept as `lost` or `inactive` once it ends. */
   SALES_REP_COMPANY: 'sales_rep_company',
+  /** Server-only: a rep who also buys chose to work at its own company since signing in. */
+  SALES_REP_OWN: 'sales_rep_own',
   PREVIEW_MODE: 'preview_mode',
   /** Server-only: the Merchant Center preview token, a key to CMS drafts. */
   CMS_PREVIEW_TOKEN: 'cms_preview_token',

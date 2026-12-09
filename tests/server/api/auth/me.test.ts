@@ -58,6 +58,9 @@ vi.mock('../../../../server/utils/cookies', () => ({
   setMarketIdCookie: (...args: unknown[]) => mockSetMarketIdCookie(...args),
   getMarketIdCookie: (...args: unknown[]) => mockGetMarketIdCookie(...args),
   getSalesRepCompanyCookie: () => null,
+  // A rep who also buys works at its own company here; choosing is covered
+  // in me-rep-refused.test.ts.
+  getSalesRepOwnCookie: () => true,
 }));
 
 // ---------------------------------------------------------------------------
@@ -553,6 +556,30 @@ describe('GET /api/auth/me', () => {
         salesRep: PROFILE,
       });
       expect(mockClearAuthCookies).not.toHaveBeenCalled();
+    });
+
+    it("answers whether the rep also buys from its own login: the session's claims never say", async () => {
+      inSession(3600);
+      const own = (claims: Record<string, unknown>) =>
+        fakeJwt({ SalesRepId: '2', exp: Date.now() / 1000 + 900, ...claims });
+
+      mockEvent.context.session = {
+        status: 'active',
+        tokens: { authToken: 'session', refreshToken: '' },
+        own: { authToken: own({ MemberId: '4' }), refreshToken: 'r' },
+      } as never;
+      expect(await handler(mockEvent)).toMatchObject({
+        salesRep: { ...PROFILE, buysForOwnCompany: true },
+      });
+
+      mockEvent.context.session = {
+        status: 'active',
+        tokens: { authToken: 'session', refreshToken: '' },
+        own: { authToken: own({}), refreshToken: 'r' },
+      } as never;
+      expect(await handler(mockEvent)).toMatchObject({
+        salesRep: { ...PROFILE, buysForOwnCompany: false },
+      });
     });
 
     it(`still answers the session in its last ${EXPIRES_SOON_SECONDS} s`, async () => {

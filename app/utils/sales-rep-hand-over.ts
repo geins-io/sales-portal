@@ -53,3 +53,27 @@ export async function handOverToCustomer(
   );
   return 'handed-over';
 }
+
+/**
+ * A rep who also buys goes to work at its own company, ending any customer
+ * session, then opens the customer portal as a full page load, moved to the
+ * own company's market when the server answered one.
+ */
+export async function handOverToOwnCompany(): Promise<
+  Exclude<HandOver, 'not-yours'>
+> {
+  let answer: { market: string | null };
+  try {
+    answer = await $fetch<{ market: string | null }>(
+      '/api/sales-rep/own-company',
+      { method: 'POST' },
+    );
+  } catch {
+    return 'failed';
+  }
+  await navigateTo(
+    handOverTarget(window.location.pathname, undefined, answer.market),
+    { external: true },
+  );
+  return 'handed-over';
+}

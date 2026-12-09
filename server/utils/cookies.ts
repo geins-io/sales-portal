@@ -69,6 +69,11 @@ export function setAuthCookies(
     ...cookieDefaults(),
     ...(persist ? { maxAge: 30 * 24 * 60 * 60 } : {}), // 30 days
   });
+  // A rotation renews the sign-in for 30 days; the mark must not end first.
+  // A sign-in (`rememberMe` given) starts over without it.
+  if (tokens.rememberMe === undefined && getSalesRepOwnCookie(event)) {
+    setSalesRepOwnCookie(event);
+  }
 }
 
 /** The sign-in choice already made for this browser: kept, or gone with the session. */
@@ -168,12 +173,31 @@ export function getSalesRepCompanyCookie(
   };
 }
 
-/** The session and its company; the company cookie only when the browser has one. */
+/** A rep who also buys works at its own company, until a session or a new sign-in. */
+export function setSalesRepOwnCookie(event: H3Event) {
+  setCookie(event, COOKIE_NAMES.SALES_REP_OWN, '1', {
+    ...cookieDefaults(),
+    ...asLongAsTheSignIn(event),
+  });
+}
+
+export function getSalesRepOwnCookie(event: H3Event): boolean {
+  return getCookie(event, COOKIE_NAMES.SALES_REP_OWN) === '1';
+}
+
+export function clearSalesRepOwnCookie(event: H3Event) {
+  if (getCookie(event, COOKIE_NAMES.SALES_REP_OWN) !== undefined) {
+    deleteCookie(event, COOKIE_NAMES.SALES_REP_OWN, { path: '/' });
+  }
+}
+
+/** The session and its company, and the own-company mark; each only when the browser has it. */
 export function clearSalesRepCookies(event: H3Event) {
   clearSalesRepSessionCookie(event);
   if (getCookie(event, COOKIE_NAMES.SALES_REP_COMPANY) !== undefined) {
     deleteCookie(event, COOKIE_NAMES.SALES_REP_COMPANY, { path: '/' });
   }
+  clearSalesRepOwnCookie(event);
 }
 
 /**

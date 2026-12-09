@@ -25,8 +25,10 @@ vi.mock('@vueuse/core', async (importOriginal) => ({
 }));
 
 const mockHandOver = vi.fn();
+const mockHandOverOwn = vi.fn();
 vi.mock('~/utils/sales-rep-hand-over', () => ({
   handOverToCustomer: (...args: unknown[]) => mockHandOver(...args),
+  handOverToOwnCompany: (...args: unknown[]) => mockHandOverOwn(...args),
 }));
 
 interface FetchState<T> {
@@ -57,6 +59,10 @@ let recentOptions: {
   server?: boolean;
   immediate?: boolean;
 };
+let own: FetchState<{ id: string; name: string }>;
+let ownOptions:
+  | { key?: string; server?: boolean; immediate?: boolean; dedupe?: string }
+  | undefined;
 
 const mockUseFetch = vi.fn((url: string, options: never) => {
   if (url === '/api/sales-rep/companies') {
@@ -66,6 +72,10 @@ const mockUseFetch = vi.fn((url: string, options: never) => {
   if (url === '/api/sales-rep/companies/by-ids') {
     recentOptions = options;
     return recent;
+  }
+  if (url === '/api/sales-rep/own-company') {
+    ownOptions = options;
+    return own;
   }
   throw new Error(`unexpected fetch ${url}`);
 });
@@ -141,8 +151,11 @@ describe('SalesRepCustomerPicker', () => {
     localStorage.clear();
     list = fetchState();
     recent = fetchState();
+    own = fetchState();
+    ownOptions = undefined;
     mockSentinelVisible.value = false;
     mockHandOver.mockReset().mockResolvedValue('handed-over');
+    mockHandOverOwn.mockReset().mockResolvedValue('handed-over');
     mockUseFetch.mockClear();
   });
 
@@ -853,6 +866,273 @@ describe('SalesRepCustomerPicker', () => {
       expect(
         wrapper.find('[data-testid="sales-rep-picker-moved"]').exists(),
       ).toBe(false);
+    });
+  });
+
+  describe('a rep who also buys for its own company', () => {
+    const REP_I = { ...REP, buysForOwnCompany: true };
+    const SESSION = {
+      id: '3',
+      name: 'Example Industri AB',
+      customerNumber: '777777',
+    };
+
+    const groupKeys = (wrapper: ReturnType<typeof mountPicker>) =>
+      wrapper
+        .findAll('section[data-testid^="sales-rep-picker-"]')
+        .map((g) =>
+          g.attributes('data-testid')!.replace('sales-rep-picker-', ''),
+        );
+    const ownRow = (wrapper: ReturnType<typeof mountPicker>) =>
+      wrapper.find('[data-testid="sales-rep-pick-own"]');
+
+    async function answerOwn() {
+      own.data.value = { id: '40', name: 'Testkund Norr AB' };
+      own.status.value = 'success';
+      await flushPromises();
+    }
+
+    beforeEach(() => {
+      // Straight after signing in: nowhere chosen yet.
+      const store = useAuthStore();
+      store.salesRep = REP_I;
+      store.salesRepChoosing = true;
+    });
+
+    it('reads the own company in the browser, shared with the panel', () => {
+      mountPicker();
+
+      expect(ownOptions).toMatchObject({
+        key: 'sales-rep-own-company',
+        server: false,
+        immediate: true,
+        dedupe: 'defer',
+      });
+    });
+
+    it('asks nothing about an own company for a rep who buys for none', () => {
+      const store = useAuthStore();
+      store.salesRep = REP;
+      store.salesRepChoosing = false;
+      const wrapper = mountPicker();
+
+      expect(ownOptions?.immediate ?? false).toBe(false);
+      expect(ownRow(wrapper).exists()).toBe(false);
+    });
+
+    it('puts the own company first, under its own heading, by name', async () => {
+      storedRecent(['4']);
+      const wrapper = mountPicker();
+      await answerOwn();
+      await answerRecent({ companies: [company('4')], missing: [] });
+      await answerList({ count: 3, companies: companies(2, 3) });
+
+      expect(groupKeys(wrapper)).toEqual(['own', 'recent', 'all']);
+      expect(
+        wrapper.find('[data-testid="sales-rep-picker-own"] h3').text(),
+      ).toBe('sales_rep.picker.your_company');
+      expect(ownRow(wrapper).text()).toContain('Testkund Norr AB');
+      expect(
+        wrapper.find('[data-testid="sales-rep-picker-all"] h3').text(),
+      ).toBe('sales_rep.picker.customer_companies');
+      expect(rowIds(wrapper, 'all')).toEqual(['2', '3']);
+    });
+
+    it('offers the own company also while its name is being read, or failed', async () => {
+      const wrapper = mountPicker();
+      await answerList({ count: 1, companies: [company('2')] });
+
+      expect(ownRow(wrapper).element.tagName).toBe('BUTTON');
+      expect(ownRow(wrapper).text()).toContain('sales_rep.picker.your_company');
+
+      own.error.value = new Error('502');
+      own.status.value = 'error';
+      await flushPromises();
+      expect(ownRow(wrapper).element.tagName).toBe('BUTTON');
+    });
+
+    it('titles the rest Kundföretag also with nothing above them', async () => {
+      const wrapper = mountPicker();
+      await answerOwn();
+      await answerList({ count: 2, companies: companies(2, 2) });
+
+      expect(
+        wrapper.find('[data-testid="sales-rep-picker-all"] h3').text(),
+      ).toBe('sales_rep.picker.customer_companies');
+    });
+
+    it('keeps the own company with no customer companies at all', async () => {
+      const wrapper = mountPicker();
+      await answerOwn();
+      await answerList({ count: 0, companies: [] });
+
+      expect(ownRow(wrapper).exists()).toBe(true);
+      expect(
+        wrapper.find('[data-testid="sales-rep-picker-empty"]').exists(),
+      ).toBe(false);
+    });
+
+    it('keeps the own company when the list could not be loaded', async () => {
+      const wrapper = mountPicker();
+      await answerOwn();
+      list.error.value = new Error('502');
+      list.status.value = 'error';
+      await flushPromises();
+
+      expect(ownRow(wrapper).exists()).toBe(true);
+      expect(
+        wrapper.find('[data-testid="sales-rep-picker-failed"]').exists(),
+      ).toBe(true);
+    });
+
+    it('never opens its only customer by itself: there are two places to work', async () => {
+      mountPicker({ autoOpenSingle: true });
+      await answerOwn();
+      await answerList({ count: 1, companies: [company('2')] });
+
+      expect(mockHandOver).not.toHaveBeenCalled();
+      expect(mockHandOverOwn).not.toHaveBeenCalled();
+    });
+
+    it('goes to work at the own company on picking it', async () => {
+      const wrapper = mountPicker();
+      await answerOwn();
+      await answerList({ count: 2, companies: companies(2, 2) });
+
+      await ownRow(wrapper).trigger('click');
+      await flushPromises();
+
+      expect(mockHandOverOwn).toHaveBeenCalledTimes(1);
+      expect(mockHandOver).not.toHaveBeenCalled();
+      for (const button of wrapper.findAll('button')) {
+        if (button.attributes('type') === 'button') {
+          expect(button.attributes('disabled')).toBeDefined();
+        }
+      }
+    });
+
+    it('says the own company could not be opened, and lets the rep pick again', async () => {
+      mockHandOverOwn.mockResolvedValue('failed');
+      const wrapper = mountPicker();
+      await answerOwn();
+      await answerList({ count: 2, companies: companies(2, 2) });
+
+      await ownRow(wrapper).trigger('click');
+      await flushPromises();
+
+      expect(
+        wrapper.find('[data-testid="sales-rep-picker-open-failed"]').exists(),
+      ).toBe(true);
+      expect(ownRow(wrapper).attributes('disabled')).toBeUndefined();
+    });
+
+    it('marks the own company current, not offered, while working there', async () => {
+      const store = useAuthStore();
+      store.salesRepChoosing = false;
+      const wrapper = mountPicker();
+      await answerOwn();
+      await answerList({ count: 2, companies: companies(2, 2) });
+
+      expect(store.salesRepAtOwnCompany).toBe(true);
+      expect(ownRow(wrapper).element.tagName).not.toBe('BUTTON');
+      expect(ownRow(wrapper).text()).toContain('sales_rep.customers.current');
+      await ownRow(wrapper).trigger('click');
+      expect(mockHandOverOwn).not.toHaveBeenCalled();
+    });
+
+    it('offers the own company while choosing where to work', async () => {
+      const wrapper = mountPicker();
+      await answerOwn();
+
+      expect(ownRow(wrapper).element.tagName).toBe('BUTTON');
+    });
+
+    it('offers the own company to a rep whose profile could not be read', async () => {
+      const store = useAuthStore();
+      store.salesRep = null;
+      store.salesRepChoosing = true;
+      const wrapper = mountPicker();
+      await answerOwn();
+
+      expect(ownOptions?.immediate).toBe(true);
+      expect(ownRow(wrapper).exists()).toBe(true);
+    });
+
+    describe('in a customer session', () => {
+      beforeEach(() => {
+        useAuthStore().salesRep = { ...REP_I, sessionCompany: SESSION };
+      });
+
+      it('reads the current company and the recently used ones', () => {
+        storedRecent(['4', '3', '2']);
+        mountPicker();
+
+        expect(recentOptions.query.value).toEqual({ ids: '3,4,2' });
+      });
+
+      it('shows the own company, the current one, recently used, then the rest', async () => {
+        storedRecent(['4', '3']);
+        const wrapper = mountPicker();
+        await answerOwn();
+        await answerRecent({
+          companies: [
+            company('3', { name: 'Example Industri AB' }),
+            company('4'),
+          ],
+          missing: [],
+        });
+        await answerList({ count: 4, companies: companies(2, 4) });
+
+        expect(groupKeys(wrapper)).toEqual(['own', 'current', 'recent', 'all']);
+        expect(rowIds(wrapper, 'current')).toEqual(['3']);
+        expect(rowIds(wrapper, 'recent')).toEqual(['4']);
+        expect(rowIds(wrapper, 'all')).toEqual(['2', '5']);
+        expect(ownRow(wrapper).element.tagName).toBe('BUTTON');
+      });
+    });
+
+    describe('search', () => {
+      async function searchFor(
+        wrapper: ReturnType<typeof mountPicker>,
+        text: string,
+      ) {
+        vi.useFakeTimers();
+        await wrapper
+          .find('[data-testid="sales-rep-picker-search"]')
+          .setValue(text);
+        vi.advanceTimersByTime(300);
+        await flushPromises();
+      }
+
+      it('keeps the own company when its name matches, whatever the case', async () => {
+        const wrapper = mountPicker();
+        await answerOwn();
+        await searchFor(wrapper, 'norr');
+        await answerList({ count: 0, companies: [] });
+
+        expect(ownRow(wrapper).exists()).toBe(true);
+        expect(wrapper.text()).not.toContain('sales_rep.customers.no_match');
+      });
+
+      it('leaves the own company out when its name does not match', async () => {
+        const wrapper = mountPicker();
+        await answerOwn();
+        await searchFor(wrapper, 'Example');
+        await answerList({ count: 1, companies: [company('3')] });
+
+        expect(ownRow(wrapper).exists()).toBe(false);
+        expect(rowIds(wrapper, 'results')).toEqual(['3']);
+      });
+
+      it('says nothing matches when neither does', async () => {
+        const wrapper = mountPicker();
+        await answerOwn();
+        await searchFor(wrapper, 'zzz');
+        await answerList({ count: 0, companies: [] });
+
+        expect(ownRow(wrapper).exists()).toBe(false);
+        expect(wrapper.text()).toContain('sales_rep.customers.no_match');
+      });
     });
   });
 });

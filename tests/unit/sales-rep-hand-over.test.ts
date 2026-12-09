@@ -10,7 +10,7 @@ vi.stubGlobal('window', {
   location: { pathname: '/se/sv/sales-rep/choose-customer' },
 });
 
-const { handOverTarget, handOverToCustomer } =
+const { handOverTarget, handOverToCustomer, handOverToOwnCompany } =
   await import('../../app/utils/sales-rep-hand-over');
 
 const COMPANY = {
@@ -113,5 +113,43 @@ describe('handOverToCustomer', () => {
     mockFetch.mockRejectedValue(new TypeError('fetch failed'));
 
     expect(await handOverToCustomer(COMPANY)).toBe('failed');
+  });
+});
+
+describe('handOverToOwnCompany', () => {
+  beforeEach(() => {
+    mockFetch.mockReset();
+    mockNavigateTo.mockReset();
+  });
+
+  it('goes to work at the own company and opens its portal, in a full load', async () => {
+    mockFetch.mockResolvedValue({ market: null });
+
+    expect(await handOverToOwnCompany()).toBe('handed-over');
+    expect(mockFetch).toHaveBeenCalledWith('/api/sales-rep/own-company', {
+      method: 'POST',
+    });
+    expect(mockNavigateTo).toHaveBeenCalledWith('/se/sv/portal', {
+      external: true,
+    });
+  });
+
+  it("opens the portal in the own company's market", async () => {
+    mockFetch.mockResolvedValue({ market: 'fi' });
+
+    await handOverToOwnCompany();
+
+    expect(mockNavigateTo).toHaveBeenCalledWith('/fi/sv/portal', {
+      external: true,
+    });
+  });
+
+  it('answers failed when the server refuses, and stays', async () => {
+    mockFetch.mockRejectedValue(
+      Object.assign(new Error('403'), { statusCode: 403 }),
+    );
+
+    expect(await handOverToOwnCompany()).toBe('failed');
+    expect(mockNavigateTo).not.toHaveBeenCalled();
   });
 });

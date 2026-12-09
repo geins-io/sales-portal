@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { LogOut, Mail, User } from 'lucide-vue-next';
+import { ArrowLeftRight, LogOut, Mail, User } from 'lucide-vue-next';
+import { useAppStore } from '~/stores/app';
 import { useAuthStore } from '~/stores/auth';
 import { CMS_TAGS } from '#shared/constants/cms';
 
 const authStore = useAuthStore();
+const appStore = useAppStore();
 const { localePath } = useLocaleMarket();
 const { hasFeature } = useTenant();
 const { logout } = useLogout();
@@ -77,6 +79,21 @@ const { to: applyTo, isResolved: applyResolved } = useCmsPageLink(
           <span class="hidden sm:inline">{{ $t('auth.login') }}</span>
         </button>
         <template v-else>
+          <!-- A rep who also buys has no banner at its own company: this is
+               its way back to its customers. -->
+          <button
+            v-if="authStore.salesRepAtOwnCompany"
+            type="button"
+            :aria-label="$t('sales_rep.banner.switch')"
+            class="hidden items-center gap-1.5 py-2 hover:underline lg:flex"
+            data-testid="topbar-switch-company"
+            @click="appStore.salesRepSwitchOpen = true"
+          >
+            <ArrowLeftRight class="size-4" />
+            <span class="hidden sm:inline">{{
+              $t('sales_rep.banner.switch')
+            }}</span>
+          </button>
           <NuxtLink
             :to="localePath('/portal')"
             :aria-label="$t('layout.customer_portal')"
