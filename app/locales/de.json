@@ -1322,6 +1322,13 @@
     "session": {
       "unavailable": "{name} konnte gerade nicht geöffnet werden. Bitte versuchen Sie es erneut.",
       "unavailable_unnamed": "Das Kundenunternehmen konnte gerade nicht geöffnet werden. Bitte versuchen Sie es erneut."
+    },
+    "checkout": {
+      "notice": "Sie bestellen für {name}",
+      "orderer_title": "Besteller",
+      "placed_by": "Aufgegeben von",
+      "rep_at": "Vertriebsmitarbeiter, {organisation}",
+      "place_order_for": "Bestellung für {name} aufgeben"
     }
   },
   "identity_change": {

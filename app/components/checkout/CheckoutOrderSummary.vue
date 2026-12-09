@@ -147,11 +147,12 @@ const emit = defineEmits<{
       @update:model-value="emit('update:termsAccepted', $event)"
     />
 
-    <!-- Place Order -->
+    <!-- Place Order. The label can name a customer, so it wraps rather than
+         clips; py-2.5 keeps a one-line button at h-10. -->
     <Button
       type="button"
       size="lg"
-      class="w-full"
+      class="h-auto min-h-10 w-full py-2.5 text-left whitespace-normal"
       :disabled="
         !props.canPlaceOrder ||
         (props.requireTerms && !props.termsAccepted) ||

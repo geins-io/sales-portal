@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+  Building2,
   Loader2,
   Mail,
   MapPin,
@@ -71,6 +72,13 @@ const isCompanyUser = computed(
 const companyData = computed<Company | null>(
   () => companyFetchData.value?.company ?? null,
 );
+
+// The rep and the customer, only while the rep works in a customer's session.
+const repSession = computed(() => {
+  const rep = authStore.salesRep;
+  const customer = rep?.sessionCompany;
+  return rep && customer ? { rep, customer } : null;
+});
 
 // Await tenant data before rendering — prevents flash of custom form when in hosted mode.
 // Without this, checkoutMode defaults to 'custom' during client-side navigation while
@@ -292,6 +300,22 @@ async function handlePlaceOrder() {
     </template>
 
     <template #notices>
+      <CheckoutNotice
+        v-if="repSession"
+        data-testid="checkout-sales-rep-notice"
+        :icon="Building2"
+        :title="
+          t('sales_rep.checkout.notice', { name: repSession.customer.name })
+        "
+        :body="
+          repSession.customer.customerNumber
+            ? t('sales_rep.customer_number', {
+                number: repSession.customer.customerNumber,
+              })
+            : undefined
+        "
+      />
+
       <!-- Error -->
       <div
         v-if="checkoutStore.error && !showEmptyCart"
@@ -320,14 +344,20 @@ async function handlePlaceOrder() {
       <CheckoutCompanyInfo
         v-if="isCompanyUser && companyData"
         :company="companyData"
-        :buyer-email="authStore.user?.username ?? undefined"
+        :buyer-email="
+          repSession ? undefined : (authStore.user?.username ?? undefined)
+        "
         :customer-order-number="checkoutStore.customerOrderNumber"
         :disabled="checkoutStore.isPlacingOrder"
         @update:customer-order-number="
           checkoutStore.customerOrderNumber = $event
         "
       />
-      <Card v-else>
+      <CheckoutSalesRepOrderer
+        v-if="repSession && isCompanyUser && companyData"
+        :rep="repSession.rep"
+      />
+      <Card v-if="!isCompanyUser || !companyData">
         <CheckoutCardHeader :icon="Mail" :title="t('checkout.email')" />
         <CardContent class="space-y-4 px-6">
           <div class="space-y-2">
@@ -494,6 +524,13 @@ async function handlePlaceOrder() {
         "
         :terms-accepted="acceptedTerms"
         :is-placing-order="checkoutStore.isPlacingOrder"
+        :action-label="
+          repSession
+            ? t('sales_rep.checkout.place_order_for', {
+                name: repSession.customer.name,
+              })
+            : undefined
+        "
         @place-order="handlePlaceOrder"
         @update:terms-accepted="acceptedTerms = $event"
       />

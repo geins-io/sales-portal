@@ -1322,6 +1322,13 @@
     "session": {
       "unavailable": "{name} could not be opened right now. Please try again.",
       "unavailable_unnamed": "The customer company could not be opened right now. Please try again."
+    },
+    "checkout": {
+      "notice": "You are placing an order for {name}",
+      "orderer_title": "Orderer",
+      "placed_by": "Placed by",
+      "rep_at": "Sales rep, {organisation}",
+      "place_order_for": "Place order for {name}"
     }
   },
   "identity_change": {

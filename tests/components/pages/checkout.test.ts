@@ -4,6 +4,7 @@ import { mount, flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { defaultMountOptions } from '../../utils/component';
 import { mockShowIncVat } from '../../setup-components';
+import type { SalesRepProfile } from '#shared/types/sales-rep';
 
 // ---------------------------------------------------------------------------
 // Nuxt auto-import stubs
@@ -25,6 +26,10 @@ vi.mock('vue-i18n', async () => {
   return {
     useI18n: () => ({
       t: (key: string, params?: Record<string, unknown>) => {
+        // A sales_rep key shows its params, so a test sees what reached it.
+        if (key.startsWith('sales_rep.') && params) {
+          return `${key}(${Object.values(params).join(',')})`;
+        }
         let result = key.startsWith('checkout.error.') ? `t:${key}` : key;
         for (const [k, v] of Object.entries(params ?? {})) {
           result = result.replace(`{${k}}`, String(v));
@@ -244,6 +249,7 @@ const mockAuthStore = {
   isAuthenticated: false,
   isInitialized: true,
   user: null as { username: string } | null,
+  salesRep: null as SalesRepProfile | null,
   fetchUser: vi.fn().mockResolvedValue(undefined),
 };
 
@@ -263,7 +269,8 @@ const stubs = {
   CheckoutCartItems: { template: '<div data-testid="checkout-cart-items" />' },
   CartEmptyState: { template: '<div />' },
   CheckoutCompanyInfo: {
-    template: '<div data-testid="checkout-company-info" />',
+    template:
+      '<div data-testid="checkout-company-info" :data-buyer-email="buyerEmail" />',
     props: ['company', 'buyerEmail', 'customerOrderNumber', 'disabled'],
     emits: ['update:customerOrderNumber'],
   },
@@ -277,6 +284,11 @@ const stubs = {
       'todayIso',
     ],
     emits: ['update:desiredDeliveryDate', 'update:goodsLabel'],
+  },
+  CheckoutSalesRepOrderer: {
+    template:
+      '<div data-testid="checkout-sales-rep-orderer" :data-rep-id="rep.id" />',
+    props: ['rep'],
   },
   CheckoutInvoiceInfo: {
     template: '<div data-testid="checkout-invoice-info" />',
@@ -298,7 +310,7 @@ const stubs = {
     // button. Auto-accept on mount mirrors a buyer who ticked it, clearing the
     // page's place-order gate (acceptedTerms) the same way the real flow does.
     template:
-      '<div data-testid="checkout-order-summary" :data-can-place-order="String(canPlaceOrder)" :data-subtotal="subtotal" :data-shipping-fee="shippingFee" :data-tax="tax" :data-total="total" :data-discount="discount" :data-to-pay="toPayIncVat"><button data-testid="place-order-button" @click="$emit(\'placeOrder\')" /></div>',
+      '<div data-testid="checkout-order-summary" :data-can-place-order="String(canPlaceOrder)" :data-subtotal="subtotal" :data-shipping-fee="shippingFee" :data-tax="tax" :data-total="total" :data-discount="discount" :data-to-pay="toPayIncVat" :data-action-label="actionLabel"><button data-testid="place-order-button" @click="$emit(\'placeOrder\')" /></div>',
     props: [
       'itemCount',
       'subtotal',
@@ -310,6 +322,7 @@ const stubs = {
       'canPlaceOrder',
       'isPlacingOrder',
       'termsAccepted',
+      'actionLabel',
     ],
     emits: ['placeOrder', 'update:termsAccepted'],
     mounted() {
@@ -389,6 +402,7 @@ describe('checkout page', () => {
     mockCompanyData.value = null;
     mockAuthStore.isAuthenticated = false;
     mockAuthStore.user = null;
+    mockAuthStore.salesRep = null;
     mockCheckoutMode.value = 'custom';
     mockIsCatalogMode.value = false;
     mockNavigateTo.mockClear();
@@ -947,6 +961,147 @@ describe('checkout page', () => {
           .find('[data-testid="checkout-order-summary"]')
           .attributes('data-total') ?? '',
       ).toBe('');
+    });
+  });
+  describe('rep customer session', () => {
+    const COMPANY = { id: 'c1', name: 'Acme AB', addresses: [] };
+
+    function rep(
+      sessionCompany: SalesRepProfile['sessionCompany'],
+    ): SalesRepProfile {
+      return {
+        id: 'rep-2',
+        name: 'Rita Rep',
+        email: 'rita@agent.example',
+        organization: { id: 'org-2', name: 'Test Agent AB', type: 'AGENT' },
+        buysForOwnCompany: false,
+        sessionCompany,
+      };
+    }
+
+    function signedInAs(
+      username: string,
+      salesRep: SalesRepProfile | null,
+    ): void {
+      mockAuthStore.isAuthenticated = true;
+      mockAuthStore.user = { username };
+      mockAuthStore.salesRep = salesRep;
+      mockCompanyData.value = { company: COMPANY };
+      mockCartStore.cart = { items: [{ id: 'line-1' }] };
+    }
+
+    const notice = (wrapper: Awaited<ReturnType<typeof mountCheckoutPage>>) =>
+      wrapper.find('[data-testid="checkout-sales-rep-notice"]');
+
+    it('names the customer and its number above the heading', async () => {
+      signedInAs(
+        'rita@agent.example',
+        rep({ id: 'c1', name: 'Acme AB', customerNumber: '888888' }),
+      );
+
+      const wrapper = await mountCheckoutPage();
+
+      expect(notice(wrapper).text()).toContain(
+        'sales_rep.checkout.notice(Acme AB)',
+      );
+      expect(notice(wrapper).text()).toContain(
+        'sales_rep.customer_number(888888)',
+      );
+      const html = wrapper.html();
+      expect(html.indexOf('checkout-sales-rep-notice')).toBeLessThan(
+        html.indexOf('data-testid="checkout-heading"'),
+      );
+    });
+
+    it('leaves the number out when the customer has none', async () => {
+      signedInAs(
+        'rita@agent.example',
+        rep({ id: 'c1', name: 'Acme AB', customerNumber: null }),
+      );
+
+      const wrapper = await mountCheckoutPage();
+
+      expect(notice(wrapper).exists()).toBe(true);
+      expect(notice(wrapper).text()).not.toContain('sales_rep.customer_number');
+    });
+
+    it('shows the rep as orderer, no buyer on the company card, and the customer on the button', async () => {
+      signedInAs(
+        'rita@agent.example',
+        rep({ id: 'c1', name: 'Acme AB', customerNumber: '888888' }),
+      );
+
+      const wrapper = await mountCheckoutPage();
+
+      expect(
+        wrapper
+          .find('[data-testid="checkout-sales-rep-orderer"]')
+          .attributes('data-rep-id'),
+      ).toBe('rep-2');
+      expect(
+        wrapper
+          .find('[data-testid="checkout-company-info"]')
+          .attributes('data-buyer-email'),
+      ).toBeUndefined();
+      expect(
+        wrapper
+          .find('[data-testid="checkout-order-summary"]')
+          .attributes('data-action-label'),
+      ).toBe('sales_rep.checkout.place_order_for(Acme AB)');
+    });
+
+    it.each([
+      ['a buyer', null],
+      ['a rep buying for their own company', rep(null)],
+    ])('leaves the checkout as it is for %s', async (_who, salesRep) => {
+      signedInAs('buyer@company.com', salesRep);
+
+      const wrapper = await mountCheckoutPage();
+
+      expect(notice(wrapper).exists()).toBe(false);
+      expect(
+        wrapper.find('[data-testid="checkout-sales-rep-orderer"]').exists(),
+      ).toBe(false);
+      expect(
+        wrapper
+          .find('[data-testid="checkout-company-info"]')
+          .attributes('data-buyer-email'),
+      ).toBe('buyer@company.com');
+      expect(
+        wrapper
+          .find('[data-testid="checkout-order-summary"]')
+          .attributes('data-action-label'),
+      ).toBeUndefined();
+    });
+
+    it('shows no notice over an empty cart', async () => {
+      signedInAs(
+        'rita@agent.example',
+        rep({ id: 'c1', name: 'Acme AB', customerNumber: '888888' }),
+      );
+      mockCartStore.cart = { items: [] };
+
+      const wrapper = await mountCheckoutPage();
+
+      expect(wrapper.find('[data-testid="checkout-empty"]').exists()).toBe(
+        true,
+      );
+      expect(notice(wrapper).exists()).toBe(false);
+    });
+
+    it('shows no notice while handing over to a hosted checkout', async () => {
+      signedInAs(
+        'rita@agent.example',
+        rep({ id: 'c1', name: 'Acme AB', customerNumber: '888888' }),
+      );
+      mockCheckoutMode.value = 'hosted';
+
+      const wrapper = await mountCheckoutPage();
+
+      expect(wrapper.find('[data-testid="checkout-hosted"]').exists()).toBe(
+        true,
+      );
+      expect(notice(wrapper).exists()).toBe(false);
     });
   });
 });
