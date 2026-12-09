@@ -373,6 +373,7 @@
     "choose_in_group": "Valitse {name}",
     "choose": "Valitse",
     "change_choice": "Muuta",
+    "cannot_change": "Ei voi muuttaa",
     "option_count": "{count} vaihtoehtoa",
     "add_more": "Lisää",
     "add_bounded": "Lisää ({count}/{max} valittu)",

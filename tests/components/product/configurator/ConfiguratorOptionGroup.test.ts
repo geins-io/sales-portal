@@ -373,6 +373,144 @@ describe('ConfiguratorOptionGroup', () => {
     );
   });
 
+  // ---------------------------------------------------------------------
+  // A group that leaves nothing to decide
+  // ---------------------------------------------------------------------
+  describe('a required single choice of one chosen option', () => {
+    const ROW = '[data-testid="configurator-option"]';
+    const SETTLED = '[data-testid="configurator-option-settled"]';
+
+    /** Table top down to one chosen row that adds money, so the word sits beside a price. */
+    function settled(): ConfigurationOptionGroup {
+      const top = findOptionGroup(makeInitialConfiguration(), 'top');
+      const wood = top.options.find((option) => option.id === 'top-wood')!;
+      wood.selected = true;
+      return { ...top, options: [wood] };
+    }
+
+    function mountWith(
+      group: ConfigurationOptionGroup,
+      props: { disabled?: boolean; parentUnavailable?: boolean } = {},
+    ) {
+      return mountComponent(ConfiguratorOptionGroup, {
+        props: { group, ...props },
+      });
+    }
+
+    it('is not a control: no hover, no pointer, and a click sends nothing', async () => {
+      const wrapper = mountGroup(settled());
+      const row = wrapper.find(ROW);
+
+      expect(row.classes()).not.toContain('hover:bg-muted');
+      expect(row.classes()).not.toContain('cursor-pointer');
+      expect(row.classes()).toContain('cursor-default');
+      expect(row.find('[role="radio"]').classes()).not.toContain(
+        'cursor-pointer',
+      );
+
+      await row.trigger('click');
+      await row.find('[role="radio"]').trigger('click');
+      expect(wrapper.emitted('change')).toBeUndefined();
+    });
+
+    it('says it cannot be changed after the price, muted, and gives the word up on a narrow column', () => {
+      const wrapper = mountGroup(settled());
+
+      const word = wrapper.find(SETTLED);
+      expect(word.text()).toBe('configurator.cannot_change');
+      expect(word.classes()).toEqual(
+        expect.arrayContaining([
+          'text-muted-foreground',
+          'text-xs',
+          'hidden',
+          '@sm/option:inline',
+        ]),
+      );
+      expect(
+        word.element.previousElementSibling?.getAttribute('data-testid'),
+      ).toBe('configurator-option-price');
+    });
+
+    it('keeps the radio checked and enabled, in a group heading said aloud as required', () => {
+      const wrapper = mountGroup(settled());
+
+      const radio = wrapper.find('[role="radio"]');
+      expect(radio.attributes('aria-checked')).toBe('true');
+      expect(radio.attributes('disabled')).toBeUndefined();
+      expect(wrapper.find(MARK).text()).toContain('configurator.required');
+    });
+
+    it('keeps its word while a batch is in flight', () => {
+      const wrapper = mountWith(settled(), { disabled: true });
+
+      expect(wrapper.find(SETTLED).exists()).toBe(true);
+    });
+
+    it('leaves a row the provider holds read-only as it was: dimmed, padlock, reason, no word', () => {
+      const wrapper = mountGroup(
+        findOptionGroup(makeCabinetConfiguration(), 'mount'),
+      );
+      const row = wrapper.find(ROW);
+
+      expect(row.classes()).toContain('opacity-50');
+      expect(
+        row.find('[data-testid="configurator-option-lock"]').exists(),
+      ).toBe(true);
+      expect(
+        row.find('[data-testid="configurator-option-reason"]').exists(),
+      ).toBe(true);
+      expect(wrapper.find(SETTLED).exists()).toBe(false);
+    });
+
+    it('says nothing on a group that is unavailable, its own or its parent', () => {
+      const own = mountGroup({ ...settled(), available: false });
+      const nested = mountWith(settled(), { parentUnavailable: true });
+
+      expect(own.find(SETTLED).exists()).toBe(false);
+      expect(nested.find(SETTLED).exists()).toBe(false);
+    });
+
+    it('leaves a single choice with more options as it was', async () => {
+      const wrapper = mountGroup(
+        findOptionGroup(makeInitialConfiguration(), 'top'),
+      );
+
+      expect(wrapper.find(SETTLED).exists()).toBe(false);
+      await wrapper.find(CHOOSER).trigger('click');
+      const rows = wrapper.findAll(`${SHEET} ${ROW}`);
+      expect(rows).toHaveLength(3);
+      for (const row of rows) {
+        expect(row.classes()).toContain('hover:bg-muted');
+        expect(row.classes()).toContain('cursor-pointer');
+      }
+      expect(wrapper.find(SETTLED).exists()).toBe(false);
+    });
+
+    it('leaves an optional single choice of one as it was', () => {
+      const wrapper = mountGroup({
+        ...settled(),
+        minSelections: undefined,
+      });
+
+      expect(wrapper.find(CHOOSER).exists()).toBe(true);
+      expect(wrapper.find(SETTLED).exists()).toBe(false);
+    });
+
+    it('leaves a multi choice of one required option as it was', async () => {
+      const group = { ...oneOption('industrial'), minSelections: 1 };
+      group.options[0]!.selected = true;
+
+      const wrapper = mountGroup(group);
+      const row = wrapper.find(ROW);
+
+      expect(row.classes()).toContain('hover:bg-muted');
+      expect(row.classes()).toContain('cursor-pointer');
+      expect(wrapper.find(SETTLED).exists()).toBe(false);
+      await row.trigger('click');
+      expect(firstBatch(wrapper)?.[0]).toMatchObject({ selected: false });
+    });
+  });
+
   it('renders a group nested inside a group', () => {
     const nested = makeNestedGroupConfiguration();
 

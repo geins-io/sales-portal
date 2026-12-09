@@ -373,6 +373,7 @@
     "choose_in_group": "{name} wählen",
     "choose": "Wählen",
     "change_choice": "Ändern",
+    "cannot_change": "Kann nicht geändert werden",
     "option_count": "{count} Optionen",
     "add_more": "Weitere hinzufügen",
     "add_bounded": "Hinzufügen ({count} von {max} gewählt)",
