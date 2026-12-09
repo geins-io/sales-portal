@@ -83,7 +83,6 @@ function group(
     description: '',
     available: true,
     minSelections: 1,
-    quantityEditable: false,
     optionGroups: [],
     options: [option(`${id}-a`), option(`${id}-b`)],
     messages: [],

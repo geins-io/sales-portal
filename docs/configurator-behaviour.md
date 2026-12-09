@@ -231,13 +231,13 @@ The group shows an info icon. The message opens from it.
 
 ### An option has its own quantity
 
-When the option is picked and its group allows a quantity, the option gets a plus and minus
-stepper.
+When the option is picked and its own quantity can be changed, the option gets a plus and minus
+stepper. This holds in a single-choice group too.
 
-### An option has a fixed quantity above one
+### An option's quantity cannot be changed
 
-When the option is picked and its group allows a quantity, the quantity is shown beside the
-option's name.
+When the option is picked but its quantity is fixed or calculated by the ERP, it gets no stepper.
+A quantity above one is shown beside the option's name.
 
 ### The buyer presses "Reset"
 

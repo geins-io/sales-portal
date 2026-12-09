@@ -25,7 +25,7 @@ import { isOptionReadOnly } from '#shared/utils/configurator-choice';
  * It stays openable while a batch is in flight: opening a list sends nothing,
  * and the rows in it carry the form's lock.
  *
- * A chosen row whose quantity the group lets the buyer edit carries the same
+ * A chosen row whose quantity the buyer may change carries the same
  * stepper as an option row. The row is therefore not one button: the open
  * button holds the text and stretches over the row, and the stepper sits above
  * it, so a click on − or + changes the quantity and opens nothing.
@@ -34,7 +34,6 @@ const {
   chosen,
   none = false,
   count,
-  quantityEditable = false,
   imageColumn,
   disabled = false,
   unavailable = false,
@@ -45,8 +44,6 @@ const {
   none?: boolean;
   /** Every row of the group, for the line under the prompt. */
   count: number;
-  /** The group's: the chosen row's quantity can be edited. */
-  quantityEditable?: boolean;
   /** The group's: the chosen option's image or a placeholder, or no box. */
   imageColumn: boolean;
   /** The form's lock, which keeps a batch in flight out of the reason. */
@@ -67,9 +64,7 @@ const showsNothing = computed(() => !chosen && nothingToChoose);
 
 const showsNone = computed(() => !chosen && !nothingToChoose && none);
 
-const steppable = computed(
-  () => !!chosen && showsQuantityStepper(chosen, quantityEditable),
-);
+const steppable = computed(() => !!chosen && showsQuantityStepper(chosen));
 
 const stepperLocked = computed(
   () => disabled || readOnly.value || !chosen?.available || unavailable,

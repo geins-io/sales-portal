@@ -49,7 +49,6 @@ function group(
     description: '',
     sortIndex,
     available: true,
-    quantityEditable: false,
     optionGroups: [],
     options: [],
     messages: [],

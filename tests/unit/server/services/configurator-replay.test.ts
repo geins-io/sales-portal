@@ -69,6 +69,7 @@ function option(
     selectionSource: 'none',
     quantity: 1,
     defaultQuantity: 1,
+    quantityEditable: true,
     unitPrice: {},
     discountPercent: 0,
     messages: [],
@@ -81,7 +82,6 @@ function group(
   id: string,
   options: ConfigurationOption[],
   optionGroups: ConfigurationOptionGroup[] = [],
-  quantityEditable = true,
 ): ConfigurationOptionGroup {
   return {
     id,
@@ -89,7 +89,6 @@ function group(
     name: id,
     description: '',
     available: true,
-    quantityEditable,
     optionGroups,
     options,
     messages: [],
@@ -334,20 +333,20 @@ describe('replayChanges', () => {
   describe('a single-choice group', () => {
     function boxes(
       defaultOver: Partial<ConfigurationOption> = {},
+      standardOver: Partial<ConfigurationOption> = {},
     ): Configuration {
-      const box = group(
-        'box',
-        [
-          option('no-box', {
-            selected: true,
-            selectionSource: 'locked',
-            ...defaultOver,
-          }),
-          option('standard-box'),
-        ],
-        [],
-        false,
-      );
+      const box = group('box', [
+        option('no-box', {
+          selected: true,
+          selectionSource: 'locked',
+          quantityEditable: false,
+          ...defaultOver,
+        }),
+        option('standard-box', {
+          quantityEditable: false,
+          ...standardOver,
+        }),
+      ]);
       box.maxSelections = 1;
       return document('fresh-1', [
         section('shipping', { optionGroups: [box] }),
@@ -385,6 +384,35 @@ describe('replayChanges', () => {
           optionId: 'no-box',
           instanceId: '0',
           selected: true,
+          lock: 'none',
+        },
+      ]);
+    });
+
+    // The group takes one row; the row's own flag decides its quantity.
+    it("sends the quantity of an editable row after deselecting the group's current one", () => {
+      const changes = replayChanges(
+        {
+          ...choose('standard-box'),
+          options: [{ id: 'standard-box', instanceId: '0', quantity: 3 }],
+        },
+        boxes({}, { quantityEditable: true }),
+      );
+
+      expect(changes).toEqual([
+        {
+          type: 'option',
+          optionId: 'no-box',
+          instanceId: '0',
+          selected: false,
+          lock: 'none',
+        },
+        {
+          type: 'option',
+          optionId: 'standard-box',
+          instanceId: '0',
+          selected: true,
+          quantity: 3,
           lock: 'none',
         },
       ]);
@@ -470,12 +498,9 @@ describe('replayChanges', () => {
   });
 
   // The platform side's rule: a quantity goes only on the buyer's own change,
-  // and the buyer can change one only in a quantity-editable group.
-  it("leaves the quantity out of a row whose group's quantity the buyer cannot change", () => {
-    const fresh = freshSession();
-    const edges =
-      fresh.sections[0]!.sections[0]!.optionGroups[0]!.optionGroups[0]!;
-    edges.quantityEditable = false;
+  // and the buyer can change one only on a quantity-editable option.
+  it('leaves the quantity out of a row whose quantity the buyer cannot change', () => {
+    const fresh = freshSession({ trim: { quantityEditable: false } });
 
     const trim = (replayChanges(CHOICES, fresh) ?? []).find(
       (change) => change.type === 'option' && change.optionId === 'trim',

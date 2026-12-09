@@ -108,6 +108,11 @@ export interface ConfigurationOption {
   defaultQuantity: number;
   minQuantity?: number;
   maxQuantity?: number;
+  /**
+   * Whether the buyer may change the quantity: false when it is fixed or the
+   * ERP calculates it. Independent of `selected`.
+   */
+  quantityEditable: boolean;
   /** Already net of `discountPercent`, which travels beside it as information. */
   unitPrice: PriceType;
   discountPercent: number;
@@ -139,9 +144,6 @@ export interface ConfigurationOptionGroup {
   minSelections?: number;
   /** `1` means single-select. */
   maxSelections?: number;
-  minQuantity?: number;
-  maxQuantity?: number;
-  quantityEditable: boolean;
   optionGroups: ConfigurationOptionGroup[];
   options: ConfigurationOption[];
   messages: ConfigurationMessage[];

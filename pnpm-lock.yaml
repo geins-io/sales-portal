@@ -13,20 +13,20 @@ importers:
   .:
     dependencies:
       '@geins/cms':
-        specifier: 0.15.0
-        version: 0.15.0(@geins/core@0.15.0(graphql@16.15.0))
+        specifier: 0.16.0
+        version: 0.16.0(@geins/core@0.16.0(graphql@16.15.0))
       '@geins/core':
-        specifier: 0.15.0
-        version: 0.15.0(graphql@16.15.0)
+        specifier: 0.16.0
+        version: 0.16.0(graphql@16.15.0)
       '@geins/crm':
-        specifier: 0.15.0
-        version: 0.15.0(@geins/core@0.15.0(graphql@16.15.0))
+        specifier: 0.16.0
+        version: 0.16.0(@geins/core@0.16.0(graphql@16.15.0))
       '@geins/oms':
-        specifier: 0.15.0
-        version: 0.15.0(@geins/core@0.15.0(graphql@16.15.0))
+        specifier: 0.16.0
+        version: 0.16.0(@geins/core@0.16.0(graphql@16.15.0))
       '@geins/types':
-        specifier: 0.15.0
-        version: 0.15.0
+        specifier: 0.16.0
+        version: 0.16.0
       '@nuxt/fonts':
         specifier: 1.2.2
         version: 1.2.2(@babel/parser@7.29.15)(@devframes/agentic@1.3.2(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.2))(@nuxt/schema@4.7.0)(cac@7.1.0)(confbox@0.3.2)(db0@0.3.4)(dotenv@17.4.2)(esbuild@0.28.2)(giget@3.3.1)(ioredis@5.11.1)(jiti@2.7.0)(lightningcss@1.33.0)(magic-string@1.4.5)(mlly@1.8.2)(oxc-parser@0.155.0)(postcss@8.5.33)(rolldown@1.3.4)(rollup@4.68.8)(srvx@1.0.8)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(stylus@0.57.0)(terser@5.51.4)(yaml@2.9.1))
@@ -1453,26 +1453,26 @@ packages:
     peerDependencies:
       vue: '>=3.3.0'
 
-  '@geins/cms@0.15.0':
-    resolution: {integrity: sha512-wdcsN5sgkaZXMehuNhLB6l5o1z/sh134BJ/95fNtlez950t1O5ifjE9RxkNOEr5t+T8E5KDNLMvwyoJ2dBvEYA==}
+  '@geins/cms@0.16.0':
+    resolution: {integrity: sha512-2VrQtP7KAdC/MvlKeivz1awBovJmgO4RzW+4LoYK95IEAxcuZaGAbjIIKAnsCsJfJJKX5CRC2FEpO6NVovXVIQ==}
     peerDependencies:
       '@geins/core': '*'
 
-  '@geins/core@0.15.0':
-    resolution: {integrity: sha512-BuWSs7ewRGqZLo8UuZraBxRkhQFdGbjsdY/vf7PdXFLs6h29oDrryddy2cHZ2LVia/5uWRKZr1SehllHwJuIRA==}
+  '@geins/core@0.16.0':
+    resolution: {integrity: sha512-yHafKA0jjZI96a5YZwSNJaJtNswP54ECe/ooe4JalUjCzqn1K8eMBDhXNW4sMeTY1CYtyA8/C7YDAvrTwdcMpA==}
 
-  '@geins/crm@0.15.0':
-    resolution: {integrity: sha512-fuGicdKHHeUURVPd69k31Kcg3auAnY5XTwpl0nIDc8TEdbwUPLt58b1rhK+dg1Esuq2O2htcTF1R4/r8yNNy1Q==}
+  '@geins/crm@0.16.0':
+    resolution: {integrity: sha512-FrTliynimMlFgnKWz/oBtjvEOyGiuK7aGTLXSiiL08eaKsgR4WucQoLbXukCM6oXEOOfE9eoCrWsLBYlcWViEw==}
     peerDependencies:
       '@geins/core': '*'
 
-  '@geins/oms@0.15.0':
-    resolution: {integrity: sha512-2g+GGJXpQBJrDQubaZWQCYjeg0odgAgOQ5s1N5DbsGXO90Vb8nRXRvh7/8e1fQv0WYaWr8VzE9m8TSxnc+6g4w==}
+  '@geins/oms@0.16.0':
+    resolution: {integrity: sha512-Qw+UQPWLU+zRppZiCyk6QKFQPU8K+2Bti4/zBGtKAi7391L7RHvQ8XDfuO/sNLf+jO81RBLqyadLa1uZ/lhJVA==}
     peerDependencies:
       '@geins/core': '*'
 
-  '@geins/types@0.15.0':
-    resolution: {integrity: sha512-DeT1GTg8ZJUI/BnqSIhQ50dwRvO1AgKLfPto1pwafLMYKKtqLA3tSVXA48MKL+XJ7XmbieCX5w6RC+B4Ebzkqg==}
+  '@geins/types@0.16.0':
+    resolution: {integrity: sha512-PwQbqU2EKhlHjb8x7TA+AoIe2oSt/HKiu3cC+HT7uEcB+bQeqa1o/O871uDtX3IK6P4cYnpZ6rokWeu7bD5E2g==}
 
   '@graphql-typed-document-node/core@3.2.0':
     resolution: {integrity: sha512-mB9oAsNCm9aM3/SOv4YtBMqZbYj10R7dkq8byBqxGY/ncFwhf2oQzMV+LCRlWoDSEBJ3COiR1yeDvMtsoOsuFQ==}
@@ -10708,11 +10708,11 @@ snapshots:
       '@floating-ui/utils': 0.2.12
       vue: 3.5.46(typescript@5.9.3)
 
-  '@geins/cms@0.15.0(@geins/core@0.15.0(graphql@16.15.0))':
+  '@geins/cms@0.16.0(@geins/core@0.16.0(graphql@16.15.0))':
     dependencies:
-      '@geins/core': 0.15.0(graphql@16.15.0)
+      '@geins/core': 0.16.0(graphql@16.15.0)
 
-  '@geins/core@0.15.0(graphql@16.15.0)':
+  '@geins/core@0.16.0(graphql@16.15.0)':
     dependencies:
       '@apollo/client': 3.14.1(graphql@16.15.0)
       '@cacheable/node-cache': 1.7.6
@@ -10726,15 +10726,15 @@ snapshots:
       - react-dom
       - subscriptions-transport-ws
 
-  '@geins/crm@0.15.0(@geins/core@0.15.0(graphql@16.15.0))':
+  '@geins/crm@0.16.0(@geins/core@0.16.0(graphql@16.15.0))':
     dependencies:
-      '@geins/core': 0.15.0(graphql@16.15.0)
+      '@geins/core': 0.16.0(graphql@16.15.0)
 
-  '@geins/oms@0.15.0(@geins/core@0.15.0(graphql@16.15.0))':
+  '@geins/oms@0.16.0(@geins/core@0.16.0(graphql@16.15.0))':
     dependencies:
-      '@geins/core': 0.15.0(graphql@16.15.0)
+      '@geins/core': 0.16.0(graphql@16.15.0)
 
-  '@geins/types@0.15.0': {}
+  '@geins/types@0.16.0': {}
 
   '@graphql-typed-document-node/core@3.2.0(graphql@16.15.0)':
     dependencies:

@@ -128,6 +128,7 @@ function wireOption(over: Partial<WireOption> = {}): WireOption {
     defaultQuantity: 1,
     minQuantity: null,
     maxQuantity: null,
+    quantityEditable: false,
     unitPrice: PRICE,
     discountPercent: 25,
     product: null,
@@ -145,9 +146,6 @@ function wireGroup(over: Partial<WireOptionGroup> = {}): WireOptionGroup {
     available: true,
     minSelections: 1,
     maxSelections: 1,
-    minQuantity: null,
-    maxQuantity: null,
-    quantityEditable: false,
     sortIndex: 4,
     optionGroups: [],
     options: [wireOption()],
@@ -261,8 +259,6 @@ describe('mapConfiguration', () => {
             ],
             optionGroups: [
               wireGroup({
-                minQuantity: '1',
-                maxQuantity: '4',
                 options: [
                   wireOption({
                     quantity: '2',
@@ -285,7 +281,6 @@ describe('mapConfiguration', () => {
     const variable = config.sections[0]!.variables[0]!;
     expect(variable).toMatchObject({ min: 1.5, max: 9, step: 0.5, value: 3.5 });
     const group = config.sections[0]!.optionGroups[0]!;
-    expect(group).toMatchObject({ minQuantity: 1, maxQuantity: 4 });
     expect(group.options[0]).toMatchObject({
       quantity: 2,
       defaultQuantity: 1,
@@ -442,7 +437,6 @@ describe('mapConfiguration', () => {
       available: true,
       minSelections: 1,
       maxSelections: 1,
-      quantityEditable: false,
       sortIndex: 4,
     });
     expect(section.optionGroups[0]!.options[0]).toMatchObject({
@@ -456,10 +450,39 @@ describe('mapConfiguration', () => {
       selectionSource: 'none',
       quantity: 1,
       defaultQuantity: 1,
+      quantityEditable: false,
       unitPrice: PRICE,
       discountPercent: 25,
       product: null,
     });
+  });
+
+  it("maps whether each option's quantity can be changed, and no quantity fields on its group", async () => {
+    const config = await mapped(
+      wireConfiguration({
+        sections: [
+          wireSection({
+            optionGroups: [
+              wireGroup({
+                options: [
+                  wireOption({ id: 'open', quantityEditable: true }),
+                  wireOption({ id: 'fixed', quantityEditable: false }),
+                ],
+              }),
+            ],
+          }),
+        ],
+      }),
+    );
+
+    const group = config.sections[0]!.optionGroups[0]!;
+    expect(group.options.map((o) => [o.id, o.quantityEditable])).toEqual([
+      ['open', true],
+      ['fixed', false],
+    ]);
+    expect(group).not.toHaveProperty('quantityEditable');
+    expect(group).not.toHaveProperty('minQuantity');
+    expect(group).not.toHaveProperty('maxQuantity');
   });
 
   it('maps nested sections and nested groups', async () => {
@@ -2709,6 +2732,40 @@ describe('the documents the SDK sends', () => {
       }
     },
   );
+
+  /** A fragment's own fields, without what its nested selections hold. */
+  function fragmentFields(query: string, fragment: string): string[] {
+    const start = query.indexOf(`fragment ${fragment} {`);
+    if (start < 0) throw new Error(`no fragment ${fragment}`);
+    let depth = 0;
+    let own = '';
+    for (const char of query.slice(query.indexOf('{', start))) {
+      if (char === '{') depth++;
+      else if (char === '}') depth--;
+      else if (depth === 1) own += char;
+      if (depth === 0) break;
+    }
+    return own.split(/\s+/).filter((field) => /^\w+$/.test(field));
+  }
+
+  // The group's fields are deprecated, and the platform removes them once
+  // nothing selects them; the stepper reads the option's.
+  it('selects the quantity fields on the option, none on its group', async () => {
+    const { query } = await sent((b) => b.get('cfg-1', CTX));
+
+    expect(fragmentFields(query, 'CpqOption on CpqOptionType')).toEqual(
+      expect.arrayContaining([
+        'minQuantity',
+        'maxQuantity',
+        'quantityEditable',
+      ]),
+    );
+    const group = fragmentFields(query, 'CpqGroupFields on CpqOptionGroupType');
+    expect(group).toEqual(expect.arrayContaining(['minSelections', 'options']));
+    for (const field of ['minQuantity', 'maxQuantity', 'quantityEditable']) {
+      expect(group).not.toContain(field);
+    }
+  });
 
   it("selects only the option product's fields the row reads", async () => {
     const { query } = await sent((b) => b.get('cfg-1', CTX));

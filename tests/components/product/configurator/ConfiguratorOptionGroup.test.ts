@@ -449,6 +449,26 @@ describe('ConfiguratorOptionGroup', () => {
       expect(wrapper.find(SETTLED).exists()).toBe(true);
     });
 
+    // The choice cannot change, but the quantity can: the word would be untrue.
+    it('drops its word for a stepper when the option is quantity-editable, and stays no control', async () => {
+      const group = settled();
+      Object.assign(group.options[0]!, {
+        maxQuantity: 3,
+        quantityEditable: true,
+      });
+
+      const wrapper = mountGroup(group);
+      const row = wrapper.find(ROW);
+
+      expect(wrapper.find(SETTLED).exists()).toBe(false);
+      expect(
+        row.find('[data-testid="configurator-option-quantity"]').exists(),
+      ).toBe(true);
+      expect(row.classes()).toContain('cursor-default');
+      await row.trigger('click');
+      expect(wrapper.emitted('change')).toBeUndefined();
+    });
+
     it('leaves a row the provider holds read-only as it was: dimmed, padlock, reason, no word', () => {
       const wrapper = mountGroup(
         findOptionGroup(makeCabinetConfiguration(), 'mount'),
@@ -886,12 +906,12 @@ describe('ConfiguratorOptionGroup', () => {
   it('puts the stepper of a stepped chooser alone under the name, the price staying beside it', () => {
     const workbench = makeInitialConfiguration();
     const top = findOptionGroup(workbench, 'top');
-    top.quantityEditable = true;
     // A row with a price, which the free laminate top has not.
     findOption(workbench, 'top-laminate').selected = false;
     Object.assign(findOption(workbench, 'top-wood'), {
       selected: true,
       maxQuantity: 2,
+      quantityEditable: true,
     });
 
     const wrapper = mountGroup(top);
@@ -922,11 +942,11 @@ describe('ConfiguratorOptionGroup', () => {
   it('leads the chooser with its image, centred on the text', () => {
     const workbench = makeInitialConfiguration();
     const top = findOptionGroup(workbench, 'top');
-    top.quantityEditable = true;
     findOption(workbench, 'top-laminate').selected = false;
     Object.assign(findOption(workbench, 'top-wood'), {
       selected: true,
       maxQuantity: 2,
+      quantityEditable: true,
       product: {
         ...findOption(workbench, 'top-wood').product!,
         productImages: [{ fileName: 'wood.jpg' }],
@@ -949,7 +969,6 @@ describe('ConfiguratorOptionGroup', () => {
   it('lays the panel rows out as the page rows', async () => {
     const workbench = makeInitialConfiguration();
     const accessories = findOptionGroup(workbench, 'accessories');
-    accessories.quantityEditable = true;
     findOption(workbench, 'acc-power').selected = true;
 
     const wrapper = mountGroup(accessories);
@@ -1154,7 +1173,7 @@ describe('ConfiguratorOptionGroup', () => {
     expect(batch?.[0]).not.toHaveProperty('quantity');
   });
 
-  it('keeps the stepper on a chosen row of a quantity-editable group', () => {
+  it('keeps the stepper on a chosen, quantity-editable row', () => {
     const workbench = makeInitialConfiguration();
     findOption(workbench, 'acc-power').selected = true;
 
@@ -1168,15 +1187,18 @@ describe('ConfiguratorOptionGroup', () => {
     ).toBe(true);
   });
 
-  describe('a quantity-editable single choice with a chooser', () => {
+  // The group allows one selected option; the option's own flag decides.
+  describe('a single choice whose options are quantity-editable, with a chooser', () => {
     const STEPPER = `${CHOOSER} [data-testid="configurator-option-quantity"]`;
 
     /** The seeded table top: laminate chosen, its quantity open from 1 to 2. */
     function editableTop() {
       const workbench = makeInitialConfiguration();
       const top = findOptionGroup(workbench, 'top');
-      top.quantityEditable = true;
-      for (const option of top.options) option.maxQuantity = 2;
+      for (const option of top.options) {
+        option.maxQuantity = 2;
+        option.quantityEditable = true;
+      }
       return { workbench, top };
     }
 
@@ -1262,9 +1284,9 @@ describe('ConfiguratorOptionGroup', () => {
       ).toBeDefined();
     });
 
-    it('shows no stepper when the group does not let the quantity be edited', () => {
+    it('shows no stepper when the chosen option is not quantity-editable, whatever its range', () => {
       const { top } = editableTop();
-      top.quantityEditable = false;
+      for (const option of top.options) option.quantityEditable = false;
 
       const wrapper = mountGroup(top);
 
@@ -1274,7 +1296,10 @@ describe('ConfiguratorOptionGroup', () => {
 
     it('shows no stepper for a chosen row whose quantity is fixed', () => {
       const { workbench, top } = editableTop();
-      findOption(workbench, 'top-laminate').maxQuantity = 1;
+      Object.assign(findOption(workbench, 'top-laminate'), {
+        maxQuantity: 1,
+        quantityEditable: false,
+      });
 
       const wrapper = mountGroup(top);
 

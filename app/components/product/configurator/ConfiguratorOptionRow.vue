@@ -8,7 +8,6 @@ import {
   messagesBesides,
   optionBlockReason,
   optionImage,
-  quantityIsFixed,
   quantityStepperMin,
   showsQuantityStepper,
 } from '~/utils/configurator-form';
@@ -33,12 +32,12 @@ import { RadioGroupItem } from '~/components/ui/radio-group';
  *
  * A settled row is the exception: its group leaves nothing to decide, so the
  * row drops the hover, the pointer and the click, and says it cannot be changed
- * where a chooser row offers its action. The radio stays, checked.
+ * where a chooser row offers its action, unless its quantity still can. The
+ * radio stays, checked.
  */
 const {
   option,
   single,
-  quantityEditable = false,
   imageColumn,
   disabled = false,
   unavailable = false,
@@ -46,7 +45,6 @@ const {
 } = defineProps<{
   option: ConfigurationOption;
   single: boolean;
-  quantityEditable?: boolean;
   /** The group's: every row has an image box, or none has. */
   imageColumn: boolean;
   /** The parent locks every control while a change batch is in flight. */
@@ -91,19 +89,13 @@ const messages = computed(() =>
 const image = computed(() => optionImage(option));
 
 /**
- * A quantity the buyer cannot change gets no stepper. Fixed above one, it is
- * still said, beside the name, so the buyer sees how many are included.
+ * A quantity the buyer cannot change gets no stepper. Above one, fixed or
+ * calculated by the ERP, it is still said, beside the name, so the buyer sees
+ * how many are included.
  */
-const fixedQuantity = computed(() => quantityIsFixed(option));
-const steppable = computed(() =>
-  showsQuantityStepper(option, quantityEditable),
-);
+const steppable = computed(() => showsQuantityStepper(option));
 const shownQuantity = computed(
-  () =>
-    quantityEditable &&
-    option.selected &&
-    fixedQuantity.value &&
-    option.quantity > 1,
+  () => option.selected && !steppable.value && option.quantity > 1,
 );
 
 /**
@@ -261,10 +253,11 @@ function onRow() {
       </template>
 
       <!-- Where a chooser row offers its action, the reason this row has
-             none. A narrow row gives it up for the price. -->
+             none. A narrow row gives it up for the price. With a stepper the
+             quantity can still change, so the word would be untrue. -->
       <template #action="{ cell }">
         <span
-          v-if="settled"
+          v-if="settled && !steppable"
           data-testid="configurator-option-settled"
           class="text-muted-foreground hidden text-xs @sm/option:inline"
           :class="cell"
