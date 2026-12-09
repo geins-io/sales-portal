@@ -6,7 +6,13 @@ import {
   waitForHydration,
 } from './helpers';
 import { apiGet } from './api-call';
-import { PORTAL, isSessionStart, loadedOn, openCompany } from './sales-rep';
+import {
+  PORTAL,
+  isSessionStart,
+  loadedOn,
+  openCompany,
+  openOwnCompany,
+} from './sales-rep';
 import type {
   SalesRepCompaniesResponse,
   SalesRepCompany,
@@ -196,13 +202,14 @@ test.describe('Sales rep company picker', () => {
 test.describe('Sales rep company picker: a rep who also buys', () => {
   outOfScopeWithoutRep('I');
 
-  test('is sent from a direct company link to the start page', async ({
+  test('is sent from a direct company link to the start page, at its own company', async ({
     page,
   }) => {
     await login(page, repCredentials.I);
     // A goto during the sign-in redirect's hydration is interrupted by a reload.
-    await expect(page).toHaveURL(START);
+    await expect(page).toHaveURL(new RegExp(`${PICKER}$`));
     await waitForHydration(page);
+    await openOwnCompany(page);
 
     await page.goto(`${OPEN}?company=3`);
 
