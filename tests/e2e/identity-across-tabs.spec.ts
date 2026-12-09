@@ -870,3 +870,98 @@ test.describe('A rep tab on the request that finds its customer gone', () => {
     await expect(page.getByTestId(DIALOG)).toHaveCount(0);
   });
 });
+
+/**
+ * The dialog's button is what a click at its centre lands on, and focus is
+ * inside the dialog: no panel's overlay is stacked above it.
+ */
+async function expectOnTop(page: Page): Promise<void> {
+  const dialog = page.getByTestId(DIALOG);
+  await expect(dialog).toBeVisible();
+  const button = page.getByTestId('identity-changed-continue');
+  await expect
+    .poll(() =>
+      button.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(
+          box.left + box.width / 2,
+          box.top + box.height / 2,
+        );
+        return el.contains(hit);
+      }),
+    )
+    .toBe(true);
+  expect(
+    await dialog.evaluate((el) => el.contains(document.activeElement)),
+    'focus is not in the dialog',
+  ).toBe(true);
+}
+
+test.describe('A tab with a panel open when another tab signs in', () => {
+  outOfScope(
+    ![BUYER_A, BUYER_B].every((c) => c.username && c.password),
+    'no-credentials',
+    'needs E2E_USERNAME and E2E_USERNAME_F with their passwords',
+  );
+  test.use({ expectsIdentityChange: true });
+
+  test('shows the dialog above the sign-in panel, and continues', async ({
+    page,
+    context,
+  }) => {
+    await page.goto(PRODUCT_PATH);
+    await waitForHydration(page);
+    await page.getByTestId('topbar-login').click();
+    const panel = page.getByTestId('auth-sheet');
+    await expect(panel).toBeVisible();
+    // Leaving the empty e-mail field shows its error, which moves this button
+    // between mouse down and up: focus it first.
+    const forgot = panel.getByTestId('login-forgot-password');
+    await forgot.focus();
+    await forgot.click();
+    await expect(panel.getByTestId('forgot-form')).toBeVisible();
+
+    const other = await context.newPage();
+    await signIn(other, BUYER_A);
+
+    await expect(page.getByTestId(DIALOG)).toContainText(
+      `Du är nu inloggad som ${BUYER_A.username} i en annan flik`,
+    );
+    await expectOnTop(page);
+    const url = page.url();
+    const reloaded = page.waitForEvent('load');
+    await page.getByTestId('identity-changed-continue').click();
+    await reloaded;
+    await waitForHydration(page);
+    expect(page.url()).toBe(url);
+    await expect(page.getByTestId(DIALOG)).toHaveCount(0);
+    await expect(page.getByTestId('topbar-login')).toHaveCount(0);
+  });
+
+  test('shows the dialog above the cart drawer, and continues', async ({
+    page,
+    context,
+  }) => {
+    test.slow();
+    await signIn(page, BUYER_A);
+    await page.goto(PRODUCT_PATH);
+    await waitForHydration(page);
+    await page.locator('[data-slot="cart-button"]').click();
+    await expect(page.getByTestId('cart-drawer')).toBeVisible();
+
+    const other = await context.newPage();
+    const signedIn = await other.request.post('/api/auth/login', {
+      data: { username: BUYER_B.username, password: BUYER_B.password },
+    });
+    expect(signedIn.ok(), 'the sign-in of buyer B failed').toBe(true);
+    await other.goto('/se/sv/');
+    await waitForHydration(other);
+
+    await expect(page.getByTestId(DIALOG)).toContainText(
+      `Du är nu inloggad som ${BUYER_B.username} i en annan flik`,
+    );
+    await expectOnTop(page);
+    await continueToPortal(page);
+    await expect(page.getByTestId(DIALOG)).toHaveCount(0);
+  });
+});
