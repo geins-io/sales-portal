@@ -7,6 +7,7 @@ import { makeConfiguredQuoteLine, makeQuote } from '../../fixtures/quote';
 import { mockShowIncVat } from '../../setup-components';
 import type { AuthUser } from '@geins/types';
 import { useAuthStore } from '../../../app/stores/auth';
+import type { SalesRepProfile } from '../../../shared/types/sales-rep';
 
 const BUYER: AuthUser = { userId: '1', username: 'buyer@acme.test' };
 
@@ -198,6 +199,7 @@ describe('PortalQuotationOrder', () => {
     mockCanAccess.mockReturnValue(true);
     mockShowIncVat.value = true;
     useAuthStore().user = BUYER;
+    useAuthStore().salesRep = null;
   });
 
   it('reads the quotation by id with dedupe: defer', async () => {
@@ -244,6 +246,41 @@ describe('PortalQuotationOrder', () => {
       expect(wrapper.find('[data-testid="quote-order-page"]').exists()).toBe(
         false,
       );
+    });
+
+    describe('a sales rep', () => {
+      const REP: SalesRepProfile = {
+        id: '2',
+        name: 'Test Rep',
+        email: 'rep@example.com',
+        organization: { id: '2', name: 'Test Agent AB', type: 'AGENT' },
+        buysForOwnCompany: false,
+        sessionCompany: null,
+      };
+
+      // Geins refuses finalize in a rep's customer session.
+      it('sends a rep in a customer session back to the quotation view', async () => {
+        useAuthStore().salesRep = {
+          ...REP,
+          sessionCompany: { id: '3', name: 'Example AB', customerNumber: null },
+        };
+
+        const wrapper = await mountWith(orderable());
+
+        expect(mockNavigateTo).toHaveBeenCalledWith(VIEW_PATH, {
+          replace: true,
+        });
+        expect(wrapper.find(PLACE).exists()).toBe(false);
+      });
+
+      it('lets a rep buying for its own company order as before', async () => {
+        useAuthStore().salesRep = { ...REP, buysForOwnCompany: true };
+
+        const wrapper = await mountWith(orderable());
+
+        expect(mockNavigateTo).not.toHaveBeenCalled();
+        expect(wrapper.find(PLACE).exists()).toBe(true);
+      });
     });
 
     it('sends the buyer back when orderPlacement access is denied', async () => {

@@ -52,8 +52,12 @@ if (error.value || !data.value?.quote) {
 const quote = computed(() => data.value!.quote);
 
 // The feature middleware takes one feature; placing an order needs both.
+// Geins refuses finalize in a rep's customer session.
 const orderable = computed(
-  () => quoteCanOrder(quote.value) && canAccess('orderPlacement'),
+  () =>
+    !authStore.inCustomerSession &&
+    quoteCanOrder(quote.value) &&
+    canAccess('orderPlacement'),
 );
 if (!orderable.value) {
   await navigateTo(quotationPath.value, { replace: true });
