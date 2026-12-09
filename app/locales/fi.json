@@ -1333,7 +1333,10 @@
       "orderer_title": "Tilaaja",
       "placed_by": "Tilauksen tekee",
       "rep_at": "Myyjä, {organisation}",
-      "place_order_for": "Lähetä tilaus yritykselle {name}"
+      "place_order_for": "Lähetä tilaus yritykselle {name}",
+      "contact": "Asiakkaan yhteyshenkilö",
+      "contact_none": "Ei yhteyshenkilöä",
+      "contact_hint": "Tilausvahvistus lähetetään yhteyshenkilölle ja kopio sinulle ({email}). Ilman yhteyshenkilöä se lähetetään vain sinulle."
     }
   },
   "identity_change": {

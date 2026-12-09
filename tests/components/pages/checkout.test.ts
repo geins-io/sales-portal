@@ -287,8 +287,9 @@ const stubs = {
   },
   CheckoutSalesRepOrderer: {
     template:
-      '<div data-testid="checkout-sales-rep-orderer" :data-rep-id="rep.id" />',
-    props: ['rep'],
+      '<div data-testid="checkout-sales-rep-orderer" :data-rep-id="rep.id" :data-buyers="(buyers ?? []).map((b) => b.id).join()" :data-contact-id="contactId" :data-disabled="String(disabled)" />',
+    props: ['rep', 'buyers', 'contactId', 'disabled'],
+    emits: ['update:contactId'],
   },
   CheckoutInvoiceInfo: {
     template: '<div data-testid="checkout-invoice-info" />',
@@ -1048,6 +1049,41 @@ describe('checkout page', () => {
           .find('[data-testid="checkout-order-summary"]')
           .attributes('data-action-label'),
       ).toBe('sales_rep.checkout.place_order_for(Acme AB)');
+    });
+
+    it("offers the company's buyers as contact and keeps the choice in the store", async () => {
+      signedInAs(
+        'rita@agent.example',
+        rep({ id: 'c1', name: 'Acme AB', customerNumber: '888888' }),
+      );
+      mockCompanyData.value = {
+        company: {
+          ...COMPANY,
+          buyers: [{ id: 'anna@acme.example' }, { id: 'bo@acme.example' }],
+        },
+      };
+      const store = checkoutStoreStub({
+        contactId: 'bo@acme.example',
+        fetchCheckout: mockFetchCheckout,
+        placeOrder: mockPlaceOrder,
+      } as Partial<CheckoutStore>);
+      const { useCheckoutStore } = await import('../../../app/stores/checkout');
+      vi.mocked(useCheckoutStore).mockReturnValueOnce(store);
+
+      const wrapper = await mountCheckoutPage();
+      const orderer = wrapper.find(
+        '[data-testid="checkout-sales-rep-orderer"]',
+      );
+
+      expect(orderer.attributes('data-buyers')).toBe(
+        'anna@acme.example,bo@acme.example',
+      );
+      expect(orderer.attributes('data-contact-id')).toBe('bo@acme.example');
+      expect(orderer.attributes('data-disabled')).toBe('false');
+      wrapper
+        .findComponent(stubs.CheckoutSalesRepOrderer)
+        .vm.$emit('update:contactId', 'anna@acme.example');
+      expect(store.contactId).toBe('anna@acme.example');
     });
 
     it.each([

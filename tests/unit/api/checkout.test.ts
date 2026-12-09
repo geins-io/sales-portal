@@ -24,6 +24,11 @@ vi.mock('../../../server/services/checkout', () => ({
   getSummary: (...args: unknown[]) => mockGetSummary(...args),
 }));
 
+const mockGetCompany = vi.fn();
+vi.mock('../../../server/services/company', () => ({
+  getCompany: (...args: unknown[]) => mockGetCompany(...args),
+}));
+
 const mockGetCart = vi.fn();
 vi.mock('../../../server/services/cart', () => ({
   getCart: (...args: unknown[]) => mockGetCart(...args),
@@ -31,7 +36,8 @@ vi.mock('../../../server/services/cart', () => ({
 
 const mockRequireAuth = vi.fn();
 const mockOptionalAuth = vi.fn();
-vi.mock('../../../server/utils/auth', () => ({
+vi.mock('../../../server/utils/auth', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../server/utils/auth')>()),
   requireAuth: (...args: unknown[]) => mockRequireAuth(...args),
   optionalAuth: (...args: unknown[]) => mockOptionalAuth(...args),
 }));
@@ -449,6 +455,157 @@ describe('Checkout API routes', () => {
         }),
         event,
       );
+    });
+
+    describe('contact person', () => {
+      /** An unsigned token carrying `claims`; only its payload is read. */
+      function tokenWith(claims: Record<string, string>): string {
+        const part = (o: object) =>
+          Buffer.from(JSON.stringify(o)).toString('base64url');
+        return `${part({ alg: 'none' })}.${part(claims)}.sig`;
+      }
+
+      const SESSION = tokenWith({
+        SalesRepId: '2',
+        MemberId: '17',
+        SalesRepSession: 'True',
+      });
+
+      function companyWith(buyers: { id: string; active: boolean }[]) {
+        return { id: '2', name: 'Acme AB', addresses: [], buyers };
+      }
+
+      beforeEach(() => {
+        mockGetCompany.mockReset();
+        mockGetCompany.mockResolvedValue(
+          companyWith([
+            { id: 'buyer@company.example', active: true },
+            { id: 'gone@company.example', active: false },
+          ]),
+        );
+        mockCreateOrder.mockReset();
+        mockCreateOrder.mockResolvedValue({
+          created: true,
+          orderId: 'ord-1',
+          publicId: 'pub-1',
+        });
+      });
+
+      /** Places an order as `token` naming `contactId`; answers the outcome. */
+      async function placeAs(token: string, contactId?: string) {
+        vi.stubGlobal('getSessionToken', () => token);
+        try {
+          await handler(
+            mockEvent({
+              body: { ...validBody, ...(contactId && { contactId }) },
+            }),
+          );
+          return {
+            error: null,
+            options: mockCreateOrder.mock.calls.at(-1)?.[0].checkoutOptions,
+          };
+        } catch (error) {
+          return { error: error as Error & { code: string }, options: null };
+        } finally {
+          vi.stubGlobal('getSessionToken', () => 'buyer-token');
+        }
+      }
+
+      it("passes an active buyer of the session's company on as contactId", async () => {
+        const { error, options } = await placeAs(
+          SESSION,
+          'buyer@company.example',
+        );
+
+        expect(error).toBeNull();
+        expect(options).toEqual(
+          expect.objectContaining({ contactId: 'buyer@company.example' }),
+        );
+        expect(mockGetCompany).toHaveBeenCalledTimes(1);
+      });
+
+      it('reads the company alongside the cart, not after it', async () => {
+        let releaseCart = () => {};
+        mockGetCart.mockReturnValueOnce(
+          new Promise((resolve) => {
+            releaseCart = () => resolve({ items: [{ id: 'line-1' }] });
+          }),
+        );
+
+        const placing = placeAs(SESSION, 'buyer@company.example');
+        await vi.waitFor(() => expect(mockGetCompany).toHaveBeenCalled());
+        releaseCart();
+
+        expect((await placing).error).toBeNull();
+      });
+
+      it.each([
+        ['an inactive buyer', 'gone@company.example'],
+        ['an email that is no buyer of the company', 'stranger@other.example'],
+      ])('refuses %s without placing the order', async (_what, contactId) => {
+        const { error } = await placeAs(SESSION, contactId);
+
+        expect(error?.code).toBe('BAD_REQUEST');
+        expect(error?.message).toContain('contactId');
+        expect(Reflect.get(Object(error), 'statusCode')).toBe(400);
+        expect(mockCreateOrder).not.toHaveBeenCalled();
+      });
+
+      it('refuses as an ordinary failed order, and logs why, when the company read fails', async () => {
+        mockGetCompany.mockRejectedValue(new Error('down'));
+        mockLoggerWarn.mockClear();
+
+        const { error } = await placeAs(SESSION, 'buyer@company.example');
+
+        expect(error?.code).toBe('ORDER_FAILED');
+        expect(mockCreateOrder).not.toHaveBeenCalled();
+        expect(mockLoggerWarn).toHaveBeenCalledWith(
+          'Company read before a contact order failed',
+          { error: 'down' },
+        );
+      });
+
+      it('refuses as an ordinary failed order when the read answers no company', async () => {
+        mockGetCompany.mockResolvedValue(null);
+        mockLoggerWarn.mockClear();
+
+        const { error } = await placeAs(SESSION, 'buyer@company.example');
+
+        expect(error?.code).toBe('ORDER_FAILED');
+        expect(mockCreateOrder).not.toHaveBeenCalled();
+        // An answer is no failed read.
+        expect(mockLoggerWarn).not.toHaveBeenCalled();
+      });
+
+      it('reads no company for a session order without a contact', async () => {
+        const { error, options } = await placeAs(SESSION);
+
+        expect(error).toBeNull();
+        expect(options).not.toHaveProperty('contactId', expect.anything());
+        expect(mockGetCompany).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ['a buyer', tokenWith({ MemberId: '17' })],
+        [
+          'a rep buying for their own company',
+          tokenWith({ SalesRepId: '2', MemberId: '17' }),
+        ],
+        ['a token that cannot be read', 'buyer-token'],
+      ])('drops it for %s, with no company read', async (_who, token) => {
+        const { error, options } = await placeAs(
+          token,
+          'buyer@company.example',
+        );
+
+        expect(error).toBeNull();
+        assert.isDefined(options);
+        expect(options).not.toHaveProperty(
+          'contactId',
+          'buyer@company.example',
+        );
+        expect(mockGetCompany).not.toHaveBeenCalled();
+      });
     });
 
     it('converts desiredDeliveryDate ISO string to a Date instance in checkoutOptions', async () => {

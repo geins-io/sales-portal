@@ -428,6 +428,35 @@ describe('useCheckoutStore', () => {
       });
     });
 
+    it("sends the rep's chosen contact person as contactId", async () => {
+      mockFetchImpl.mockResolvedValueOnce(mockOrderResponse);
+
+      const store = useCheckoutStore();
+      store.email = 'rep@agent.example';
+      store.billingAddressId = '42';
+      store.contactId = 'buyer@company.example';
+
+      await store.placeOrder('cart-abc');
+
+      const callBody = mockFetchImpl.mock.calls[0]?.[1]?.body;
+      assert.isDefined(callBody);
+      expect(callBody.contactId).toBe('buyer@company.example');
+    });
+
+    it('sends no contactId when no contact person is chosen', async () => {
+      mockFetchImpl.mockResolvedValueOnce(mockOrderResponse);
+
+      const store = useCheckoutStore();
+      store.email = 'rep@agent.example';
+      store.billingAddressId = '42';
+
+      await store.placeOrder('cart-abc');
+
+      const callBody = mockFetchImpl.mock.calls[0]?.[1]?.body;
+      assert.isDefined(callBody);
+      expect(callBody.contactId).toBeUndefined();
+    });
+
     it('uses separate shipping address when enabled', async () => {
       mockFetchImpl.mockResolvedValueOnce(mockOrderResponse);
 
@@ -822,6 +851,7 @@ describe('useCheckoutStore', () => {
       store.customerOrderNumber = 'PO-999';
       store.goodsLabel = 'Glass';
       store.desiredDeliveryDate = '2026-09-01';
+      store.contactId = 'buyer@company.example';
 
       store.reset();
 
@@ -841,6 +871,7 @@ describe('useCheckoutStore', () => {
       expect(store.customerOrderNumber).toBe('');
       expect(store.goodsLabel).toBe('');
       expect(store.desiredDeliveryDate).toBe('');
+      expect(store.contactId).toBe('');
     });
   });
 });

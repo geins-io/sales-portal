@@ -355,7 +355,10 @@ async function handlePlaceOrder() {
       />
       <CheckoutSalesRepOrderer
         v-if="repSession && isCompanyUser && companyData"
+        v-model:contact-id="checkoutStore.contactId"
         :rep="repSession.rep"
+        :buyers="companyData.buyers ?? []"
+        :disabled="checkoutStore.isPlacingOrder"
       />
       <Card v-if="!isCompanyUser || !companyData">
         <CheckoutCardHeader :icon="Mail" :title="t('checkout.email')" />

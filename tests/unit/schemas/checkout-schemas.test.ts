@@ -127,6 +127,32 @@ describe('PlaceOrderSchema', () => {
     expect(result.success).toBe(true);
   });
 
+  it("keeps a contact person's email as contactId", () => {
+    const result = PlaceOrderSchema.safeParse({
+      ...validOrder,
+      contactId: 'buyer@company.example',
+    });
+    expect(result.success && result.data.contactId).toBe(
+      'buyer@company.example',
+    );
+  });
+
+  it('rejects a contactId that is not an email', () => {
+    const result = PlaceOrderSchema.safeParse({
+      ...validOrder,
+      contactId: '42',
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects a contactId over 200 characters', () => {
+    const result = PlaceOrderSchema.safeParse({
+      ...validOrder,
+      contactId: `${'a'.repeat(190)}@example.com`,
+    });
+    expect(result.success).toBe(false);
+  });
+
   it('rejects missing cartId', () => {
     const { cartId: _, ...noCartId } = validOrder;
     const result = PlaceOrderSchema.safeParse(noCartId);

@@ -9,6 +9,7 @@ import {
 import { apiGet } from './api-call';
 import { openCompany, openOwnCompany } from './sales-rep';
 import type { SalesRepProfile } from '../../shared/types/sales-rep';
+import type { CompanyBuyer } from '../../shared/types/company';
 
 /**
  * In a customer session the checkout says whom the order is for and who
@@ -116,6 +117,31 @@ test.describe('Checkout as a sales rep', () => {
       await expect(orderer).toContainText(`Säljare, ${rep!.organization.name}`);
       await expect(orderer).toContainText(rep!.email);
       await expect(page.getByTestId('company-buyer')).toHaveCount(0);
+
+      // The contact person: none chosen, then the company's active buyers.
+      const company = await apiGet(page.request, '/api/portal/company');
+      expect(company.ok(), '/api/portal/company did not answer 200').toBe(true);
+      const buyers: CompanyBuyer[] = (await company.json()).company.buyers;
+      const active = buyers
+        .filter((b) => b.active)
+        .map(
+          (b) => [b.firstName, b.lastName].filter(Boolean).join(' ') || b.id,
+        );
+      expect(
+        active.length,
+        `${CUSTOMER.name} needs an active buyer`,
+      ).toBeGreaterThan(0);
+      const contact = page.getByTestId('checkout-sales-rep-contact-id');
+      await expect(contact).toHaveText('Ingen kontaktperson');
+      await expect(orderer).toContainText(
+        `Orderbekräftelsen går till kontaktpersonen, med kopia till dig (${rep!.email}).`,
+      );
+      await contact.click();
+      await expect(page.getByRole('option')).toHaveText([
+        'Ingen kontaktperson',
+        ...active,
+      ]);
+      await page.keyboard.press('Escape');
 
       await expect(page.getByTestId('place-order-button')).toHaveText(
         `Lägg order för ${CUSTOMER.name}`,
