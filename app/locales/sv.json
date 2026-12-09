@@ -1322,6 +1322,13 @@
     "session": {
       "unavailable": "Det gick inte att öppna {name} just nu. Försök igen.",
       "unavailable_unnamed": "Det gick inte att öppna kundföretaget just nu. Försök igen."
+    },
+    "checkout": {
+      "notice": "Du lägger order för {name}",
+      "orderer_title": "Beställare",
+      "placed_by": "Läggs av",
+      "rep_at": "Säljare, {organisation}",
+      "place_order_for": "Lägg order för {name}"
     }
   },
   "identity_change": {

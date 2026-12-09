@@ -1322,6 +1322,13 @@
     "session": {
       "unavailable": "{name} kunne ikke åbnes lige nu. Prøv igen.",
       "unavailable_unnamed": "Kundevirksomheden kunne ikke åbnes lige nu. Prøv igen."
+    },
+    "checkout": {
+      "notice": "Du afgiver en ordre for {name}",
+      "orderer_title": "Bestiller",
+      "placed_by": "Afgives af",
+      "rep_at": "Sælger, {organisation}",
+      "place_order_for": "Afgiv ordre for {name}"
     }
   },
   "identity_change": {

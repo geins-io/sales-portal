@@ -1322,6 +1322,13 @@
     "session": {
       "unavailable": "{name} kunne ikke åpnes akkurat nå. Prøv igjen.",
       "unavailable_unnamed": "Kundebedriften kunne ikke åpnes akkurat nå. Prøv igjen."
+    },
+    "checkout": {
+      "notice": "Du legger inn ordre for {name}",
+      "orderer_title": "Bestiller",
+      "placed_by": "Legges inn av",
+      "rep_at": "Selger, {organisation}",
+      "place_order_for": "Legg inn ordre for {name}"
     }
   },
   "identity_change": {

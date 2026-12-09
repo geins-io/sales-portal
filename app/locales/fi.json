@@ -1322,6 +1322,13 @@
     "session": {
       "unavailable": "Kohdetta {name} ei voitu avata juuri nyt. Yritä uudelleen.",
       "unavailable_unnamed": "Asiakasyritystä ei voitu avata juuri nyt. Yritä uudelleen."
+    },
+    "checkout": {
+      "notice": "Teet tilauksen yritykselle {name}",
+      "orderer_title": "Tilaaja",
+      "placed_by": "Tilauksen tekee",
+      "rep_at": "Myyjä, {organisation}",
+      "place_order_for": "Lähetä tilaus yritykselle {name}"
     }
   },
   "identity_change": {
