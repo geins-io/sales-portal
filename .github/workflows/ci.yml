@@ -326,9 +326,19 @@ jobs:
           mapfile -t patterns <<< "$files"
           pnpm test:e2e --no-deps --project="$PROJECT" "${patterns[@]}"
 
+      # The repository is public, and Playwright writes the typed passwords and
+      # the session cookies into the report and the traces. No upload below
+      # runs unless this passed (tests/e2e/scrub-artifacts.mjs).
+      - name: Scrub secrets from e2e artifacts
+        id: scrub
+        if: always()
+        env:
+          E2E_SCRUB_STRICT: ${{ vars.E2E_SCRUB_STRICT }}
+        run: node tests/e2e/scrub-artifacts.mjs playwright-report test-results preview.log
+
       - name: Upload preview server log
         uses: actions/upload-artifact@v7
-        if: always()
+        if: always() && steps.scrub.outcome == 'success'
         with:
           name: preview-log-${{ matrix.slug }}
           path: preview.log
@@ -336,7 +346,7 @@ jobs:
 
       - name: Upload Playwright report
         uses: actions/upload-artifact@v7
-        if: always()
+        if: always() && steps.scrub.outcome == 'success'
         with:
           name: playwright-report-${{ matrix.slug }}
           path: playwright-report/
@@ -346,7 +356,7 @@ jobs:
       # has nothing here.
       - name: Upload test results
         uses: actions/upload-artifact@v7
-        if: failure() || cancelled()
+        if: (failure() || cancelled()) && steps.scrub.outcome == 'success'
         with:
           name: test-results-${{ matrix.slug }}
           path: test-results/

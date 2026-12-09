@@ -208,9 +208,19 @@ jobs:
             exit 1
           fi
 
+      # The repository is public, and Playwright writes the typed passwords and
+      # the session cookies into the report and the traces. No upload below
+      # runs unless this passed (tests/e2e/scrub-artifacts.mjs).
+      - name: Scrub secrets from e2e artifacts
+        id: scrub
+        if: always()
+        env:
+          E2E_SCRUB_STRICT: ${{ vars.E2E_SCRUB_STRICT }}
+        run: node tests/e2e/scrub-artifacts.mjs reports results preview.log
+
       - name: Upload preview server log
         uses: actions/upload-artifact@v7
-        if: always()
+        if: always() && steps.scrub.outcome == 'success'
         with:
           name: preview-log
           path: preview.log
@@ -218,7 +228,7 @@ jobs:
 
       - name: Upload Playwright reports
         uses: actions/upload-artifact@v7
-        if: always()
+        if: always() && steps.scrub.outcome == 'success'
         with:
           name: playwright-reports
           path: reports/
@@ -226,7 +236,7 @@ jobs:
 
       - name: Upload test results
         uses: actions/upload-artifact@v7
-        if: always()
+        if: always() && steps.scrub.outcome == 'success'
         with:
           name: test-results
           path: results/
