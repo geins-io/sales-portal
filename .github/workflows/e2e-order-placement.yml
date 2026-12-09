@@ -153,8 +153,6 @@ jobs:
       - name: Scrub secrets from e2e artifacts
         id: scrub
         if: always()
-        env:
-          E2E_SCRUB_STRICT: ${{ vars.E2E_SCRUB_STRICT }}
         run: node tests/e2e/scrub-artifacts.mjs playwright-report test-results preview.log
 
       - name: Upload preview server log
