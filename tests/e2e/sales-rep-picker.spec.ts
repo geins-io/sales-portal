@@ -8,7 +8,6 @@ import {
 import { apiGet } from './api-call';
 import { PORTAL, isSessionStart, loadedOn, openCompany } from './sales-rep';
 import type {
-  SalesRepAccess,
   SalesRepCompaniesResponse,
   SalesRepCompany,
 } from '../../shared/types/sales-rep';
@@ -22,12 +21,6 @@ import type {
 const PICKER = '/se/sv/sales-rep/choose-customer';
 const OPEN = '/se/sv/sales-rep/open';
 const START = /\/se\/sv\/?$/;
-
-const BADGE: Record<SalesRepAccess, string> = {
-  DIRECT: 'Direkt',
-  DISTRICT: 'Via distrikt',
-  BOTH: 'Direkt och via distrikt',
-};
 
 // Every test signs its rep in itself, in one fresh browser.
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -64,7 +57,7 @@ const row = (page: Page, id: string) =>
 test.describe('Sales rep company picker', () => {
   outOfScopeWithoutRep('H');
 
-  test('lists every company with its customer number and access', async ({
+  test('lists every company with its customer number, without an access badge', async ({
     page,
   }) => {
     const companies = await onPicker(page);
@@ -81,9 +74,7 @@ test.describe('Sales rep company picker', () => {
       if (company.district) {
         await expect(companyRow).toContainText(company.district.name);
       }
-      await expect(companyRow.locator('[data-slot="badge"]')).toHaveText(
-        BADGE[company.access],
-      );
+      await expect(companyRow.locator('[data-slot="badge"]')).toHaveCount(0);
     }
   });
 

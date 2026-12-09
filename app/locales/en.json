@@ -1292,10 +1292,7 @@
       "moved": "{name} is no longer one of your customers. The list has been updated.",
       "moved_unnamed": "The customer company is no longer one of your customers. The list has been updated.",
       "open_failed": "The customer company could not be opened. Please try again.",
-      "access_direct": "Direct",
-      "access_district": "Through a district",
-      "access_both": "Direct and through a district",
-      "current": "Active"
+      "current": "Current"
     },
     "picker": {
       "others": "Other customer companies",
@@ -1310,12 +1307,12 @@
       "opening": "Opening the customer company …"
     },
     "banner": {
-      "working_for": "You are working for",
+      "working_for": "You are placing orders for",
       "switch": "Switch company"
     },
     "panel": {
       "title": "Switch company",
-      "description": "You are working for {name}. Choose another customer company."
+      "description": "You are placing orders for {name}. Choose another customer company."
     },
     "inactive": {
       "title": "Your sales rep account is not active",

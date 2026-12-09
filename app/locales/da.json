@@ -1292,10 +1292,7 @@
       "moved": "{name} er ikke længere en af dine kunder. Listen er opdateret.",
       "moved_unnamed": "Kundevirksomheden er ikke længere en af dine kunder. Listen er opdateret.",
       "open_failed": "Kundevirksomheden kunne ikke åbnes. Prøv igen.",
-      "access_direct": "Direkte",
-      "access_district": "Via distrikt",
-      "access_both": "Direkte og via distrikt",
-      "current": "Aktiv"
+      "current": "Nuværende"
     },
     "picker": {
       "others": "Øvrige kundevirksomheder",
@@ -1310,12 +1307,12 @@
       "opening": "Åbner kundevirksomheden …"
     },
     "banner": {
-      "working_for": "Du arbejder for",
+      "working_for": "Du afgiver ordrer for",
       "switch": "Skift virksomhed"
     },
     "panel": {
       "title": "Skift virksomhed",
-      "description": "Du arbejder for {name} nu. Vælg en anden kundevirksomhed."
+      "description": "Du afgiver ordrer for {name} nu. Vælg en anden kundevirksomhed."
     },
     "inactive": {
       "title": "Din sælgerkonto er ikke aktiv",

@@ -1292,10 +1292,7 @@
       "moved": "{name} gehört nicht mehr zu Ihren Kunden. Die Liste wurde aktualisiert.",
       "moved_unnamed": "Das Kundenunternehmen gehört nicht mehr zu Ihren Kunden. Die Liste wurde aktualisiert.",
       "open_failed": "Das Kundenunternehmen konnte nicht geöffnet werden. Bitte versuchen Sie es erneut.",
-      "access_direct": "Direkt",
-      "access_district": "Über Bezirk",
-      "access_both": "Direkt und über Bezirk",
-      "current": "Aktiv"
+      "current": "Aktuell"
     },
     "picker": {
       "others": "Weitere Kundenunternehmen",
@@ -1310,12 +1307,12 @@
       "opening": "Das Kundenunternehmen wird geöffnet …"
     },
     "banner": {
-      "working_for": "Sie arbeiten für",
+      "working_for": "Sie bestellen für",
       "switch": "Unternehmen wechseln"
     },
     "panel": {
       "title": "Unternehmen wechseln",
-      "description": "Sie arbeiten gerade für {name}. Wählen Sie ein anderes Kundenunternehmen."
+      "description": "Sie bestellen gerade für {name}. Wählen Sie ein anderes Kundenunternehmen."
     },
     "inactive": {
       "title": "Ihr Vertriebskonto ist nicht aktiv",

@@ -1292,10 +1292,7 @@
       "moved": "{name} er ikke lenger en av kundene dine. Listen er oppdatert.",
       "moved_unnamed": "Kundebedriften er ikke lenger en av kundene dine. Listen er oppdatert.",
       "open_failed": "Kundebedriften kunne ikke åpnes. Prøv igjen.",
-      "access_direct": "Direkte",
-      "access_district": "Via distrikt",
-      "access_both": "Direkte og via distrikt",
-      "current": "Aktiv"
+      "current": "Nåværende"
     },
     "picker": {
       "others": "Andre kundebedrifter",
@@ -1310,12 +1307,12 @@
       "opening": "Åpner kundebedriften …"
     },
     "banner": {
-      "working_for": "Du jobber for",
+      "working_for": "Du legger inn ordre for",
       "switch": "Bytt bedrift"
     },
     "panel": {
       "title": "Bytt bedrift",
-      "description": "Du jobber for {name} nå. Velg en annen kundebedrift."
+      "description": "Du legger inn ordre for {name} nå. Velg en annen kundebedrift."
     },
     "inactive": {
       "title": "Selgerkontoen din er ikke aktiv",

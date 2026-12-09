@@ -166,7 +166,7 @@ describe('SalesRepCustomerPicker', () => {
     ).toBe(true);
   });
 
-  it('lists every company with its customer number, district and access', async () => {
+  it('lists every company with its customer number and district, and no access badge', async () => {
     const wrapper = mountPicker();
     await answerList({
       count: 3,
@@ -193,23 +193,35 @@ describe('SalesRepCustomerPicker', () => {
     expect(both!.text()).toContain('Example Industri AB');
     expect(both!.text()).toContain('sales_rep.customer_number 777777');
     expect(both!.text()).toContain('Test district');
-    expect(both!.find('[data-slot="badge"]').text()).toBe(
-      'sales_rep.customers.access_both',
-    );
-    expect(both!.find('[data-slot="badge"]').classes()).toContain('bg-info/10');
-    expect(district!.find('[data-slot="badge"]').text()).toBe(
-      'sales_rep.customers.access_district',
-    );
-    expect(district!.find('[data-slot="badge"]').classes()).toContain(
-      'bg-secondary',
-    );
-    expect(direct!.find('[data-slot="badge"]').text()).toBe(
-      'sales_rep.customers.access_direct',
-    );
-    expect(direct!.find('[data-slot="badge"]').classes()).toContain(
-      'bg-info/10',
-    );
+    for (const row of [both!, district!, direct!]) {
+      expect(row.find('[data-slot="badge"]').exists()).toBe(false);
+    }
     expect(direct!.text()).not.toContain('sales_rep.customer_number');
+  });
+
+  it('separates the rows with a line under each, not rounded tiles', async () => {
+    useAuthStore().salesRep = {
+      ...REP,
+      sessionCompany: {
+        id: '3',
+        name: 'Example Industri AB',
+        customerNumber: '777777',
+      },
+    };
+    const wrapper = mountPicker();
+    await answerRecent({ companies: [company('3')], missing: [] });
+    await answerList({ count: 3, companies: companies(2, 3) });
+
+    const rows = wrapper.findAll('section li');
+    expect(rows.length).toBe(3);
+    for (const row of rows) {
+      expect(row.classes()).toEqual(
+        expect.arrayContaining(['border-b', 'border-border/60']),
+      );
+      expect(row.find('[data-company-id]').classes()).not.toContain(
+        'rounded-md',
+      );
+    }
   });
 
   describe('search', () => {

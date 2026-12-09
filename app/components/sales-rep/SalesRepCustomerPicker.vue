@@ -6,12 +6,11 @@ import {
 } from '@vueuse/core';
 import { LoaderCircle } from 'lucide-vue-next';
 import type {
-  SalesRepAccess,
   SalesRepCompaniesByIdsResponse,
   SalesRepCompaniesResponse,
   SalesRepCompany,
 } from '#shared/types/sales-rep';
-import { Badge, type BadgeVariant } from '~/components/ui/badge';
+import { Badge } from '~/components/ui/badge';
 import { Input } from '~/components/ui/input';
 import { useAuthStore } from '~/stores/auth';
 import { handOverToCustomer } from '~/utils/sales-rep-hand-over';
@@ -24,16 +23,6 @@ const props = defineProps<{
 
 const { t } = useI18n();
 const authStore = useAuthStore();
-
-const ACCESS: Record<SalesRepAccess, { label: string; variant: BadgeVariant }> =
-  {
-    DIRECT: { label: 'sales_rep.customers.access_direct', variant: 'info' },
-    DISTRICT: {
-      label: 'sales_rep.customers.access_district',
-      variant: 'secondary',
-    },
-    BOTH: { label: 'sales_rep.customers.access_both', variant: 'info' },
-  };
 
 const searchInput = ref('');
 /** The search the rows were read with, once the typing has paused. */
@@ -339,12 +328,12 @@ watch(
         >
           {{ g.title }}
         </h3>
-        <ul class="space-y-1">
-          <li v-for="c in g.rows" :key="c.id">
+        <ul>
+          <li v-for="c in g.rows" :key="c.id" class="border-border/60 border-b">
             <!-- The company the rep works for: shown, not offered again. -->
             <div
               v-if="!pickable(c)"
-              class="flex items-center gap-3 rounded-md px-3 py-2.5"
+              class="flex items-center gap-3 px-3 py-2.5"
               :data-company-id="c.id"
             >
               <span class="min-w-0 flex-1">
@@ -362,7 +351,7 @@ watch(
             <button
               v-else
               type="button"
-              class="hover:bg-muted focus-visible:ring-ring/50 flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left outline-none focus-visible:ring-[3px] disabled:opacity-60"
+              class="hover:bg-muted focus-visible:ring-ring/50 flex w-full items-center gap-3 px-3 py-2.5 text-left outline-none focus-visible:ring-[3px] disabled:opacity-60"
               :disabled="!!opening"
               :data-company-id="c.id"
               @click="open(c)"
@@ -380,13 +369,6 @@ watch(
                 class="text-muted-foreground size-4 animate-spin"
                 aria-hidden="true"
               />
-              <Badge
-                v-else
-                :variant="ACCESS[c.access].variant"
-                class="shrink-0"
-              >
-                {{ t(ACCESS[c.access].label) }}
-              </Badge>
             </button>
           </li>
         </ul>
