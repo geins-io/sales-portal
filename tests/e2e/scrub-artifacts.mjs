@@ -27,11 +27,10 @@ import {
  * could not be inspected; the workflows upload only after it exits 0. A path
  * that does not exist is nothing to scrub.
  *
- * Alphabet rule for test-account passwords: at least 24 characters, only
- * [A-Za-z0-9]. Every text escape (JSON, YAML, HTML, URL encoding) leaves such
- * a value unchanged, so its raw form is the only one there is to find. With
- * E2E_SCRUB_STRICT=1 a configured password that breaks the rule fails the
- * run; without it, the composed escaped forms are scrubbed as well.
+ * Test-account passwords are at least 24 characters, any characters; a
+ * shorter one is scrubbed with a warning. Each value is replaced in every text
+ * form it can take: raw, JSON-escaped once and twice, YAML-quoted, HTML
+ * entities and URL encoding in both hex cases.
  *
  * Layers are opened at every depth: zip (by its magic, not its name), gzip,
  * zlib, and `data:…;base64,` runs. Only text is edited; a binary that holds a
@@ -83,17 +82,15 @@ const DATA_BASE64 =
 // --- Secrets -----------------------------------------------------------------
 
 function passwordsFrom(env) {
-  const strict = env.E2E_SCRUB_STRICT === '1';
   const passwords = [];
   const problems = [];
   const warnings = [];
   for (const [name, value] of Object.entries(env)) {
     if (!name.startsWith('E2E_PASSWORD') || !value) continue;
-    const follows =
-      value.length >= MIN_PASSWORD_LENGTH && /^[A-Za-z0-9]+$/.test(value);
-    if (!follows) {
-      const breach = `${name} breaks the alphabet rule (at least ${MIN_PASSWORD_LENGTH} characters, only A-Z a-z 0-9)`;
-      (strict ? problems : warnings).push(breach);
+    if (value.length < MIN_PASSWORD_LENGTH) {
+      warnings.push(
+        `${name} is shorter than ${MIN_PASSWORD_LENGTH} characters`,
+      );
     }
     if (value.length < MIN_SCRUBBABLE_PASSWORD) {
       problems.push(`${name} is too short to scrub safely`);

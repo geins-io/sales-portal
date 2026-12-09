@@ -778,9 +778,9 @@ step titles (`Fill "<value>"`) and into the traces, which also record the sessio
 `tests/e2e/scrub-artifacts.mjs` replaces every `E2E_PASSWORD*` value and every session token with a
 `REDACTED_…` marker at every layer (zip, gzip, `data:…;base64`), then checks again and fails on
 anything left or anything it could not open. A job whose scrub fails uploads nothing, the same in
-`e2e-full.yml` and `e2e-order-placement.yml`. Test-account passwords follow one rule: at least 24
-characters, only `A-Z a-z 0-9`, so no escaping can change how they appear. The repository variable
-`E2E_SCRUB_STRICT=1` makes a password that breaks the rule fail the job.
+`e2e-full.yml` and `e2e-order-placement.yml`. Test-account passwords are at least 24 characters, any
+characters; each is replaced in every escaped form it can take, and a shorter one is scrubbed with a
+warning.
 
 Within a job, a red step stops it at the layer or project that broke and the later steps are
 skipped, so the step view names it. Across jobs nothing stops: the matrix runs with

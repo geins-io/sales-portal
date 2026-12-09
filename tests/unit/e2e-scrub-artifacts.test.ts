@@ -29,10 +29,10 @@ import {
  * script's own zip code cannot hide behind a matching one here.
  */
 
-// Breaks the alphabet rule on purpose: quote, space and the characters
-// encodeURIComponent and URLSearchParams disagree on.
+// Quote, space and the characters encodeURIComponent and URLSearchParams
+// disagree on, so every escaped form differs from the raw value.
 const PASSWORD = `Fake"pw! it's (x)*~ 7`;
-const STRICT_PASSWORD = 'Abcdefghijklmnopqrstuvwx1234';
+const LONG_PASSWORD = `Long"pw! it's (x)*~ 0123456789`;
 const JWT =
   'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJmYWtlLWJ1eWVyIiwiZXhwIjoxfQ.c2lnbmF0dXJlLW9mLWEtZmFrZS10b2tlbg';
 const REFRESH = 'opaqueFakeRefreshToken0123456789abcdefXYZ';
@@ -303,28 +303,34 @@ describe('scrub-artifacts', () => {
     ).toBe(0);
   });
 
-  describe('strict mode (E2E_SCRUB_STRICT=1)', () => {
-    it('fails on a password outside the alphabet rule, after scrubbing it', () => {
-      const path = write('preview.log', PASSWORD);
-      const result = scrub([path], { ...ENV, E2E_SCRUB_STRICT: '1' });
-      expect(result.problems.join('\n')).toContain('E2E_PASSWORD_Z');
-      expect(readFileSync(path, 'utf8')).toBe('REDACTED_E2E_PASSWORD_Z');
-    });
-
-    it('fails on a password shorter than the rule', () => {
-      const result = scrub([], {
-        E2E_PASSWORD_Y: 'Abc123',
-        E2E_SCRUB_STRICT: '1',
-      });
-      expect(result.problems.join('\n')).toContain('E2E_PASSWORD_Y');
-    });
-
-    it('accepts a long [A-Za-z0-9] password', () => {
-      const path = write('preview.log', `x ${STRICT_PASSWORD} y`);
-      const env = { E2E_PASSWORD: STRICT_PASSWORD, E2E_SCRUB_STRICT: '1' };
-      const result = scrub([path], env);
+  describe('the length rule (at least 24 characters, any characters)', () => {
+    it('accepts a long password with any characters, without a warning', () => {
+      const path = write('preview.log', `x ${LONG_PASSWORD} y`);
+      const result = scrub([path], { E2E_PASSWORD: LONG_PASSWORD });
       expect(result.problems).toEqual([]);
+      expect(result.warnings).toEqual([]);
       expect(readFileSync(path, 'utf8')).toBe('x REDACTED_E2E_PASSWORD y');
+    });
+
+    it('warns on a shorter password, scrubs it and still passes', () => {
+      const path = write('preview.log', PASSWORD);
+      const lines: string[] = [];
+      expect(main([path], ENV, (l) => lines.push(l))).toBe(0);
+      expect(readFileSync(path, 'utf8')).toBe('REDACTED_E2E_PASSWORD_Z');
+      const warnings = lines.filter((l) => l.startsWith('::warning::'));
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain('E2E_PASSWORD_Z');
+    });
+
+    it('ignores E2E_SCRUB_STRICT: a short password stays a warning', () => {
+      const result = scrub([], { ...ENV, E2E_SCRUB_STRICT: '1' });
+      expect(result.problems).toEqual([]);
+      expect(result.warnings.join('\n')).toContain('E2E_PASSWORD_Z');
+    });
+
+    it('fails on a password too short to scrub safely', () => {
+      const result = scrub([], { E2E_PASSWORD_Y: 'Abc123' });
+      expect(result.problems.join('\n')).toContain('E2E_PASSWORD_Y');
     });
   });
 
