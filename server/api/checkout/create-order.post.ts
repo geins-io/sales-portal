@@ -1,14 +1,17 @@
 import type { CreateOrderOptions, CustomerType } from '@geins/types';
 import type { H3Event } from 'h3';
+import type { CompanyBuyer } from '#shared/types/company';
 import { checkoutAddressFields } from '#shared/utils/checkout-address';
 import { PlaceOrderSchema } from '../../schemas/api-input';
 import { getCart } from '../../services/cart';
+import { getCompany } from '../../services/company';
 import { createOrder } from '../../services/checkout';
 import { sessionForFeature } from '../../utils/feature-access';
 import { createOrderRateLimiter, getClientIp } from '../../utils/rate-limiter';
 import { assertCommerceMode } from '../../utils/catalog-mode';
 import { orderRefusalCode } from '../../utils/order-refusal';
 import { forgetCart } from '../../utils/cart-owner';
+import { salesRepClaimsOf } from '../../utils/sales-rep';
 
 /**
  * Reject an order for a cart the platform reports as having no lines.
@@ -35,6 +38,34 @@ async function rejectEmptyCart(cartId: string, event: H3Event): Promise<void> {
   }
 }
 
+/**
+ * Refuse a contact who is not an active buyer of the session's company: the
+ * contact decides whose order it becomes. A failed company read refuses the
+ * order too, rather than place it with the confirmation going elsewhere.
+ */
+async function requireActiveBuyer(
+  contactId: string,
+  event: H3Event,
+): Promise<void> {
+  let buyers: CompanyBuyer[] | null | undefined;
+  try {
+    buyers = (await getCompany(event))?.buyers;
+  } catch (error) {
+    logger.warn('Company read before a contact order failed', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+    throw createAppError(ErrorCode.ORDER_FAILED);
+  }
+  if (!buyers) throw createAppError(ErrorCode.ORDER_FAILED);
+  const wanted = contactId.toLowerCase();
+  if (!buyers.some((b) => b.active && b.id.toLowerCase() === wanted)) {
+    throw createAppError(
+      ErrorCode.BAD_REQUEST,
+      'contactId is not an active buyer of the company',
+    );
+  }
+}
+
 export default defineEventHandler(async (event) => {
   assertCommerceMode(event);
 
@@ -47,16 +78,23 @@ export default defineEventHandler(async (event) => {
   }
 
   const body = await readValidatedBody(event, PlaceOrderSchema.parse);
+  // Only a rep's customer session may name a contact person.
+  const contactId = salesRepClaimsOf(getSessionToken(event))?.sessionCompanyId
+    ? body.contactId
+    : undefined;
 
   return withErrorHandling(
     async () => {
-      await rejectEmptyCart(body.cartId, event);
+      await Promise.all([
+        rejectEmptyCart(body.cartId, event),
+        contactId && requireActiveBuyer(contactId, event),
+      ]);
 
       // @geins/types doesn't yet expose billingAddressId / shippingAddressId
-      // on CheckoutInputType, but the live Geins GraphQL schema accepts
-      // both (verified via introspection — required for company / B2B
-      // checkout). Build the options object loosely and cast at the
-      // boundary so TS doesn't reject the supported fields.
+      // or contactId on CheckoutInputType, but the live Geins GraphQL schema
+      // accepts them (verified via introspection — the address ids are
+      // required for company / B2B checkout). Build the options object
+      // loosely and cast at the boundary so TS doesn't reject them.
       const options: CreateOrderOptions = {
         cartId: body.cartId,
         checkoutOptions: {
@@ -68,6 +106,7 @@ export default defineEventHandler(async (event) => {
           acceptedConsents: body.acceptedConsents,
           customerType: body.customerType as CustomerType | undefined,
           customerOrderNumber: body.customerOrderNumber,
+          contactId,
           goodsLabel: body.goodsLabel,
           desiredDeliveryDate: (() => {
             if (!body.desiredDeliveryDate) return undefined;

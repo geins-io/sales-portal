@@ -313,6 +313,8 @@ export const PlaceOrderSchema = z
     shippingAddressId: z.string().min(1).max(50).optional(),
     customerType: z.string().max(50).optional(),
     customerOrderNumber: z.string().trim().max(200).optional(),
+    /** A rep's contact person at the customer: the buyer's email. */
+    contactId: z.string().email().max(200).optional(),
     goodsLabel: z.string().max(500).optional(),
     desiredDeliveryDate: z
       .string()

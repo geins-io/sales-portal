@@ -1333,7 +1333,10 @@
       "orderer_title": "Beställare",
       "placed_by": "Läggs av",
       "rep_at": "Säljare, {organisation}",
-      "place_order_for": "Lägg order för {name}"
+      "place_order_for": "Lägg order för {name}",
+      "contact": "Kontaktperson hos kunden",
+      "contact_none": "Ingen kontaktperson",
+      "contact_hint": "Orderbekräftelsen går till kontaktpersonen, med kopia till dig ({email}). Utan kontaktperson går den bara till dig."
     }
   },
   "identity_change": {

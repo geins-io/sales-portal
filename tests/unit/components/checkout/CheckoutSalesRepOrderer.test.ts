@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { ref } from 'vue';
 import type { SalesRepProfile } from '../../../../shared/types/sales-rep';
+import type { CompanyBuyer } from '../../../../shared/types/company';
 
 // Params shown after the key, so the test sees what reached each text.
 const t = (key: string, params?: Record<string, unknown>) =>
@@ -19,7 +20,53 @@ const stubs = {
     template: '<h2 data-testid="checkout-card-header">{{ title }}</h2>',
     props: ['icon', 'title'],
   },
+  Label: { template: '<label><slot /></label>' },
+  Select: {
+    template:
+      '<div data-testid="select" :data-value="modelValue" :data-disabled="String(disabled)"><slot /></div>',
+    props: ['modelValue', 'disabled'],
+    emits: ['update:modelValue'],
+  },
+  SelectTrigger: {
+    template: '<div :data-testid="$attrs[\'data-testid\']"><slot /></div>',
+  },
+  SelectValue: {
+    template: '<span data-testid="select-value"><slot /></span>',
+  },
+  SelectContent: { template: '<div><slot /></div>' },
+  SelectItem: {
+    template:
+      '<div data-testid="select-item" :data-value="value"><slot /></div>',
+    props: ['value'],
+  },
 };
+
+function buyer(overrides: Partial<CompanyBuyer>): CompanyBuyer {
+  return {
+    id: 'anna@company.example',
+    internalId: '11',
+    firstName: 'Anna',
+    lastName: 'Andersson',
+    phone: null,
+    companyId: '2',
+    active: true,
+    restrictToDedicatedPriceLists: false,
+    ...overrides,
+  };
+}
+
+const BUYERS = [
+  buyer({}),
+  buyer({ id: 'old@company.example', firstName: 'Olle', active: false }),
+  buyer({ id: 'noname@company.example', firstName: null, lastName: null }),
+];
+
+function mountOrderer(props: Record<string, unknown> = {}) {
+  return mount(CheckoutSalesRepOrderer, {
+    props: { rep: REP, buyers: BUYERS, ...props },
+    global: { stubs },
+  });
+}
 
 const { default: CheckoutSalesRepOrderer } =
   await import('../../../../app/components/checkout/CheckoutSalesRepOrderer.vue');
@@ -35,10 +82,7 @@ const REP: SalesRepProfile = {
 
 describe('CheckoutSalesRepOrderer', () => {
   it('names the rep as the one placing the order', () => {
-    const wrapper = mount(CheckoutSalesRepOrderer, {
-      props: { rep: REP },
-      global: { stubs },
-    });
+    const wrapper = mountOrderer();
 
     expect(wrapper.find('[data-testid="checkout-card-header"]').text()).toBe(
       'sales_rep.checkout.orderer_title',
@@ -52,5 +96,69 @@ describe('CheckoutSalesRepOrderer', () => {
       'sales_rep.checkout.rep_at(Test Agent AB)',
       'rita@agent.example',
     ]);
+  });
+
+  describe('contact person', () => {
+    it("offers no contact first, then the company's active buyers", () => {
+      const items = mountOrderer().findAll('[data-testid="select-item"]');
+
+      expect(items.map((i) => [i.attributes('data-value'), i.text()])).toEqual([
+        ['none', 'sales_rep.checkout.contact_none'],
+        ['anna@company.example', 'Anna Andersson'],
+        ['noname@company.example', 'noname@company.example'],
+      ]);
+    });
+
+    it('starts on no contact', () => {
+      expect(
+        mountOrderer().find('[data-testid="select"]').attributes('data-value'),
+      ).toBe('none');
+    });
+
+    it.each([
+      [undefined, 'sales_rep.checkout.contact_none'],
+      ['anna@company.example', 'Anna Andersson'],
+      ['noname@company.example', 'noname@company.example'],
+    ])('names the choice %s in the field itself', (contactId, label) => {
+      expect(
+        mountOrderer({ contactId }).find('[data-testid="select-value"]').text(),
+      ).toBe(label);
+    });
+
+    it('shows the chosen contact', () => {
+      expect(
+        mountOrderer({ contactId: 'anna@company.example' })
+          .find('[data-testid="select"]')
+          .attributes('data-value'),
+      ).toBe('anna@company.example');
+    });
+
+    it("emits the chosen buyer's id, and empty for no contact", async () => {
+      const wrapper = mountOrderer({ contactId: 'anna@company.example' });
+      const select = wrapper.findComponent(stubs.Select);
+
+      select.vm.$emit('update:modelValue', 'noname@company.example');
+      select.vm.$emit('update:modelValue', 'none');
+
+      expect(wrapper.emitted('update:contactId')).toEqual([
+        ['noname@company.example'],
+        [''],
+      ]);
+    });
+
+    it("tells where the confirmation goes, with the rep's email", () => {
+      expect(mountOrderer().text()).toContain(
+        'sales_rep.checkout.contact_hint(rita@agent.example)',
+      );
+      expect(mountOrderer().text()).toContain('sales_rep.checkout.contact');
+    });
+
+    it('is locked while the order is placed', () => {
+      expect(
+        mountOrderer({ disabled: true })
+          .find('[data-testid="select"]')
+          .attributes('data-disabled'),
+      ).toBe('true');
+    });
   });
 });

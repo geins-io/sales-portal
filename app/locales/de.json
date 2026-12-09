@@ -1333,7 +1333,10 @@
       "orderer_title": "Besteller",
       "placed_by": "Aufgegeben von",
       "rep_at": "Vertriebsmitarbeiter, {organisation}",
-      "place_order_for": "Bestellung für {name} aufgeben"
+      "place_order_for": "Bestellung für {name} aufgeben",
+      "contact": "Ansprechpartner beim Kunden",
+      "contact_none": "Kein Ansprechpartner",
+      "contact_hint": "Die Bestellbestätigung geht an den Ansprechpartner, mit einer Kopie an Sie ({email}). Ohne Ansprechpartner geht sie nur an Sie."
     }
   },
   "identity_change": {

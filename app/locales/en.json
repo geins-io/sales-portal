@@ -1333,7 +1333,10 @@
       "orderer_title": "Orderer",
       "placed_by": "Placed by",
       "rep_at": "Sales rep, {organisation}",
-      "place_order_for": "Place order for {name}"
+      "place_order_for": "Place order for {name}",
+      "contact": "Contact person at the customer",
+      "contact_none": "No contact person",
+      "contact_hint": "The order confirmation goes to the contact person, with a copy to you ({email}). Without one, it goes to you alone."
     }
   },
   "identity_change": {

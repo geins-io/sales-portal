@@ -1333,7 +1333,10 @@
       "orderer_title": "Bestiller",
       "placed_by": "Afgives af",
       "rep_at": "Sælger, {organisation}",
-      "place_order_for": "Afgiv ordre for {name}"
+      "place_order_for": "Afgiv ordre for {name}",
+      "contact": "Kontaktperson hos kunden",
+      "contact_none": "Ingen kontaktperson",
+      "contact_hint": "Ordrebekræftelsen går til kontaktpersonen med kopi til dig ({email}). Uden kontaktperson går den kun til dig."
     }
   },
   "identity_change": {

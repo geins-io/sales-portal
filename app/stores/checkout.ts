@@ -60,6 +60,8 @@ export const useCheckoutStore = defineStore('checkout', () => {
   const identityNumber = ref('');
   const message = ref('');
   const customerOrderNumber = ref('');
+  /** A rep's contact person at the customer (the buyer's email); '' = none. */
+  const contactId = ref('');
   const goodsLabel = ref('');
   const desiredDeliveryDate = ref(''); // ISO yyyy-mm-dd string
   const acceptedConsents = ref<string[]>([]);
@@ -232,6 +234,7 @@ export const useCheckoutStore = defineStore('checkout', () => {
               : {}),
             identityNumber: identityNumber.value || undefined,
             customerOrderNumber: customerOrderNumber.value || undefined,
+            contactId: contactId.value || undefined,
             goodsLabel: goodsLabel.value || undefined,
             desiredDeliveryDate: desiredDeliveryDate.value || undefined,
           },
@@ -331,6 +334,7 @@ export const useCheckoutStore = defineStore('checkout', () => {
     identityNumber.value = '';
     message.value = '';
     customerOrderNumber.value = '';
+    contactId.value = '';
     goodsLabel.value = '';
     desiredDeliveryDate.value = '';
     acceptedConsents.value = [];
@@ -354,6 +358,7 @@ export const useCheckoutStore = defineStore('checkout', () => {
     identityNumber,
     message,
     customerOrderNumber,
+    contactId,
     goodsLabel,
     desiredDeliveryDate,
     acceptedConsents,
