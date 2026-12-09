@@ -107,22 +107,24 @@ const reason = computed(() => {
     :data-option-id="chosen?.id"
     :data-selected="!!chosen"
     :data-none="showsNone"
-    class="hover:bg-muted @container/option relative flex w-full cursor-pointer items-center gap-3 p-3 text-left transition-colors"
+    class="hover:bg-muted @container/option relative w-full cursor-pointer p-3 text-left transition-colors"
     @click="emit('open')"
   >
-    <ConfiguratorOptionImage
-      v-if="imageColumn && !showsNone"
-      :file-name="chosen ? optionImage(chosen)?.fileName : undefined"
-      :url="chosen ? optionImage(chosen)?.url : null"
-      :alt="chosen?.name ?? ''"
-    />
-    <ConfiguratorOptionBody :stacked="steppable">
+    <ConfiguratorOptionBody>
+      <template v-if="imageColumn && !showsNone" #lead>
+        <ConfiguratorOptionImage
+          :file-name="chosen ? optionImage(chosen)?.fileName : undefined"
+          :url="chosen ? optionImage(chosen)?.url : null"
+          :alt="chosen?.name ?? ''"
+        />
+      </template>
       <button
         type="button"
-        class="focus-visible:after:ring-ring min-w-0 flex-1 cursor-pointer text-left after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2"
+        class="focus-visible:after:ring-ring block w-full min-w-0 cursor-pointer text-left after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2"
       >
         <span
-          class="flex min-w-0 items-center gap-1.5 truncate text-sm font-medium"
+          data-testid="configurator-chooser-name"
+          class="flex min-w-0 items-start gap-1.5 text-sm font-medium wrap-anywhere"
         >
           {{
             chosen
@@ -136,7 +138,7 @@ const reason = computed(() => {
           <Lock
             v-if="readOnly"
             data-testid="configurator-chooser-lock"
-            class="text-muted-foreground size-3 shrink-0"
+            class="text-muted-foreground mt-1 size-3 shrink-0"
             :aria-label="t('configurator.read_only')"
           />
         </span>
@@ -163,7 +165,7 @@ const reason = computed(() => {
           {{ reason }}
         </span>
       </button>
-      <template #controls>
+      <template #stepper="{ cell }">
         <QuantityStepper
           v-if="chosen && steppable"
           data-testid="configurator-option-quantity"
@@ -172,38 +174,35 @@ const reason = computed(() => {
           :max="chosen.maxQuantity"
           :disabled="stepperLocked"
           :aria-label="t('configurator.quantity')"
-          class="relative z-10 shrink-0"
+          size="compact"
+          class="relative z-10"
+          :class="cell"
           @click.stop
           @update:model-value="onQuantity"
         />
-        <!-- Centred at the right edge like the option rows, not on the name's
-             line as the prototype has it. -->
-        <ConfiguratorOptionPrice
-          v-if="chosen"
-          :option="chosen"
-          class="shrink-0"
-        />
+      </template>
+      <template #price="{ cell }">
+        <ConfiguratorOptionPrice v-if="chosen" :option="chosen" :class="cell" />
+      </template>
+      <!-- What the arrow does, in a word; none when the list only shows what
+           the earlier choices ruled out. A narrow row gives it up for the
+           name and the price. -->
+      <template #action="{ cell }">
+        <span class="flex items-center gap-0.5" :class="cell">
+          <span
+            v-if="!showsNothing"
+            data-testid="configurator-chooser-action"
+            class="text-muted-foreground hidden text-xs @sm/option:inline"
+          >
+            {{
+              chosen || showsNone
+                ? t('configurator.change_choice')
+                : t('configurator.choose')
+            }}
+          </span>
+          <ChevronRight class="text-muted-foreground size-5 shrink-0" />
+        </span>
       </template>
     </ConfiguratorOptionBody>
-    <!-- What the arrow does, in a word; none when the list only shows what
-         the earlier choices ruled out. A narrow row gives it up for the
-         price and the stepper. -->
-    <span
-      class="ml-3 flex shrink-0 items-center gap-0.5"
-      :class="steppable ? 'self-start @sm/option:self-center' : ''"
-    >
-      <span
-        v-if="!showsNothing"
-        data-testid="configurator-chooser-action"
-        class="text-muted-foreground hidden text-xs @sm/option:inline"
-      >
-        {{
-          chosen || showsNone
-            ? t('configurator.change_choice')
-            : t('configurator.choose')
-        }}
-      </span>
-      <ChevronRight class="text-muted-foreground size-5 shrink-0" />
-    </span>
   </div>
 </template>

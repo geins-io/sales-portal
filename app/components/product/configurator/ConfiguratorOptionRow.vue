@@ -98,12 +98,6 @@ const fixedQuantity = computed(() => quantityIsFixed(option));
 const steppable = computed(() =>
   showsQuantityStepper(option, quantityEditable),
 );
-/** Beside the name, not centred on the row, once the controls move under it. */
-const indicatorClass = computed(() =>
-  steppable.value
-    ? '@sm/option:mt-0 @sm/option:self-center mt-0.5 self-start'
-    : '',
-);
 const shownQuantity = computed(
   () =>
     quantityEditable &&
@@ -159,117 +153,125 @@ function onRow() {
     ]"
     @click="onRow"
   >
-    <!-- One centre line, as the prototype's option layouts: indicator, image,
-         text, stepper, and the price at the right edge. A narrow card moves the
-         stepper and price under the text, and the indicator up to the name. -->
-    <div class="flex items-center gap-3">
-      <!-- The chosen mark is the one colour the tenant theme does not get to
-           decide: a tenant whose primary is a near-black neutral would mark
-           its choices in grey. Written here rather than in the shared
-           controls, which every other form in the portal uses. -->
-      <RadioGroupItem
-        v-if="single"
-        :value="option.id"
-        :disabled="blocked"
-        :title="reason"
-        class="data-[state=checked]:border-success [&_svg]:fill-success disabled:cursor-default"
-        :class="[indicatorClass, settled ? 'cursor-default' : 'cursor-pointer']"
-        @click.stop
-      />
-      <Checkbox
-        v-else
-        :model-value="option.selected"
-        :disabled="blocked"
-        :title="reason"
-        class="data-[state=checked]:border-success data-[state=checked]:bg-success cursor-pointer disabled:cursor-default"
-        :class="indicatorClass"
-        @click.stop
-        @update:model-value="onToggle"
-      />
+    <!-- One centre line, as the prototype's option layouts: mark, image,
+         text, and the price at the right edge. A stepper takes a second line
+         of its own, under the text. -->
+    <ConfiguratorOptionBody>
+      <template #lead>
+        <!-- The chosen mark is the one colour the tenant theme does not get to
+             decide: a tenant whose primary is a near-black neutral would mark
+             its choices in grey. Written here rather than in the shared
+             controls, which every other form in the portal uses. -->
+        <RadioGroupItem
+          v-if="single"
+          :value="option.id"
+          :disabled="blocked"
+          :title="reason"
+          class="data-[state=checked]:border-success [&_svg]:fill-success disabled:cursor-default"
+          :class="settled ? 'cursor-default' : 'cursor-pointer'"
+          @click.stop
+        />
+        <Checkbox
+          v-else
+          :model-value="option.selected"
+          :disabled="blocked"
+          :title="reason"
+          class="data-[state=checked]:border-success data-[state=checked]:bg-success cursor-pointer disabled:cursor-default"
+          @click.stop
+          @update:model-value="onToggle"
+        />
 
-      <ConfiguratorOptionImage
-        v-if="imageColumn"
-        :file-name="image?.fileName"
-        :url="image?.url"
-        :alt="option.name"
-      />
+        <ConfiguratorOptionImage
+          v-if="imageColumn"
+          :file-name="image?.fileName"
+          :url="image?.url"
+          :alt="option.name"
+        />
+      </template>
 
-      <ConfiguratorOptionBody :stacked="steppable">
-        <div class="min-w-0 flex-1">
-          <p class="flex min-w-0 items-center gap-1.5 text-sm font-medium">
-            {{ option.name }}
-            <span
-              v-if="shownQuantity"
-              data-testid="configurator-option-fixed-quantity"
-              class="text-muted-foreground shrink-0 font-normal"
-            >
-              {{
-                t('configurator.panel.quantity_suffix', {
-                  count: option.quantity,
-                })
-              }}
-            </span>
-            <Lock
-              v-if="readOnly"
-              data-testid="configurator-option-lock"
-              class="text-muted-foreground size-3 shrink-0"
-              :aria-label="t('configurator.read_only')"
-            />
-          </p>
-
-          <p
-            v-if="option.description"
-            data-testid="configurator-option-description"
-            class="text-muted-foreground text-xs"
-          >
-            {{ option.description }}
-          </p>
-
-          <p v-if="option.articleNumber" class="text-muted-foreground text-xs">
-            {{ option.articleNumber }}
-          </p>
-
-          <!-- A row the rules refuse states why in the colour of a refusal; one
-               the provider owns states it in the colour of a note. -->
-          <p
-            v-if="reason"
-            data-testid="configurator-option-reason"
-            class="text-xs"
-            :class="available ? 'text-muted-foreground' : 'text-danger'"
-          >
-            {{ reason }}
-          </p>
-
-          <ConfiguratorMessages :messages="messages" class="mt-2" />
-        </div>
-
-        <template #controls>
-          <QuantityStepper
-            v-if="steppable"
-            data-testid="configurator-option-quantity"
-            :model-value="option.quantity"
-            :min="quantityStepperMin(option)"
-            :max="option.maxQuantity"
-            :disabled="blocked"
-            :aria-label="t('configurator.quantity')"
-            class="shrink-0"
-            @click.stop
-            @update:model-value="onQuantity"
-          />
-
-          <ConfiguratorOptionPrice :option="option" class="shrink-0" />
-
-          <!-- Where a chooser row offers its action, the reason this row has
-               none. A narrow row gives it up for the price. -->
+      <div class="min-w-0 flex-1">
+        <p
+          data-testid="configurator-option-name"
+          class="flex min-w-0 items-center gap-1.5 text-sm font-medium wrap-anywhere"
+        >
+          {{ option.name }}
           <span
-            v-if="settled"
-            data-testid="configurator-option-settled"
-            class="text-muted-foreground ml-3 hidden shrink-0 text-xs @sm/option:inline"
+            v-if="shownQuantity"
+            data-testid="configurator-option-fixed-quantity"
+            class="text-muted-foreground shrink-0 font-normal"
           >
-            {{ t('configurator.cannot_change') }}
+            {{
+              t('configurator.panel.quantity_suffix', {
+                count: option.quantity,
+              })
+            }}
           </span>
-        </template>
-      </ConfiguratorOptionBody>
-    </div>
+          <Lock
+            v-if="readOnly"
+            data-testid="configurator-option-lock"
+            class="text-muted-foreground size-3 shrink-0"
+            :aria-label="t('configurator.read_only')"
+          />
+        </p>
+
+        <p
+          v-if="option.description"
+          data-testid="configurator-option-description"
+          class="text-muted-foreground text-xs"
+        >
+          {{ option.description }}
+        </p>
+
+        <p v-if="option.articleNumber" class="text-muted-foreground text-xs">
+          {{ option.articleNumber }}
+        </p>
+
+        <!-- A row the rules refuse states why in the colour of a refusal; one
+               the provider owns states it in the colour of a note. -->
+        <p
+          v-if="reason"
+          data-testid="configurator-option-reason"
+          class="text-xs"
+          :class="available ? 'text-muted-foreground' : 'text-danger'"
+        >
+          {{ reason }}
+        </p>
+
+        <ConfiguratorMessages :messages="messages" class="mt-2" />
+      </div>
+
+      <template #stepper="{ cell }">
+        <QuantityStepper
+          v-if="steppable"
+          data-testid="configurator-option-quantity"
+          :model-value="option.quantity"
+          :min="quantityStepperMin(option)"
+          :max="option.maxQuantity"
+          :disabled="blocked"
+          :aria-label="t('configurator.quantity')"
+          size="compact"
+          :class="cell"
+          @click.stop
+          @update:model-value="onQuantity"
+        />
+      </template>
+
+      <template #price="{ cell }">
+        <ConfiguratorOptionPrice :option="option" :class="cell" />
+      </template>
+
+      <!-- Where a chooser row offers its action, the reason this row has
+             none. A narrow row gives it up for the price. -->
+      <template #action="{ cell }">
+        <span
+          v-if="settled"
+          data-testid="configurator-option-settled"
+          class="text-muted-foreground hidden text-xs @sm/option:inline"
+          :class="cell"
+        >
+          {{ t('configurator.cannot_change') }}
+        </span>
+      </template>
+    </ConfiguratorOptionBody>
   </div>
 </template>
