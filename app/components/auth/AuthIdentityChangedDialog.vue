@@ -48,7 +48,10 @@ function stay(event: Event) {
 
 <template>
   <Dialog :open="texts !== null">
+    <!-- Above any panel or dialog already open: those sit at z-50. -->
     <DialogContent
+      class="z-70"
+      overlay-class="z-70"
       :show-close-button="false"
       data-testid="identity-changed"
       @escape-key-down="stay"
