@@ -1292,10 +1292,7 @@
       "moved": "{name} ei ole enää asiakkaasi. Luettelo on päivitetty.",
       "moved_unnamed": "Asiakasyritys ei ole enää asiakkaasi. Luettelo on päivitetty.",
       "open_failed": "Asiakasyritystä ei voitu avata. Yritä uudelleen.",
-      "access_direct": "Suora",
-      "access_district": "Alueen kautta",
-      "access_both": "Suora ja alueen kautta",
-      "current": "Aktiivinen"
+      "current": "Nykyinen"
     },
     "picker": {
       "others": "Muut asiakasyritykset",
@@ -1310,12 +1307,12 @@
       "opening": "Avataan asiakasyritystä …"
     },
     "banner": {
-      "working_for": "Työskentelet yritykselle",
+      "working_for": "Teet tilauksia yritykselle",
       "switch": "Vaihda yritystä"
     },
     "panel": {
       "title": "Vaihda yritystä",
-      "description": "Työskentelet nyt yritykselle {name}. Valitse toinen asiakasyritys."
+      "description": "Teet nyt tilauksia yritykselle {name}. Valitse toinen asiakasyritys."
     },
     "inactive": {
       "title": "Myyjätilisi ei ole aktiivinen",

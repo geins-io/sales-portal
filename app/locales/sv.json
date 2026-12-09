@@ -1292,10 +1292,7 @@
       "moved": "{name} finns inte längre bland dina kunder. Listan är uppdaterad.",
       "moved_unnamed": "Kundföretaget finns inte längre bland dina kunder. Listan är uppdaterad.",
       "open_failed": "Kundföretaget kunde inte öppnas. Försök igen.",
-      "access_direct": "Direkt",
-      "access_district": "Via distrikt",
-      "access_both": "Direkt och via distrikt",
-      "current": "Aktiv"
+      "current": "Nuvarande"
     },
     "picker": {
       "others": "Övriga kundföretag",
@@ -1310,12 +1307,12 @@
       "opening": "Öppnar kundföretaget …"
     },
     "banner": {
-      "working_for": "Du arbetar för",
+      "working_for": "Du lägger order åt",
       "switch": "Byt företag"
     },
     "panel": {
       "title": "Byt företag",
-      "description": "Du arbetar för {name} nu. Välj ett annat kundföretag."
+      "description": "Du lägger order åt {name} nu. Välj ett annat kundföretag."
     },
     "inactive": {
       "title": "Ditt säljarkonto är inte aktivt",
