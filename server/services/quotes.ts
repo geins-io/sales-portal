@@ -909,8 +909,9 @@ export function rejectQuote(
 
 /**
  * Place the order for a quotation; Geins builds it from the quotation's cart.
- * The message goes first as the cart's checkout input, which finalize puts on
- * the order; when Geins refuses it, no order is placed.
+ * The message goes first as the cart's checkout input, where finalize, or the
+ * external system an accept hands the quotation to, takes it for the order;
+ * when Geins refuses it, no order is placed.
  */
 export async function finalizeQuote(
   quoteId: string,
@@ -918,15 +919,12 @@ export async function finalizeQuote(
   options: { message?: string } = {},
 ): Promise<Quote> {
   const quotation = await readQuotationNumber(quoteId, event);
-  if (ordersByAccept(quotation)) {
-    // The external system owns the quotation, so the message goes with the
-    // accept, not on its cart.
-    return acceptQuote(quoteId, event, options);
-  }
   // An empty message clears one an earlier try wrote on the cart.
   if (options.message !== undefined) {
     await writeOrderMessage(quoteId, options.message.trim(), event);
   }
+  // An accept's own message is a note in the quote log, not the order's.
+  if (ordersByAccept(quotation)) return acceptQuote(quoteId, event);
   return respondToQuote('quotes/finalize-quotation.graphql', quoteId, event);
 }
 

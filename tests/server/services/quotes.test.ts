@@ -2100,12 +2100,22 @@ describe('quotes service', () => {
   });
 
   // An external system places the order for a quotation it numbered: Geins
-  // refuses finalize on it, and an accept makes the external system order.
+  // refuses finalize on it, and an accept makes the external system order. The
+  // message goes on the quotation's cart first, where the external system
+  // reads it before it orders.
   describe('finalizeQuote on a quotation with an external number', () => {
     const external = { externalReference: { number: '180' } };
 
-    function accepts(quotation: Record<string, unknown> = external) {
+    function accepts(
+      quotation: Record<string, unknown> = external,
+      { checkout = false } = {},
+    ) {
       queueFinalizeRead(quotation);
+      if (checkout) {
+        mockGraphqlMutation.mockResolvedValueOnce({
+          createOrUpdateCheckout: { message: 'x' },
+        });
+      }
       mockGraphqlMutation.mockResolvedValueOnce({ acceptQuotation: true });
       mockGraphqlQuery.mockResolvedValueOnce({
         getQuotationCart: makeRawQuotationCart({
@@ -2127,40 +2137,100 @@ describe('quotes service', () => {
       });
     });
 
-    it('accepts with the message, trimmed, and neither writes the cart nor finalizes', async () => {
-      accepts();
+    it('writes the message, trimmed, on the quotation cart, then accepts without it', async () => {
+      accepts(external, { checkout: true });
 
       const result = await quotesService.finalizeQuote('cart-001', mockEvent, {
         message: '  Ring innan leverans  ',
       });
 
-      expect(mockGraphqlMutation).toHaveBeenCalledTimes(1);
-      expect(mockGraphqlMutation.mock.calls[0]![0]).toMatchObject({
-        queryAsString: 'query:quotes/accept-quotation.graphql',
+      const [checkout, accept] = mockGraphqlMutation.mock.calls.map(
+        ([options]) => options,
+      );
+      expect(mockGraphqlMutation).toHaveBeenCalledTimes(2);
+      expect(checkout).toMatchObject({
+        queryAsString: 'query:quotes/quotation-checkout.graphql',
         userToken: 'test-user-token',
         variables: {
-          quotationId: 'cart-001',
-          languageId: 'sv-SE',
-          message: 'Ring innan leverans',
+          cartId: 'cart-001',
+          checkout: { message: 'Ring innan leverans' },
         },
+      });
+      expect(Object.keys(checkout.variables.checkout)).toEqual(['message']);
+      expect(accept).toMatchObject({
+        queryAsString: 'query:quotes/accept-quotation.graphql',
+        userToken: 'test-user-token',
         requestOptions: { context: { timeoutMs: 0 } },
+      });
+      expect(accept.variables).toEqual({
+        quotationId: 'cart-001',
+        languageId: 'sv-SE',
       });
       expect(result.status).toBe('accepted');
       expect(result.hasExternalNumber).toBe(true);
     });
 
-    it.each([
-      ['no message', {}],
-      ['a blank message', { message: '   ' }],
-    ])('accepts without a message for %s', async (_label, options) => {
+    it('accepts alone, without a message, when none was given', async () => {
       accepts();
 
-      await quotesService.finalizeQuote('cart-001', mockEvent, options);
+      await quotesService.finalizeQuote('cart-001', mockEvent, {});
 
-      expect(mockGraphqlMutation.mock.calls[0]![0].variables).toEqual({
-        quotationId: 'cart-001',
-        languageId: 'sv-SE',
+      expect(mockGraphqlMutation).toHaveBeenCalledTimes(1);
+      expect(mockGraphqlMutation.mock.calls[0]![0]).toMatchObject({
+        queryAsString: 'query:quotes/accept-quotation.graphql',
+        variables: { quotationId: 'cart-001', languageId: 'sv-SE' },
       });
+      expect(
+        mockGraphqlMutation.mock.calls[0]![0].variables,
+      ).not.toHaveProperty('message');
+    });
+
+    it.each(['', '   '])(
+      'writes the blank message %j as empty, which clears one written before, then accepts',
+      async (message) => {
+        accepts(external, { checkout: true });
+
+        await quotesService.finalizeQuote('cart-001', mockEvent, { message });
+
+        expect(mockGraphqlMutation.mock.calls[0]![0]).toMatchObject({
+          queryAsString: 'query:quotes/quotation-checkout.graphql',
+          variables: { checkout: { message: '' } },
+        });
+        expect(mockGraphqlMutation.mock.calls[1]![0]).toMatchObject({
+          queryAsString: 'query:quotes/accept-quotation.graphql',
+          variables: { quotationId: 'cart-001', languageId: 'sv-SE' },
+        });
+      },
+    );
+
+    it('accepts nothing when the message is refused', async () => {
+      const refused = new Error('message too long');
+      queueFinalizeRead(external);
+      mockGraphqlMutation.mockRejectedValueOnce(refused);
+
+      await expect(
+        quotesService.finalizeQuote('cart-001', mockEvent, { message: 'Hej' }),
+      ).rejects.toBe(refused);
+      expect(mockGraphqlMutation).toHaveBeenCalledTimes(1);
+      expect(mockGraphqlMutation.mock.calls[0]![0].queryAsString).toBe(
+        'query:quotes/quotation-checkout.graphql',
+      );
+      expect(fullReads()).toHaveLength(0);
+    });
+
+    it('accepts nothing when Geins answers the checkout with nothing', async () => {
+      queueFinalizeRead(external);
+      mockGraphqlMutation.mockResolvedValueOnce({
+        createOrUpdateCheckout: null,
+      });
+
+      await expect(
+        quotesService.finalizeQuote('cart-001', mockEvent, { message: 'Hej' }),
+      ).rejects.toMatchObject({ code: 'EXTERNAL_API_ERROR' });
+      expect(mockGraphqlMutation).toHaveBeenCalledTimes(1);
+      expect(mockGraphqlMutation.mock.calls[0]![0].queryAsString).toBe(
+        'query:quotes/quotation-checkout.graphql',
+      );
     });
 
     it('accepts whatever number the tenant shows', async () => {
@@ -2184,7 +2254,10 @@ describe('quotes service', () => {
     });
 
     it('accepts, never finalizes, when the quotation needs confirmation too', async () => {
-      accepts({ ...external, settings: { requireConfirmation: true } });
+      accepts(
+        { ...external, settings: { requireConfirmation: true } },
+        { checkout: true },
+      );
 
       await quotesService.finalizeQuote('cart-001', mockEvent, {
         message: 'Hej',
@@ -2194,7 +2267,10 @@ describe('quotes service', () => {
         mockGraphqlMutation.mock.calls.map(
           ([options]) => options.queryAsString,
         ),
-      ).toEqual(['query:quotes/accept-quotation.graphql']);
+      ).toEqual([
+        'query:quotes/quotation-checkout.graphql',
+        'query:quotes/accept-quotation.graphql',
+      ]);
     });
 
     it.each([
