@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
+import { ImageOff } from 'lucide-vue-next';
 import { mountComponent } from '../../utils/component';
 import PortalQuoteQuickAdd from '../../../app/components/portal/PortalQuoteQuickAdd.vue';
+import type { ProductImageType } from '../../../shared/types/commerce';
 
 // The component's auto-imported `$fetch` comes from `#build/fetch`.
 const { fetchMock } = vi.hoisted(() => ({ fetchMock: vi.fn() }));
@@ -12,12 +14,13 @@ const product = (
   productId: number,
   skuIds: number[],
   configurable?: boolean,
+  productImages: ProductImageType[] = [],
 ) => ({
   productId,
   name: `Product ${productId}`,
   articleNumber: `ART-${productId}`,
   skus: skuIds.map((skuId) => ({ skuId })),
-  productImages: [],
+  productImages,
   unitPrice: {
     sellingPriceIncVatFormatted: '125 kr',
     sellingPriceExVatFormatted: '100 kr',
@@ -225,6 +228,37 @@ describe('PortalQuoteQuickAdd', () => {
     expect(
       wrapper.find('[data-testid="quote-quick-add-loading"]').exists(),
     ).toBe(true);
+  });
+
+  it('shows a hit its image by the asset library url, and a placeholder without one', async () => {
+    const wrapper = mountComponent(PortalQuoteQuickAdd, {
+      attachTo: document.body,
+      global: {
+        stubs: {
+          GeinsImage: {
+            props: ['fileName', 'url'],
+            template:
+              '<img data-testid="geins-image" :data-file-name="fileName" :data-url="url" />',
+          },
+        },
+      },
+    });
+    answer(
+      product(1, [11], false, [
+        { fileName: 'drill.jpg', url: 'https://cdn.example/drill.jpg' },
+      ]),
+      product(2, [21]),
+    );
+    await type(wrapper, 'prod');
+
+    const [withImage, withoutImage] = hits(wrapper);
+    const img = withImage!.find('[data-testid="geins-image"]');
+    expect(img.attributes('data-url')).toBe('https://cdn.example/drill.jpg');
+    expect(img.attributes('data-file-name')).toBe('drill.jpg');
+    expect(withoutImage!.find('[data-testid="geins-image"]').exists()).toBe(
+      false,
+    );
+    expect(withoutImage!.findComponent(ImageOff).exists()).toBe(true);
   });
 
   it('closes and searches nothing when the text gets shorter than two characters', async () => {
