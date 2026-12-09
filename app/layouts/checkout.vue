@@ -42,5 +42,6 @@ const { localePath } = useLocaleMarket();
     <main class="flex-1">
       <slot />
     </main>
+    <SalesRepSwitchPanel />
   </div>
 </template>

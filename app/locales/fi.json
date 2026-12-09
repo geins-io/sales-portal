@@ -1273,6 +1273,8 @@
     "choose_customer": {
       "title": "Valitse asiakasyritys",
       "signed_in_as": "Kirjautuneena: {name}, {organisation}. Valitse, minkä yrityksen puolesta toimit.",
+      "title_both": "Valitse, missä työskentelet",
+      "signed_in_as_both": "Kirjautuneena: {name}, {organisation}. Valitse oma yrityksesi tai jokin asiakasyrityksistäsi.",
       "sign_out": "Kirjaudu ulos",
       "unavailable_title": "Tietojasi ei voitu hakea",
       "unavailable_text": "Myyjätietojasi ei voitu hakea. Yritä hetken kuluttua uudelleen.",
@@ -1296,7 +1298,9 @@
     },
     "picker": {
       "others": "Muut asiakasyritykset",
-      "current_title": "Nykyinen asiakasyritys"
+      "current_title": "Nykyinen asiakasyritys",
+      "your_company": "Oma yrityksesi",
+      "customer_companies": "Asiakasyritykset"
     },
     "unavailable": {
       "title": "Tämä yritys ei ole asiakkaasi",
@@ -1312,7 +1316,8 @@
     },
     "panel": {
       "title": "Vaihda yritystä",
-      "description": "Teet nyt tilauksia yritykselle {name}. Valitse toinen asiakasyritys."
+      "description": "Teet nyt tilauksia yritykselle {name}. Valitse toinen asiakasyritys.",
+      "description_own": "Työskentelet yrityksessä {name}. Valitse asiakasyritys, jos haluat toimia asiakkaan puolesta."
     },
     "inactive": {
       "title": "Myyjätilisi ei ole aktiivinen",

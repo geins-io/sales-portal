@@ -1273,6 +1273,8 @@
     "choose_customer": {
       "title": "Välj kundföretag",
       "signed_in_as": "Inloggad som {name}, {organisation}. Välj vilket företag du ska arbeta för.",
+      "title_both": "Välj var du vill arbeta",
+      "signed_in_as_both": "Inloggad som {name}, {organisation}. Välj ditt eget företag eller ett av dina kundföretag.",
       "sign_out": "Logga ut",
       "unavailable_title": "Det gick inte att hämta dina uppgifter",
       "unavailable_text": "Vi kunde inte hämta dina uppgifter som säljare. Försök igen om en stund.",
@@ -1296,7 +1298,9 @@
     },
     "picker": {
       "others": "Övriga kundföretag",
-      "current_title": "Aktuellt kundföretag"
+      "current_title": "Aktuellt kundföretag",
+      "your_company": "Ditt företag",
+      "customer_companies": "Kundföretag"
     },
     "unavailable": {
       "title": "Det här företaget finns inte bland dina kunder",
@@ -1312,7 +1316,8 @@
     },
     "panel": {
       "title": "Byt företag",
-      "description": "Du lägger order åt {name} nu. Välj ett annat kundföretag."
+      "description": "Du lägger order åt {name} nu. Välj ett annat kundföretag.",
+      "description_own": "Du arbetar hos {name}. Välj ett kundföretag om du vill arbeta med en kund i stället."
     },
     "inactive": {
       "title": "Ditt säljarkonto är inte aktivt",

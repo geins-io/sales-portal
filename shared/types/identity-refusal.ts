@@ -27,6 +27,8 @@ export interface SalesRepStanding {
   salesRepLost?: SalesRepCompanyRef;
   /** The rep or its organisation is deactivated, until a session starts again. */
   salesRepInactive?: true;
+  /** A rep who also buys has chosen no company to work for since signing in. */
+  salesRepChoosing?: true;
 }
 
 /** Who this browser is now, as the server sees it after a change in another tab. */

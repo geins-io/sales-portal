@@ -29,5 +29,6 @@
     <CookieBanner />
     <CartDrawer />
     <AuthSheet />
+    <SalesRepSwitchPanel />
   </div>
 </template>

@@ -8,7 +8,7 @@ import {
   waitForHydration,
 } from './helpers';
 import { apiGet } from './api-call';
-import { openCompany } from './sales-rep';
+import { openCompany, openOwnCompany } from './sales-rep';
 import type { SalesRepProfile } from '../../shared/types/sales-rep';
 
 /**
@@ -184,7 +184,8 @@ test.describe('Sales rep banner', () => {
 
     test('sees no bar', async ({ page }) => {
       await login(page, repCredentials.I);
-      await waitForHydration(page);
+      await settledOn(page, PICKER);
+      await openOwnCompany(page);
 
       expect((await salesRepOf(page))?.sessionCompany).toBeNull();
       await expect(page.getByTestId('sales-rep-banner')).toHaveCount(0);

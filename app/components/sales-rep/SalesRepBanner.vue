@@ -2,15 +2,8 @@
 import { useElementSize } from '@vueuse/core';
 import { Building2 } from 'lucide-vue-next';
 import { Button } from '~/components/ui/button';
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '~/components/ui/sheet';
+import { useAppStore } from '~/stores/app';
 import { useAuthStore } from '~/stores/auth';
-import SalesRepCustomerPicker from './SalesRepCustomerPicker.vue';
 
 const { t } = useI18n();
 const authStore = useAuthStore();
@@ -20,7 +13,7 @@ const rep = computed(() =>
 );
 const company = computed(() => authStore.sessionCompany);
 
-const switchOpen = ref(false);
+const appStore = useAppStore();
 
 // Both bars stick to the top: this one sits right under the CMS preview bar,
 // whose height grows when it wraps on a narrow screen.
@@ -88,28 +81,9 @@ onBeforeUnmount(() => setHeaderTop(null));
       size="sm"
       class="ml-auto text-white hover:bg-white/15 hover:text-white md:ml-0"
       data-testid="sales-rep-switch"
-      @click="switchOpen = true"
+      @click="appStore.salesRepSwitchOpen = true"
     >
       {{ t('sales_rep.banner.switch') }}
     </Button>
-
-    <Sheet v-model:open="switchOpen">
-      <SheetContent
-        side="right"
-        class="flex w-full flex-col gap-0 sm:max-w-md"
-        data-testid="sales-rep-switch-panel"
-      >
-        <SheetHeader class="border-border border-b">
-          <SheetTitle>{{ t('sales_rep.panel.title') }}</SheetTitle>
-          <SheetDescription>
-            {{ t('sales_rep.panel.description', { name: company.name }) }}
-          </SheetDescription>
-        </SheetHeader>
-        <div class="flex min-h-0 flex-1 flex-col p-4">
-          <!-- Read fresh on every opening: a company moved away is gone. -->
-          <SalesRepCustomerPicker v-if="switchOpen" class="min-h-0 flex-1" />
-        </div>
-      </SheetContent>
-    </Sheet>
   </div>
 </template>

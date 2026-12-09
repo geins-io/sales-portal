@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { NuxtLink } from '#components';
-import { LogOut, User } from 'lucide-vue-next';
+import { ArrowLeftRight, LogOut, User } from 'lucide-vue-next';
 import { useAppStore } from '~/stores/app';
 import { useAuthStore } from '~/stores/auth';
 import { Sheet, SheetContent } from '~/components/ui/sheet';
@@ -189,6 +189,23 @@ const isOpen = computed({
             {{ $t('auth.login') }}
           </button>
           <template v-else>
+            <!-- A rep who also buys has no banner at its own company: as the
+                 top bar's, its way back to its customers. -->
+            <button
+              v-if="authStore.salesRepAtOwnCompany"
+              type="button"
+              class="flex w-full items-center justify-center gap-2 py-3 text-base font-medium"
+              data-testid="mobile-nav-switch-company"
+              @click="
+                () => {
+                  appStore.setSidebarOpen(false);
+                  appStore.salesRepSwitchOpen = true;
+                }
+              "
+            >
+              <ArrowLeftRight class="size-5" />
+              {{ $t('sales_rep.banner.switch') }}
+            </button>
             <NuxtLink
               :to="localePath('/portal')"
               class="flex w-full items-center justify-center gap-2 py-3 text-base font-medium"

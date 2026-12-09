@@ -39,6 +39,7 @@ vi.mock('~/composables/useLocaleMarket', () => ({
 
 const mockAppStore = {
   sidebarOpen: false,
+  salesRepSwitchOpen: false,
   setSidebarOpen: vi.fn(),
   toggleSidebar: vi.fn(),
 };
@@ -48,6 +49,7 @@ vi.mock('~/stores/app', () => ({
 
 const authStoreState = {
   isAuthenticated: false,
+  salesRepAtOwnCompany: false,
   displayName: '',
   openSheet: vi.fn(),
   logout: vi.fn(),
@@ -79,7 +81,9 @@ describe('MobileNavPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockAppStore.sidebarOpen = true;
+    mockAppStore.salesRepSwitchOpen = false;
     authStoreState.isAuthenticated = false;
+    authStoreState.salesRepAtOwnCompany = false;
     authStoreState.displayName = '';
   });
 
@@ -238,6 +242,56 @@ describe('MobileNavPanel', () => {
     expect(wrapper.find('[data-testid="mobile-nav-login"]').exists()).toBe(
       false,
     );
+  });
+});
+
+describe('MobileNavPanel Switch company', () => {
+  const mountOptions = { global: { stubs: sheetStubs } };
+  const entry = (wrapper: ReturnType<typeof shallowMountComponent>) =>
+    wrapper.find('[data-testid="mobile-nav-switch-company"]');
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockMenu.value = { id: '1', title: 'Main', menuItems: [] };
+    mockAppStore.sidebarOpen = true;
+    mockAppStore.salesRepSwitchOpen = false;
+    authStoreState.isAuthenticated = true;
+    authStoreState.salesRepAtOwnCompany = false;
+  });
+
+  it('is first, above the portal link, for a rep who also buys at its own company', () => {
+    authStoreState.salesRepAtOwnCompany = true;
+    const wrapper = shallowMountComponent(MobileNavPanel, mountOptions);
+
+    expect(entry(wrapper).text()).toContain('sales_rep.banner.switch');
+    expect(
+      entry(wrapper).element.nextElementSibling?.getAttribute('data-testid'),
+    ).toBe('mobile-nav-portal');
+  });
+
+  it('closes the menu and opens the Switch company panel', async () => {
+    authStoreState.salesRepAtOwnCompany = true;
+    const wrapper = shallowMountComponent(MobileNavPanel, mountOptions);
+
+    await entry(wrapper).trigger('click');
+
+    expect(mockAppStore.setSidebarOpen).toHaveBeenCalledWith(false);
+    expect(mockAppStore.salesRepSwitchOpen).toBe(true);
+  });
+
+  it('is not there for a buyer, a rep-only login or a rep at work for a customer', () => {
+    // All three answer salesRepAtOwnCompany false.
+    expect(
+      entry(shallowMountComponent(MobileNavPanel, mountOptions)).exists(),
+    ).toBe(false);
+  });
+
+  it('is not there for a visitor who is signed out', () => {
+    authStoreState.isAuthenticated = false;
+    authStoreState.salesRepAtOwnCompany = true;
+    expect(
+      entry(shallowMountComponent(MobileNavPanel, mountOptions)).exists(),
+    ).toBe(false);
   });
 });
 

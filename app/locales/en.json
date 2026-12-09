@@ -1273,6 +1273,8 @@
     "choose_customer": {
       "title": "Choose customer company",
       "signed_in_as": "Signed in as {name}, {organisation}. Choose which company to work for.",
+      "title_both": "Choose where to work",
+      "signed_in_as_both": "Signed in as {name}, {organisation}. Choose your own company or one of your customers.",
       "sign_out": "Sign out",
       "unavailable_title": "Your details could not be loaded",
       "unavailable_text": "We could not load your sales rep details. Please try again in a moment.",
@@ -1296,7 +1298,9 @@
     },
     "picker": {
       "others": "Other customer companies",
-      "current_title": "Current customer company"
+      "current_title": "Current customer company",
+      "your_company": "Your company",
+      "customer_companies": "Customer companies"
     },
     "unavailable": {
       "title": "This company is not one of your customers",
@@ -1312,7 +1316,8 @@
     },
     "panel": {
       "title": "Switch company",
-      "description": "You are placing orders for {name}. Choose another customer company."
+      "description": "You are placing orders for {name}. Choose another customer company.",
+      "description_own": "You are working at {name}. Choose a customer company to work with a customer instead."
     },
     "inactive": {
       "title": "Your sales rep account is not active",

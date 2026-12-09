@@ -3,6 +3,7 @@ import { flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import type { SalesRepProfile } from '#shared/types/sales-rep';
 import { mountComponent } from '../../utils/component';
+import { useAppStore } from '../../../app/stores/app';
 import { useAuthStore } from '../../../app/stores/auth';
 import SalesRepBanner from '../../../app/components/sales-rep/SalesRepBanner.vue';
 
@@ -41,23 +42,6 @@ function resize(target: Element, height: number) {
   }
 }
 
-const stubs = {
-  Sheet: {
-    template: '<div data-testid="sheet" :data-open="open"><slot /></div>',
-    props: ['open'],
-  },
-  SheetContent: {
-    template: '<div v-bind="$attrs"><slot /></div>',
-    props: ['side'],
-  },
-  SheetHeader: { template: '<div><slot /></div>' },
-  SheetTitle: { template: '<h2><slot /></h2>' },
-  SheetDescription: { template: '<p><slot /></p>' },
-  SalesRepCustomerPicker: {
-    template: '<div data-testid="sales-rep-picker" />',
-  },
-};
-
 const COMPANY = {
   id: '3',
   name: 'Example Industri AB',
@@ -78,7 +62,6 @@ function rep(overrides: Partial<SalesRepProfile> = {}): SalesRepProfile {
 
 function mountBanner() {
   return mountComponent(SalesRepBanner, {
-    global: { stubs },
     attachTo: document.body,
   });
 }
@@ -152,25 +135,16 @@ describe('SalesRepBanner', () => {
       ).toEqual(['sales_rep.banner.switch']);
     });
 
-    it('opens Switch company with the picker, read only once opened', async () => {
+    it('opens the Switch company panel, which lives outside the bar', async () => {
       const wrapper = mountBanner();
-      expect(wrapper.find('[data-testid="sales-rep-picker"]').exists()).toBe(
-        false,
-      );
+      expect(useAppStore().salesRepSwitchOpen).toBe(false);
+      expect(
+        wrapper.find('[data-testid="sales-rep-switch-panel"]').exists(),
+      ).toBe(false);
 
       await wrapper.find('[data-testid="sales-rep-switch"]').trigger('click');
 
-      expect(
-        wrapper.find('[data-testid="sheet"]').attributes('data-open'),
-      ).toBe('true');
-      const panel = wrapper.find('[data-testid="sales-rep-switch-panel"]');
-      expect(panel.find('h2').text()).toBe('sales_rep.panel.title');
-      expect(panel.find('p').text()).toBe(
-        'sales_rep.panel.description Example Industri AB',
-      );
-      expect(panel.find('[data-testid="sales-rep-picker"]').exists()).toBe(
-        true,
-      );
+      expect(useAppStore().salesRepSwitchOpen).toBe(true);
     });
   });
 

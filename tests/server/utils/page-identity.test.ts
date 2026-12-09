@@ -328,6 +328,16 @@ describe('identityChangeOf', () => {
       });
     });
 
+    it('answers the buyer, not the lost customer, when another tab chose the own company', () => {
+      // Picking the own company deletes the company cookie, so nothing is lost.
+      const page = pageIdentityOf(repSession('r-x', '3'))!;
+      const error = change(page, repBuyer('r-x'));
+      expect(dataOf(error).data).toMatchObject({
+        code: 'IDENTITY_CHANGED',
+        now: { kind: 'buyer', name: 'r-x@example.com' },
+      });
+    });
+
     it('answers IDENTITY_CHANGED when another person signed in', () => {
       cookies.set('sales_rep_company', '3|lost|Sonora Lab AB');
       const page = pageIdentityOf(repSession('r-x', '3'))!;
@@ -385,6 +395,7 @@ describe('guardPageIdentity', () => {
     '/api/auth/logout',
     '/api/auth/register',
     '/api/sales-rep/session',
+    '/api/sales-rep/own-company',
     '/api/internal/webhook/config-refresh',
     '/api/newsletter/subscribe',
     '/api/external/anything',
@@ -445,4 +456,22 @@ describe('guardPageIdentity', () => {
       ).toThrow(expect.objectContaining({ statusCode, data: { code } }));
     },
   );
+
+  it('passes picking the own company while the customer session is refused', () => {
+    const session: SessionState = {
+      status: 'refused',
+      code: 'SALES_REP_SESSION_UNAVAILABLE',
+      own: { authToken: repBuyer('r-2'), refreshToken: 'r' },
+      company: { id: '3', name: 'Sonora Lab AB' },
+    };
+    expect(() =>
+      guardPageIdentity(
+        post(
+          '/api/sales-rep/own-company',
+          session,
+          pageIdentityOf(repSession('r-2', '3'))!,
+        ),
+      ),
+    ).not.toThrow();
+  });
 });

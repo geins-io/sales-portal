@@ -18,6 +18,7 @@ const READS_SESSION =
 const EXEMPT_BY_DECISION = [
   '/api/auth/',
   '/api/sales-rep/session',
+  '/api/sales-rep/own-company',
   '/api/internal/',
 ];
 
@@ -78,6 +79,7 @@ describe('the identity guard covers every write that reads the session', () => {
     ['/api/user/change-password', false],
     ['/api/configurations/[id]/renew', false],
     ['/api/newsletter/subscribe', true],
+    ['/api/sales-rep/own-company', true],
   ])('settles %s as exempt: %s', (route, isExempt) => {
     expect(writes.some((write) => write.route === route)).toBe(true);
     expect(exempt(route)).toBe(isExempt);

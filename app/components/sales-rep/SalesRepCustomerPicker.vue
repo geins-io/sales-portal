@@ -12,8 +12,12 @@ import type {
 } from '#shared/types/sales-rep';
 import { Badge } from '~/components/ui/badge';
 import { Input } from '~/components/ui/input';
+import SalesRepOwnCompany from './SalesRepOwnCompany.vue';
 import { useAuthStore } from '~/stores/auth';
-import { handOverToCustomer } from '~/utils/sales-rep-hand-over';
+import {
+  handOverToCustomer,
+  handOverToOwnCompany,
+} from '~/utils/sales-rep-hand-over';
 import { recentKey, withRecent } from '~/utils/sales-rep-recent';
 
 const props = defineProps<{
@@ -103,10 +107,24 @@ const recentIds = useLocalStorage<string[]>(
 );
 /** The company the rep works for now; null at sign-in. */
 const current = computed(() => authStore.sessionCompany);
+/** Also a buyer at its own company: that company is a place to work too. */
+const buysForOwn = computed(
+  () =>
+    authStore.salesRep?.buysForOwnCompany === true ||
+    authStore.salesRepChoosing,
+);
 // Working for a company, that company is read instead: recently used ones
-// are not shown then. localStorage exists only in the browser; read once,
-// when the picker opens.
-const byIds = current.value ? [current.value.id] : recentIds.value;
+// are not shown then, except to a rep who also buys, whose own company holds
+// the top. localStorage exists only in the browser; read once, when the
+// picker opens.
+const byIds = current.value
+  ? [
+      current.value.id,
+      ...(buysForOwn.value
+        ? recentIds.value.filter((id) => id !== current.value?.id)
+        : []),
+    ]
+  : recentIds.value;
 const { data: recentData } = useFetch<SalesRepCompaniesByIdsResponse>(
   '/api/sales-rep/companies/by-ids',
   {
@@ -126,12 +144,31 @@ watch(recentData, (answer) => {
 
 // A company refused on opening leaves the stored ids at once.
 const recent = computed(() =>
-  current.value
+  current.value && !buysForOwn.value
     ? []
-    : (recentData.value?.companies ?? []).filter((c) =>
-        recentIds.value.includes(c.id),
+    : (recentData.value?.companies ?? []).filter(
+        (c) => recentIds.value.includes(c.id) && c.id !== current.value?.id,
       ),
 );
+
+const { data: ownCompany } = useFetch<{ id: string; name: string | null }>(
+  '/api/sales-rep/own-company',
+  {
+    key: 'sales-rep-own-company',
+    server: false,
+    immediate: buysForOwn.value,
+    watch: false,
+    dedupe: 'defer',
+  },
+);
+const ownName = computed(() => ownCompany.value?.name ?? null);
+/** Offered whenever the rep also buys; a search keeps it only by its name. */
+const ownShown = computed(() => {
+  if (!buysForOwn.value) return false;
+  if (!searching.value) return true;
+  const name = ownName.value ?? t('sales_rep.picker.your_company');
+  return name.toLowerCase().includes(search.value.toLowerCase());
+});
 
 type CurrentCompany = Omit<SalesRepCompany, 'access'>;
 
@@ -166,18 +203,29 @@ function pickable(c: SalesRepCompany | CurrentCompany): c is SalesRepCompany {
 }
 
 const groups = computed(() => {
-  const top = currentRow.value
+  const recentGroup = {
+    key: 'recent',
+    title: t('sales_rep.customers.recent'),
+    rows: recent.value,
+  };
+  const currentGroup = currentRow.value
     ? {
         key: 'current',
         title: t('sales_rep.picker.current_title'),
         rows: [currentRow.value],
       }
-    : {
-        key: 'recent',
-        title: t('sales_rep.customers.recent'),
-        rows: recent.value,
-      };
-  const topIds = new Set(top.rows.map((c) => c.id));
+    : null;
+  // The ordinary picker shows the current company or the recent ones; a rep
+  // who also buys gets both, under its own company.
+  const top = buysForOwn.value
+    ? [...(currentGroup ? [currentGroup] : []), recentGroup]
+    : [currentGroup ?? recentGroup];
+  const topIds = new Set(top.flatMap((g) => g.rows.map((c) => c.id)));
+  const allTitle = buysForOwn.value
+    ? t('sales_rep.picker.customer_companies')
+    : topIds.size
+      ? t('sales_rep.picker.others')
+      : t('sales_rep.customers.all', { count: count.value });
   const shown = searching.value
     ? [
         {
@@ -187,12 +235,10 @@ const groups = computed(() => {
         },
       ]
     : [
-        top,
+        ...top,
         {
           key: 'all',
-          title: top.rows.length
-            ? t('sales_rep.picker.others')
-            : t('sales_rep.customers.all', { count: count.value }),
+          title: allTitle,
           rows: rows.value.filter((c) => !topIds.has(c.id)),
         },
       ];
@@ -231,12 +277,25 @@ async function open(company: SalesRepCompany) {
   else page.value = 0;
 }
 
+async function openOwn() {
+  if (opening.value) return;
+  opening.value = 'own';
+  moved.value = null;
+  openFailed.value = false;
+  if ((await handOverToOwnCompany()) === 'handed-over') return;
+  opening.value = null;
+  openFailed.value = true;
+}
+
 // A rep with a single company has nothing to choose: once, at the first answer.
+// A rep who also buys always has two places to work.
 let autoOpened = false;
 watch(
   listData,
   (answer) => {
-    if (autoOpened || !props.autoOpenSingle || !answer) return;
+    if (autoOpened || !props.autoOpenSingle || buysForOwn.value || !answer) {
+      return;
+    }
     autoOpened = true;
     if (!searching.value && answer.count === 1 && answer.companies[0]) {
       open(answer.companies[0]);
@@ -277,102 +336,115 @@ watch(
       {{ t('sales_rep.customers.open_failed') }}
     </p>
 
-    <p
-      v-if="firstLoad"
-      class="text-muted-foreground py-8 text-center text-sm"
-      data-testid="sales-rep-picker-loading"
-    >
-      {{ t('common.loading') }}
-    </p>
-    <div
-      v-else-if="failedFirst"
-      class="py-8 text-center text-sm"
-      data-testid="sales-rep-picker-failed"
-    >
-      <p class="text-muted-foreground">
-        {{ t('sales_rep.customers.load_failed') }}
-      </p>
-      <button
-        type="button"
-        class="text-primary mt-2 font-medium hover:underline"
-        @click="retryList()"
+    <div ref="scroller" class="min-h-0 space-y-5 overflow-y-auto">
+      <SalesRepOwnCompany
+        v-if="ownShown"
+        :name="ownName"
+        :current="authStore.salesRepAtOwnCompany"
+        :disabled="!!opening"
+        :opening="opening === 'own'"
+        @open="openOwn"
+      />
+      <p
+        v-if="firstLoad"
+        class="text-muted-foreground py-8 text-center text-sm"
+        data-testid="sales-rep-picker-loading"
       >
-        {{ t('sales_rep.customers.retry') }}
-      </button>
-    </div>
-    <div
-      v-else-if="!count && !searching"
-      class="py-8 text-center"
-      data-testid="sales-rep-picker-empty"
-    >
-      <p class="font-medium">{{ t('sales_rep.customers.empty_title') }}</p>
-      <p class="text-muted-foreground mt-1 text-sm">
-        {{ t('sales_rep.customers.empty_text') }}
+        {{ t('common.loading') }}
       </p>
-    </div>
-    <p
-      v-else-if="!groups.length"
-      class="text-muted-foreground py-8 text-center text-sm"
-    >
-      {{ t('sales_rep.customers.no_match') }}
-    </p>
-
-    <div v-else ref="scroller" class="min-h-0 space-y-5 overflow-y-auto">
-      <section
-        v-for="g in groups"
-        :key="g.key"
-        :data-testid="`sales-rep-picker-${g.key}`"
+      <div
+        v-else-if="failedFirst"
+        class="py-8 text-center text-sm"
+        data-testid="sales-rep-picker-failed"
       >
-        <h3
-          class="text-muted-foreground mb-1 text-xs font-medium tracking-wide uppercase"
+        <p class="text-muted-foreground">
+          {{ t('sales_rep.customers.load_failed') }}
+        </p>
+        <button
+          type="button"
+          class="text-primary mt-2 font-medium hover:underline"
+          @click="retryList()"
         >
-          {{ g.title }}
-        </h3>
-        <ul>
-          <li v-for="c in g.rows" :key="c.id" class="border-border/60 border-b">
-            <!-- The company the rep works for: shown, not offered again. -->
-            <div
-              v-if="!pickable(c)"
-              class="flex items-center gap-3 px-3 py-2.5"
-              :data-company-id="c.id"
+          {{ t('sales_rep.customers.retry') }}
+        </button>
+      </div>
+      <div
+        v-else-if="!count && !searching && !ownShown"
+        class="py-8 text-center"
+        data-testid="sales-rep-picker-empty"
+      >
+        <p class="font-medium">{{ t('sales_rep.customers.empty_title') }}</p>
+        <p class="text-muted-foreground mt-1 text-sm">
+          {{ t('sales_rep.customers.empty_text') }}
+        </p>
+      </div>
+      <p
+        v-else-if="!groups.length && !ownShown"
+        class="text-muted-foreground py-8 text-center text-sm"
+      >
+        {{ t('sales_rep.customers.no_match') }}
+      </p>
+      <template v-else>
+        <section
+          v-for="g in groups"
+          :key="g.key"
+          :data-testid="`sales-rep-picker-${g.key}`"
+        >
+          <h3
+            class="text-muted-foreground mb-1 text-xs font-medium tracking-wide uppercase"
+          >
+            {{ g.title }}
+          </h3>
+          <ul>
+            <li
+              v-for="c in g.rows"
+              :key="c.id"
+              class="border-border/60 border-b"
             >
-              <span class="min-w-0 flex-1">
-                <span class="block truncate font-medium">{{ c.name }}</span>
-                <span
-                  v-if="details(c)"
-                  class="text-muted-foreground block truncate text-xs"
-                  >{{ details(c) }}</span
-                >
-              </span>
-              <Badge variant="success" class="shrink-0">
-                {{ t('sales_rep.customers.current') }}
-              </Badge>
-            </div>
-            <button
-              v-else
-              type="button"
-              class="hover:bg-muted focus-visible:ring-ring/50 flex w-full items-center gap-3 px-3 py-2.5 text-left outline-none focus-visible:ring-[3px] disabled:opacity-60"
-              :disabled="!!opening"
-              :data-company-id="c.id"
-              @click="open(c)"
-            >
-              <span class="min-w-0 flex-1">
-                <span class="block truncate font-medium">{{ c.name }}</span>
-                <span
-                  v-if="details(c)"
-                  class="text-muted-foreground block truncate text-xs"
-                  >{{ details(c) }}</span
-                >
-              </span>
-              <LoaderCircle
-                v-if="opening === c.id"
-                class="text-muted-foreground size-4 animate-spin"
-                aria-hidden="true"
-              />
-            </button>
-          </li>
-        </ul>
-      </section>
+              <!-- The company the rep works for: shown, not offered again. -->
+              <div
+                v-if="!pickable(c)"
+                class="flex items-center gap-3 px-3 py-2.5"
+                :data-company-id="c.id"
+              >
+                <span class="min-w-0 flex-1">
+                  <span class="block truncate font-medium">{{ c.name }}</span>
+                  <span
+                    v-if="details(c)"
+                    class="text-muted-foreground block truncate text-xs"
+                    >{{ details(c) }}</span
+                  >
+                </span>
+                <Badge variant="success" class="shrink-0">
+                  {{ t('sales_rep.customers.current') }}
+                </Badge>
+              </div>
+              <button
+                v-else
+                type="button"
+                class="hover:bg-muted focus-visible:ring-ring/50 flex w-full items-center gap-3 px-3 py-2.5 text-left outline-none focus-visible:ring-[3px] disabled:opacity-60"
+                :disabled="!!opening"
+                :data-company-id="c.id"
+                @click="open(c)"
+              >
+                <span class="min-w-0 flex-1">
+                  <span class="block truncate font-medium">{{ c.name }}</span>
+                  <span
+                    v-if="details(c)"
+                    class="text-muted-foreground block truncate text-xs"
+                    >{{ details(c) }}</span
+                  >
+                </span>
+                <LoaderCircle
+                  v-if="opening === c.id"
+                  class="text-muted-foreground size-4 animate-spin"
+                  aria-hidden="true"
+                />
+              </button>
+            </li>
+          </ul>
+        </section>
+      </template>
       <div ref="end" aria-hidden="true" />
       <div
         v-if="failedMore"

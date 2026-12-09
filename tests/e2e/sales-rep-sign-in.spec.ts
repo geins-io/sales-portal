@@ -6,11 +6,12 @@ import {
   waitForHydration,
 } from './helpers';
 import { apiGet } from './api-call';
+import { openOwnCompany } from './sales-rep';
 
 /**
  * A sales rep signs in through the ordinary login form. `H` signs in as a rep
  * only and sees no store page until a customer is chosen; `I` is a rep who is
- * also a buyer and keeps buying for their own company.
+ * also a buyer and chooses between their own company and a customer.
  */
 
 const PICKER = '/se/sv/sales-rep/choose-customer';
@@ -87,15 +88,27 @@ test.describe('Sales rep sign-in: a rep-only login', () => {
 test.describe('Sales rep sign-in: a rep who also buys', () => {
   outOfScopeWithoutRep('I');
 
-  test('signs in and keeps the portal and the cart of their own company', async ({
+  test('signs in to choosing where to work, then keeps the portal and the cart of their own company', async ({
     page,
   }) => {
     await login(page, repCredentials.I);
-    await settledOn(page, '/se/sv/');
+    await settledOn(page, PICKER);
 
     const me = await signedInAs(page);
     expect(me.salesRep?.buysForOwnCompany).toBe(true);
+    expect(me.salesRepChoosing).toBe(true);
+    await expect(page.locator('h1')).toHaveText('Välj var du vill arbeta');
+    await expect(
+      page.getByTestId('sales-rep-picker-own').locator('h3'),
+    ).toHaveText('Ditt företag');
 
+    // Nowhere chosen yet: the store stays closed.
+    await page.goto('/se/sv/portal');
+    await settledOn(page, PICKER);
+
+    await openOwnCompany(page);
+    expect((await signedInAs(page)).salesRepChoosing).toBeUndefined();
+    await expect(page.getByTestId('sales-rep-banner')).toHaveCount(0);
     for (const path of ['/se/sv/portal', '/se/sv/cart']) {
       await page.goto(path);
       await settledOn(page, path);

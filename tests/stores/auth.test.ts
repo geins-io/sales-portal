@@ -702,6 +702,109 @@ describe('useAuthStore', () => {
       });
     });
 
+    describe('a rep who also buys, choosing where to work', () => {
+      const REP_I = { ...REP, buysForOwnCompany: true, sessionCompany: null };
+
+      it('has to choose until it picked a place to work', async () => {
+        mockFetchImpl.mockResolvedValue({
+          user: mockUser,
+          salesRep: REP_I,
+          salesRepChoosing: true,
+        });
+        const store = useAuthStore();
+
+        await store.fetchUser();
+
+        expect(store.salesRepChoosing).toBe(true);
+        expect(store.salesRepMustChoose).toBe(true);
+        expect(store.salesRepAtOwnCompany).toBe(false);
+        expect(store.isRepOnly).toBe(false);
+      });
+
+      it('has to choose also when its profile read failed', async () => {
+        mockFetchImpl.mockResolvedValue({
+          user: mockUser,
+          salesRepChoosing: true,
+        });
+        const store = useAuthStore();
+
+        await store.fetchUser();
+
+        expect(store.salesRepMustChoose).toBe(true);
+        expect(store.salesRepAtOwnCompany).toBe(false);
+      });
+
+      it('is at the own company once it picked it', async () => {
+        mockFetchImpl.mockResolvedValue({ user: mockUser, salesRep: REP_I });
+        const store = useAuthStore();
+
+        await store.fetchUser();
+
+        expect(store.salesRepChoosing).toBe(false);
+        expect(store.salesRepMustChoose).toBe(false);
+        expect(store.salesRepAtOwnCompany).toBe(true);
+      });
+
+      it('is not at the own company while it has to choose again', async () => {
+        mockFetchImpl.mockResolvedValue({
+          user: mockUser,
+          salesRep: REP_I,
+          salesRepLost: { companyId: '3', name: 'Example Industri AB' },
+        });
+        const store = useAuthStore();
+
+        await store.fetchUser();
+
+        expect(store.salesRepAtOwnCompany).toBe(false);
+      });
+
+      it('is not at the own company in a customer session', async () => {
+        mockFetchImpl.mockResolvedValue({
+          user: mockUser,
+          salesRep: {
+            ...REP_I,
+            sessionCompany: { id: '3', name: 'X', customerNumber: null },
+          },
+        });
+        const store = useAuthStore();
+
+        await store.fetchUser();
+
+        expect(store.salesRepAtOwnCompany).toBe(false);
+      });
+
+      it('is never at an own company as a rep-only login or a buyer', async () => {
+        mockFetchImpl.mockResolvedValueOnce({ user: mockUser, salesRep: REP });
+        const store = useAuthStore();
+        await store.fetchUser();
+        expect(store.salesRepAtOwnCompany).toBe(false);
+
+        mockFetchImpl.mockResolvedValueOnce({ user: mockUser });
+        await store.fetchUser();
+        expect(store.salesRepAtOwnCompany).toBe(false);
+      });
+
+      it('forgets choosing on logout and when the restore fails', async () => {
+        const choosing = {
+          user: mockUser,
+          salesRep: REP_I,
+          salesRepChoosing: true,
+        };
+        mockFetchImpl.mockResolvedValueOnce(choosing);
+        const store = useAuthStore();
+        await store.fetchUser();
+        mockFetchImpl.mockResolvedValueOnce({});
+        await store.logout();
+        expect(store.salesRepChoosing).toBe(false);
+
+        mockFetchImpl.mockResolvedValueOnce(choosing);
+        await store.fetchUser();
+        mockFetchImpl.mockRejectedValueOnce(new Error('down'));
+        await store.fetchUser();
+        expect(store.salesRepChoosing).toBe(false);
+      });
+    });
+
     it('is in no customer session for a buyer', async () => {
       mockFetchImpl.mockResolvedValue({ user: mockUser });
       const store = useAuthStore();

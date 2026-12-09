@@ -18,6 +18,7 @@ export interface SalesRepProfile {
     /** `AGENT` or `DISTRIBUTOR` as measured. */
     type: string;
   };
+  /** Also a buyer at its own company; read from its own login, in a customer session too. */
   buysForOwnCompany: boolean;
   /** The company the rep works for in a customer session; null outside one. */
   sessionCompany: SalesRepSessionCompany | null;

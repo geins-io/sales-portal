@@ -5,6 +5,7 @@ import { resolveBuyerMarket } from '../../utils/buyer-market-resolver';
 import { NO_MARKET_MOVE } from '../../utils/buyer-market';
 import { switchCartOwner } from '../../utils/cart-owner';
 import {
+  clearSalesRepOwnCookie,
   clearSalesRepSessionCookie,
   getSalesRepSessionCookie,
   setSalesRepCompanyCookie,
@@ -58,6 +59,8 @@ export default defineEventHandler(
         } catch (error) {
           if (appErrorCodeOf(error) === ErrorCode.SALES_REP_INACTIVE) {
             clearSalesRepSessionCookie(event);
+            // Rep I chooses again: the inactive card offers its own company.
+            clearSalesRepOwnCookie(event);
             setSalesRepCompanyCookie(event, {
               id: companyId,
               state: 'inactive',
@@ -70,6 +73,7 @@ export default defineEventHandler(
           throw new Error('startSalesRepSession answered no customer session');
         }
         setSalesRepSessionCookie(event, started.token);
+        clearSalesRepOwnCookie(event);
         setSalesRepCompanyCookie(event, {
           id: started.company.id,
           state: 'active',

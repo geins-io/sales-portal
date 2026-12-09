@@ -41,3 +41,28 @@ export async function openCompany(
   await loadedOn(page, path);
   return started;
 }
+
+/** The request that goes to work at a rep's own company. */
+export function isOwnCompanyStart(response: Response): boolean {
+  return (
+    response.url().includes('/api/sales-rep/own-company') &&
+    response.request().method() === 'POST'
+  );
+}
+
+/**
+ * Opens "Ditt företag" on a picker: the own company's portal loads, with no
+ * customer session.
+ */
+export async function openOwnCompany(page: Page, scope: Locator | Page = page) {
+  // Also from the portal itself: the same URL loads again, and its pathname
+  // alone would match the page being left.
+  const loaded = page.waitForEvent('load');
+  const [started] = await Promise.all([
+    page.waitForResponse(isOwnCompanyStart),
+    scope.getByTestId('sales-rep-pick-own').click(),
+  ]);
+  expect(started.ok(), 'going to the own company failed').toBe(true);
+  await loaded;
+  await loadedOn(page, PORTAL);
+}

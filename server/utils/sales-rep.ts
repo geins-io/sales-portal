@@ -124,6 +124,18 @@ export async function requireSalesRep(event: H3Event): Promise<string> {
 }
 
 /**
+ * The own pair of a rep who also buys for its own company; anyone else is
+ * refused. Also while a customer session speaks for the request or is refused.
+ */
+export async function requireRepWhoBuys(event: H3Event): Promise<AuthTokens> {
+  const own = await requireOwnSignIn(event);
+  if (!salesRepClaimsOf(own.authToken)?.buysForOwnCompany) {
+    throw createAppError(ErrorCode.FORBIDDEN, 'Not a rep who buys');
+  }
+  return own;
+}
+
+/**
  * The company this browser's rep lost access to, until it starts a new
  * session. On the request that found the loss, the cookie it carried still
  * says active: this request's refusal answers.

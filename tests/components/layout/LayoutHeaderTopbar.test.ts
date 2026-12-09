@@ -1,10 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ref } from 'vue';
+import { createPinia, setActivePinia } from 'pinia';
 import { shallowMountComponent } from '../../utils/component';
+import { useAppStore } from '../../../app/stores/app';
 import LayoutHeaderTopbar from '../../../app/components/layout/header/LayoutHeaderTopbar.vue';
 
 const authStoreState = {
   isAuthenticated: false,
+  salesRepAtOwnCompany: false,
   displayName: '',
   openSheet: vi.fn(),
   logout: vi.fn(),
@@ -45,7 +48,9 @@ vi.mock('../../../app/composables/useCmsPageLink', () => ({
 
 describe('LayoutHeaderTopbar', () => {
   beforeEach(() => {
+    setActivePinia(createPinia());
     authStoreState.isAuthenticated = false;
+    authStoreState.salesRepAtOwnCompany = false;
     authStoreState.displayName = '';
     authStoreState.logout.mockClear();
     contactToRef.value = '/se/sv/kontakt';
@@ -108,6 +113,49 @@ describe('LayoutHeaderTopbar', () => {
     expect(wrapper.text()).toContain('auth.logout');
     await logoutButton.trigger('click');
     expect(authStoreState.logout).toHaveBeenCalledTimes(1);
+  });
+
+  describe('Switch company', () => {
+    const switchButton = (wrapper: ReturnType<typeof shallowMountComponent>) =>
+      wrapper.find('[data-testid="topbar-switch-company"]');
+
+    it('is there for a rep who also buys, at its own company, and opens the panel', async () => {
+      authStoreState.isAuthenticated = true;
+      authStoreState.salesRepAtOwnCompany = true;
+      const wrapper = shallowMountComponent(LayoutHeaderTopbar);
+
+      const button = switchButton(wrapper);
+      expect(button.text()).toContain('sales_rep.banner.switch');
+      expect(button.attributes('aria-label')).toBe('sales_rep.banner.switch');
+      await button.trigger('click');
+      expect(useAppStore().salesRepSwitchOpen).toBe(true);
+    });
+
+    it('sits before the portal link, hidden below lg like Log out', () => {
+      authStoreState.isAuthenticated = true;
+      authStoreState.salesRepAtOwnCompany = true;
+      const wrapper = shallowMountComponent(LayoutHeaderTopbar);
+
+      const button = switchButton(wrapper);
+      expect(button.classes()).toEqual(
+        expect.arrayContaining(['hidden', 'lg:flex']),
+      );
+      expect(
+        button.element.nextElementSibling?.getAttribute('data-testid'),
+      ).toBe('topbar-portal');
+    });
+
+    it('is not there for a buyer, a rep at work for a customer, or a signed-out visitor', () => {
+      authStoreState.isAuthenticated = true;
+      expect(
+        switchButton(shallowMountComponent(LayoutHeaderTopbar)).exists(),
+      ).toBe(false);
+
+      authStoreState.isAuthenticated = false;
+      expect(
+        switchButton(shallowMountComponent(LayoutHeaderTopbar)).exists(),
+      ).toBe(false);
+    });
   });
 
   it('shows neither portal link nor logout button when not authenticated', () => {

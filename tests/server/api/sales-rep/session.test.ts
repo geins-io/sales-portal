@@ -204,6 +204,24 @@ describe('POST /api/sales-rep/session', () => {
     expect(event.response).not.toHaveProperty('refresh_token');
   });
 
+  it('ends working at the own company for rep I', async () => {
+    started('3');
+    mockRequireAuth.mockResolvedValue({ authToken: OWN_I, refreshToken: 'r' });
+    const event = makeEvent(
+      { auth_token: OWN_I, sales_rep_own: '1' },
+      {
+        session: {
+          status: 'active',
+          tokens: { authToken: OWN_I, refreshToken: 'r' },
+        },
+      },
+    );
+
+    await handler(event);
+
+    expect(event.response.sales_rep_own).toBeNull();
+  });
+
   it('keeps both cookies as long as the own login: 30 days with remember-me', async () => {
     started('3');
     const event = makeEvent({ auth_token: OWN }, decidedOwn());
@@ -315,6 +333,44 @@ describe('POST /api/sales-rep/session', () => {
     });
     expect(event.response.sales_rep_session).toBeNull();
     expect(event.response.sales_rep_company).toBe('3|inactive|');
+  });
+
+  it('sends rep I back to choosing where to work when Geins refuses it as inactive', async () => {
+    mockStart.mockRejectedValue(
+      errors.createAppError(errors.ErrorCode.SALES_REP_INACTIVE),
+    );
+    mockRequireAuth.mockResolvedValue({ authToken: OWN_I, refreshToken: 'r' });
+    const event = makeEvent(
+      { auth_token: OWN_I, sales_rep_own: '1' },
+      {
+        session: {
+          status: 'active',
+          tokens: { authToken: OWN_I, refreshToken: 'r' },
+        },
+      },
+    );
+
+    await expect(handler(event)).rejects.toMatchObject({
+      data: { code: 'SALES_REP_INACTIVE' },
+    });
+    expect(event.response.sales_rep_own).toBeNull();
+  });
+
+  it('keeps the own-company mark when a session fails for any other reason', async () => {
+    mockStart.mockRejectedValue(new Error('Geins down'));
+    mockRequireAuth.mockResolvedValue({ authToken: OWN_I, refreshToken: 'r' });
+    const event = makeEvent(
+      { auth_token: OWN_I, sales_rep_own: '1' },
+      {
+        session: {
+          status: 'active',
+          tokens: { authToken: OWN_I, refreshToken: 'r' },
+        },
+      },
+    );
+
+    await expect(handler(event)).rejects.toThrow('Geins down');
+    expect(event.response).not.toHaveProperty('sales_rep_own');
   });
 
   it('never starts a session from a session token', async () => {

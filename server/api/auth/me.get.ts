@@ -12,7 +12,10 @@ import {
   type BuyerMarketResolution,
   NO_MARKET_MOVE,
 } from '../../utils/buyer-market';
-import { getSalesRepCompanyCookie } from '../../utils/cookies';
+import {
+  getSalesRepCompanyCookie,
+  getSalesRepOwnCookie,
+} from '../../utils/cookies';
 import { appErrorCodeOf } from '../../utils/errors';
 import { ANONYMOUS_PAGE_IDENTITY } from '#shared/utils/page-identity';
 import { logger } from '../../utils/logger';
@@ -63,7 +66,11 @@ const NAME_CLAIM = 'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name';
  * swap a session near its end for the rep's own login, or sign the rep out
  * without a refresh token.
  */
-async function customerSession(event: H3Event, token: string) {
+async function customerSession(
+  event: H3Event,
+  token: string,
+  ownToken: string | undefined,
+) {
   const payload = decodeJwtPayload(token) ?? {};
   const exp = Number(payload.exp);
   let salesRep: SalesRepProfile | null;
@@ -88,7 +95,18 @@ async function customerSession(event: H3Event, token: string) {
     ...buyerMarket,
   };
   // Without the rep read, the rep still shops for the company this load.
-  return salesRep ? { ...answer, salesRep } : answer;
+  if (!salesRep) return answer;
+  // A session's claims never carry the rep's own company; its own login does.
+  return ownToken
+    ? {
+        ...answer,
+        salesRep: {
+          ...salesRep,
+          buysForOwnCompany:
+            salesRepClaimsOf(ownToken)?.buysForOwnCompany === true,
+        },
+      }
+    : { ...answer, salesRep };
 }
 
 async function answerFor(event: H3Event) {
@@ -136,7 +154,11 @@ async function answerFor(event: H3Event) {
   }
 
   if (salesRepClaimsOf(tokens.authToken)?.sessionCompanyId) {
-    return customerSession(event, tokens.authToken);
+    return customerSession(
+      event,
+      tokens.authToken,
+      decided?.status === 'active' ? decided.own?.authToken : undefined,
+    );
   }
 
   const rotation = decided?.status === 'active' ? decided.rotation : undefined;
@@ -248,6 +270,18 @@ function cookieStanding(event: H3Event): SalesRepStanding {
 }
 
 /**
+ * A rep who also buys chooses where to work after every sign-in, as any rep
+ * does: its own company or a customer. Read from the token, so it holds when
+ * the rep read fails too.
+ */
+function choosingStanding(event: H3Event, ownToken: string): SalesRepStanding {
+  return salesRepClaimsOf(ownToken)?.buysForOwnCompany &&
+    !getSalesRepOwnCookie(event)
+    ? { salesRepChoosing: true }
+    : {};
+}
+
+/**
  * A rep's answer with what it has to choose again for. On the request that
  * found the loss, the cookie it carried still says active: this request's
  * refusal wins over it.
@@ -261,7 +295,12 @@ function withStanding<T extends object>(
   if (!salesRepClaimsOf(own.authToken) || !('user' in answer) || !answer.user) {
     return answer;
   }
-  return { ...answer, ...cookieStanding(event), ...refused };
+  return {
+    ...answer,
+    ...cookieStanding(event),
+    ...choosingStanding(event, own.authToken),
+    ...refused,
+  };
 }
 
 /**

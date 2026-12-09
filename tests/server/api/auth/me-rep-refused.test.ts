@@ -24,10 +24,12 @@ vi.mock('../../../../server/utils/logger', () => ({
   logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 const mockCompanyCookie = vi.fn();
+const mockAtOwnCompany = vi.fn();
 vi.mock('../../../../server/utils/cookies', () => ({
   setMarketCookie: vi.fn(),
   getMarketCookie: vi.fn(),
   getSalesRepCompanyCookie: (...args: unknown[]) => mockCompanyCookie(...args),
+  getSalesRepOwnCookie: (...args: unknown[]) => mockAtOwnCompany(...args),
 }));
 const mockRecordEnded = vi.fn();
 vi.mock('../../../../server/utils/sales-rep-renewal', () => ({
@@ -119,6 +121,7 @@ beforeEach(() => {
     state: 'active',
     name: 'Example Industri AB',
   });
+  mockAtOwnCompany.mockReturnValue(false);
 });
 
 describe('GET /api/auth/me for a rep whose customer session is refused', () => {
@@ -402,5 +405,61 @@ describe('GET /api/auth/me answers the identity the page is rendered for', () =>
     );
 
     expect(result).toHaveProperty('identity', pageIdentityOf(SESSION_3));
+  });
+});
+
+describe('GET /api/auth/me for a rep who also buys, until it chooses where to work', () => {
+  function ownPair(token: string) {
+    mockOptionalAuth.mockResolvedValue({ authToken: token, refreshToken: 'r' });
+    return eventWith({
+      status: 'active',
+      tokens: { authToken: token, refreshToken: 'r' },
+    });
+  }
+  const BUYER = fakeJwt({ [SID]: 'b', MemberId: '2', exp: exp() });
+
+  beforeEach(() => mockCompanyCookie.mockReturnValue(null));
+
+  it('answers rep I as choosing without the own-company mark', async () => {
+    mockGetSalesRep.mockResolvedValue({ ...PROFILE, buysForOwnCompany: true });
+
+    expect(await handler(ownPair(OWN_I))).toMatchObject({
+      salesRepChoosing: true,
+    });
+  });
+
+  it('answers rep I as choosing also when the rep read fails', async () => {
+    mockGetSalesRep.mockRejectedValue(new Error('Geins down'));
+
+    const result = await handler(ownPair(OWN_I));
+
+    expect(result).toMatchObject({ salesRepChoosing: true });
+    expect(result).not.toHaveProperty('salesRep');
+  });
+
+  it('answers rep I at the own company once it chose it', async () => {
+    mockAtOwnCompany.mockReturnValue(true);
+    mockGetSalesRep.mockResolvedValue({ ...PROFILE, buysForOwnCompany: true });
+
+    expect(await handler(ownPair(OWN_I))).not.toHaveProperty(
+      'salesRepChoosing',
+    );
+  });
+
+  it('answers rep I as choosing when its session is refused', async () => {
+    mockGetSalesRep.mockResolvedValue({ ...PROFILE, buysForOwnCompany: true });
+
+    expect(
+      await handler(refused('SALES_REP_SESSION_UNAVAILABLE', OWN_I)),
+    ).toMatchObject({ salesRepChoosing: true });
+  });
+
+  it('never answers a rep-only login or a buyer as choosing', async () => {
+    expect(await handler(ownPair(OWN_H))).not.toHaveProperty(
+      'salesRepChoosing',
+    );
+    expect(await handler(ownPair(BUYER))).not.toHaveProperty(
+      'salesRepChoosing',
+    );
   });
 });
