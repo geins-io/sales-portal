@@ -30,6 +30,10 @@ import { RadioGroupItem } from '~/components/ui/radio-group';
  * is the target, which is what makes a list of them comfortable to use. The
  * controls stop that click so one press is one change, and they stay the
  * focusable elements, so the keyboard path is unchanged.
+ *
+ * A settled row is the exception: its group leaves nothing to decide, so the
+ * row drops the hover, the pointer and the click, and says it cannot be changed
+ * where a chooser row offers its action. The radio stays, checked.
  */
 const {
   option,
@@ -38,6 +42,7 @@ const {
   imageColumn,
   disabled = false,
   unavailable = false,
+  settled = false,
 } = defineProps<{
   option: ConfigurationOption;
   single: boolean;
@@ -48,6 +53,8 @@ const {
   disabled?: boolean;
   /** The group is unavailable, so the row is too, whatever it says itself. */
   unavailable?: boolean;
+  /** The group's: there is nothing for the buyer to decide here. */
+  settled?: boolean;
 }>();
 
 const emit = defineEmits<{ change: [ConfigurationChange] }>();
@@ -59,6 +66,8 @@ const readOnly = computed(() => isOptionReadOnly(option));
 const available = computed(() => option.available && !unavailable);
 
 const blocked = computed(() => disabled || readOnly.value || !available.value);
+/** Whether the row answers a pointer: a blocked or settled one does not. */
+const pressable = computed(() => !blocked.value && !settled);
 
 const block = computed(() => optionBlockReason(option, disabled, unavailable));
 const promoted = computed(() =>
@@ -132,7 +141,7 @@ function onQuantity(quantity: number) {
  * can fire for one click.
  */
 function onRow() {
-  if (blocked.value) return;
+  if (!pressable.value) return;
   emit('change', change(single ? true : !option.selected));
 }
 </script>
@@ -144,8 +153,9 @@ function onRow() {
     :data-selected="option.selected"
     class="@container/option p-3 transition-colors"
     :class="[
-      blocked ? 'opacity-50' : 'hover:bg-muted cursor-pointer',
-      readOnly ? 'cursor-default' : '',
+      blocked ? 'opacity-50' : '',
+      pressable ? 'hover:bg-muted cursor-pointer' : '',
+      readOnly || settled ? 'cursor-default' : '',
     ]"
     @click="onRow"
   >
@@ -162,8 +172,8 @@ function onRow() {
         :value="option.id"
         :disabled="blocked"
         :title="reason"
-        class="data-[state=checked]:border-success [&_svg]:fill-success cursor-pointer disabled:cursor-default"
-        :class="indicatorClass"
+        class="data-[state=checked]:border-success [&_svg]:fill-success disabled:cursor-default"
+        :class="[indicatorClass, settled ? 'cursor-default' : 'cursor-pointer']"
         @click.stop
       />
       <Checkbox
@@ -248,6 +258,16 @@ function onRow() {
           />
 
           <ConfiguratorOptionPrice :option="option" class="shrink-0" />
+
+          <!-- Where a chooser row offers its action, the reason this row has
+               none. A narrow row gives it up for the price. -->
+          <span
+            v-if="settled"
+            data-testid="configurator-option-settled"
+            class="text-muted-foreground ml-3 hidden shrink-0 text-xs @sm/option:inline"
+          >
+            {{ t('configurator.cannot_change') }}
+          </span>
         </template>
       </ConfiguratorOptionBody>
     </div>

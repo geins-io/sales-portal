@@ -373,6 +373,7 @@
     "choose_in_group": "Choose {name}",
     "choose": "Choose",
     "change_choice": "Change",
+    "cannot_change": "Cannot be changed",
     "option_count": "{count} options",
     "add_more": "Add more",
     "add_bounded": "Add more ({count} of {max} chosen)",

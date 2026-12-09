@@ -9,6 +9,7 @@ import {
   hasImageColumn,
   hasNothingToChoose,
   isAtSelectionLimit,
+  leavesNothingToDecide,
   matchesOptionQuery,
   NONE_ROW_VALUE,
   offersNoneRow,
@@ -56,6 +57,9 @@ import {
  * The form's lock is kept apart from that, because a batch in flight is not a
  * reason.
  *
+ * A required single choice of one chosen option leaves nothing to decide: its
+ * row is not a control and says it cannot be changed.
+ *
  * A refused choice is said once for the group, above its rows: a group with
  * more than one option picks from a panel that has closed by the time the
  * answer comes, and the refused row is not the one on show.
@@ -97,6 +101,9 @@ const locked = computed(() => disabled || unavailable.value);
 const nothing = computed(() => unavailable.value || hasNothingToChoose(group));
 const refusedHere = computed(() => refusesOptionIn(refused, group));
 const none = computed(() => offersNoneRow(group));
+const settled = computed(
+  () => !unavailable.value && leavesNothingToDecide(group),
+);
 const heading = computed(() => `h${Math.min(level, 6)}`);
 /** A section heads its groups at level 5, so a deeper one is nested. */
 const titleSize = computed(() => (level > 5 ? 'text-sm' : 'text-base'));
@@ -321,6 +328,7 @@ function onSheetPick(value: unknown) {
           :image-column="imageColumn"
           :disabled="disabled"
           :unavailable="unavailable"
+          :settled="settled"
           @change="onRowChange"
         />
       </RadioGroup>

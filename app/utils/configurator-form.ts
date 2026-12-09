@@ -173,6 +173,31 @@ export function hasNothingToChoose(
 }
 
 /**
+ * Whether a group leaves the buyer nothing to decide: a required single choice
+ * whose one shown option is chosen. That row cannot be unpicked and there is
+ * nothing else to pick, so it is not a control. A row the provider holds, or
+ * one the rules made unavailable, is left out: it already says why on its own.
+ * So is a multi choice, where unticking its one option is a real change.
+ */
+export function leavesNothingToDecide(
+  group: Pick<
+    ConfigurationOptionGroup,
+    'available' | 'options' | 'minSelections' | 'maxSelections'
+  >,
+): boolean {
+  const [only, ...others] = shownOptions(group);
+  if (!only || others.length) return false;
+  return (
+    group.available &&
+    isSingleSelect(group) &&
+    isRequiredGroup(group) &&
+    only.selected &&
+    only.available &&
+    !isOptionReadOnly(only)
+  );
+}
+
+/**
  * Above this many rows a group is chosen from its full list, not inline: a
  * group with a choice to make is chosen from a list, and only a lone row is
  * shown as it is.

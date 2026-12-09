@@ -17,6 +17,7 @@ import {
   hasNothingToChoose,
   isAtSelectionLimit,
   isVariableReadOnly,
+  leavesNothingToDecide,
   matchesOptionQuery,
   messagesBesides,
   NONE_ROW_VALUE,
@@ -782,6 +783,84 @@ describe('hasNothingToChoose', () => {
     });
 
     expect(hasNothingToChoose(top)).toBe(true);
+  });
+});
+
+describe('leavesNothingToDecide', () => {
+  /** Table top cut down to its chosen row: one required single choice. */
+  function settledTop() {
+    const top = findOptionGroup(makeInitialConfiguration(), 'top');
+    top.options = top.options.slice(0, 1);
+    return top;
+  }
+
+  it('is true for a required single choice of one chosen option', () => {
+    expect(leavesNothingToDecide(settledTop())).toBe(true);
+  });
+
+  it('is false for a required single choice with more than one option', () => {
+    const top = findOptionGroup(makeInitialConfiguration(), 'top');
+
+    expect(leavesNothingToDecide(top)).toBe(false);
+  });
+
+  it('counts the rows the buyer is shown, not the blank ones', () => {
+    const top = findOptionGroup(makeInitialConfiguration(), 'top');
+    for (const option of top.options.slice(1)) {
+      option.name = '';
+      option.articleNumber = '';
+    }
+
+    expect(leavesNothingToDecide(top)).toBe(true);
+  });
+
+  it('is false for an optional single choice, which can be undone to nothing', () => {
+    expect(
+      leavesNothingToDecide({ ...settledTop(), minSelections: undefined }),
+    ).toBe(false);
+    expect(leavesNothingToDecide({ ...settledTop(), minSelections: 0 })).toBe(
+      false,
+    );
+  });
+
+  it('is false for a multi choice of one required option', () => {
+    expect(leavesNothingToDecide({ ...settledTop(), maxSelections: 2 })).toBe(
+      false,
+    );
+    expect(
+      leavesNothingToDecide({ ...settledTop(), maxSelections: undefined }),
+    ).toBe(false);
+  });
+
+  it('is false while the one option is not chosen', () => {
+    const top = settledTop();
+    top.options[0]!.selected = false;
+
+    expect(leavesNothingToDecide(top)).toBe(false);
+  });
+
+  it('is false for a one-option group the provider holds read-only', () => {
+    const top = settledTop();
+    top.options[0]!.readOnly = true;
+
+    expect(leavesNothingToDecide(top)).toBe(false);
+  });
+
+  it('is false when the one option is unavailable', () => {
+    const top = settledTop();
+    top.options[0]!.available = false;
+
+    expect(leavesNothingToDecide(top)).toBe(false);
+  });
+
+  it('is false when the provider made the group unavailable', () => {
+    expect(leavesNothingToDecide({ ...settledTop(), available: false })).toBe(
+      false,
+    );
+  });
+
+  it('is false for a group with no rows of its own', () => {
+    expect(leavesNothingToDecide({ ...settledTop(), options: [] })).toBe(false);
   });
 });
 

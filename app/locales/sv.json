@@ -373,6 +373,7 @@
     "choose_in_group": "Välj {name}",
     "choose": "Välj",
     "change_choice": "Ändra",
+    "cannot_change": "Kan inte ändras",
     "option_count": "{count} val",
     "add_more": "Lägg till fler",
     "add_bounded": "Lägg till ({count} av {max} valda)",
