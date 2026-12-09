@@ -17,6 +17,8 @@ import type {
 } from '../../../shared/types/quote';
 import { makeConfiguredQuoteLine, makeQuote } from '../../fixtures/quote';
 import { mockShowIncVat } from '../../setup-components';
+import type { SalesRepProfile } from '../../../shared/types/sales-rep';
+import { useAuthStore } from '../../../app/stores/auth';
 
 // Per-file override of the shared `vue-i18n` mock from `tests/setup-components.ts`.
 // Wraps `t` in a `vi.fn` so individual cases (e.g. D8 subtotal-with-count) can
@@ -367,6 +369,7 @@ describe('PortalQuotationDetail', () => {
     mockCanAccess.mockReturnValue(true);
     mockCanRequestQuotes.mockReset();
     mockCanRequestQuotes.mockReturnValue(true);
+    useAuthStore().salesRep = null;
   });
 
   describe('SSR 404 handling', () => {
@@ -1438,6 +1441,93 @@ describe('PortalQuotationDetail', () => {
       const wrapper = await mountWith(pending());
 
       expect(wrapper.find('[data-testid="action-error"]').exists()).toBe(false);
+    });
+  });
+
+  // Geins refuses accept, reject and finalize in a rep's customer session.
+  describe('a sales rep', () => {
+    const REP: SalesRepProfile = {
+      id: '2',
+      name: 'Test Rep',
+      email: 'rep@example.com',
+      organization: { id: '2', name: 'Test Agent AB', type: 'AGENT' },
+      buysForOwnCompany: false,
+      sessionCompany: null,
+    };
+    const inSession = () => {
+      useAuthStore().salesRep = {
+        ...REP,
+        sessionCompany: { id: '3', name: 'Example AB', customerNumber: null },
+      };
+    };
+    const CONTROLS = [
+      'quote-withdraw',
+      'decline-btn',
+      'accept-btn',
+      'quote-place-order',
+      'quote-accept-note',
+    ];
+    const shownControls = (wrapper: Wrapper) =>
+      CONTROLS.filter((id) => wrapper.find(`[data-testid="${id}"]`).exists());
+    const statusText = (wrapper: Wrapper) =>
+      wrapper.find('[data-testid="quote-meta-status"]').findAll('p')[1]!.text();
+    const confirm = { requiresConfirmation: true };
+
+    it.each([
+      ['a sent request', makeQuote({ status: 'requested' })],
+      ['a pending quotation', pending()],
+      ['a pending quotation that needs confirmation', pending(confirm)],
+      ['an accepted quotation', makeQuote({ status: 'accepted' })],
+      ['a confirmed quotation', makeQuote({ status: 'confirmed', ...confirm })],
+    ])('offers no answer on %s in a customer session', async (_, quote) => {
+      inSession();
+
+      const wrapper = await mountWith(quote);
+
+      expect(shownControls(wrapper)).toEqual([]);
+      expect(
+        wrapper
+          .find('[data-testid="order-summary"] > div.mt-4.space-y-4')
+          .exists(),
+      ).toBe(false);
+    });
+
+    it.each([
+      ['accepted', {}, 'status_info_accepted_plain'],
+      ['confirmed', confirm, 'status_info_confirmed'],
+    ] as const)(
+      'does not tell it that it can order: %s',
+      async (status, overrides, key) => {
+        inSession();
+
+        const wrapper = await mountWith(makeQuote({ status, ...overrides }));
+
+        expect(statusText(wrapper)).toBe(`portal.quotations.${key}`);
+      },
+    );
+
+    it.each([
+      // Login-as signs in with the buyer's own token, which carries no rep.
+      ['a buyer, also under login-as', null],
+      ['a rep buying for its own company', { ...REP, buysForOwnCompany: true }],
+    ] as const)('leaves every answer to %s as before', async (_, salesRep) => {
+      useAuthStore().salesRep = salesRep;
+
+      const request = await mountWith(makeQuote({ status: 'requested' }));
+      expect(shownControls(request)).toEqual(['quote-withdraw']);
+
+      const offer = await mountWith(pending());
+      expect(shownControls(offer)).toEqual([
+        'decline-btn',
+        'accept-btn',
+        'quote-accept-note',
+      ]);
+
+      const accepted = await mountWith(makeQuote({ status: 'accepted' }));
+      expect(shownControls(accepted)).toEqual(['quote-place-order']);
+      expect(statusText(accepted)).toBe(
+        'portal.quotations.status_info_accepted_plain_order',
+      );
     });
   });
 

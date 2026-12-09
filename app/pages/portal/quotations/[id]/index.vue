@@ -35,6 +35,7 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from '~/components/ui/accordion';
+import { useAuthStore } from '~/stores/auth';
 import { useQuotesStore } from '~/stores/quotes';
 import {
   getQuoteStatusLabelKey,
@@ -47,6 +48,7 @@ import {
   quoteEstimated,
   quoteKindLabelKey,
   quoteResponses,
+  type QuoteResponses,
   quoteRows,
   quoteStatusInfoKey,
   quoteVersionLabel,
@@ -142,16 +144,29 @@ function openVersion(id: string) {
 }
 
 // ------------------------------------------------------- buyer responses
-const canPlaceOrders = computed(() => canAccess('orderPlacement'));
+const authStore = useAuthStore();
+// Geins refuses accept, reject and finalize in a rep's customer session.
+const mayAnswer = computed(() => !authStore.inCustomerSession);
+const canPlaceOrders = computed(
+  () => mayAnswer.value && canAccess('orderPlacement'),
+);
+const NO_RESPONSES: QuoteResponses = {
+  withdraw: false,
+  decline: false,
+  accept: null,
+  placeOrder: false,
+};
 const responses = computed(() =>
-  quoteResponses(
-    quote.value ?? {
-      status: 'unknown',
-      requiresConfirmation: false,
-      hasExternalNumber: false,
-    },
-    canPlaceOrders.value,
-  ),
+  mayAnswer.value
+    ? quoteResponses(
+        quote.value ?? {
+          status: 'unknown',
+          requiresConfirmation: false,
+          hasExternalNumber: false,
+        },
+        canPlaceOrders.value,
+      )
+    : NO_RESPONSES,
 );
 const orderPath = computed(() =>
   localePath(`/portal/quotations/${quoteId.value}/order`),
