@@ -7,7 +7,7 @@ import {
   waitForHydration,
 } from './helpers';
 import { apiGet } from './api-call';
-import { openCompany } from './sales-rep';
+import { openCompany, openOwnCompany } from './sales-rep';
 import type { SalesRepProfile } from '../../shared/types/sales-rep';
 
 /**
@@ -17,7 +17,6 @@ import type { SalesRepProfile } from '../../shared/types/sales-rep';
  */
 
 const PICKER = '/se/sv/sales-rep/choose-customer';
-const START = '/se/sv/';
 const CHECKOUT = '/se/sv/checkout';
 const CUSTOMER = { name: 'Sonora Lab AB', customerNumber: '888888' };
 const PRODUCT = 'kopparror-12-mm-5-m-en-1057';
@@ -130,8 +129,8 @@ test.describe('Checkout as a sales rep', () => {
     test("sees the buyer's checkout", async ({ page }) => {
       test.slow();
       await login(page, repCredentials.I);
-      // A goto during the sign-in redirect's hydration is interrupted by a reload.
-      await settledOn(page, START);
+      await settledOn(page, PICKER);
+      await openOwnCompany(page);
       expect((await salesRepOf(page))?.sessionCompany).toBeNull();
 
       cartId = await checkoutWithOneLine(page);
