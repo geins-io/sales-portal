@@ -57,7 +57,7 @@ const emit = defineEmits<{
     data-testid="checkout-order-summary"
   >
     <div
-      class="flex items-start justify-between gap-2"
+      class="flex flex-wrap items-start justify-between gap-x-2"
       data-testid="checkout-summary-heading"
     >
       <h2 class="text-lg font-semibold">
