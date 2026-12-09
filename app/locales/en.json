@@ -372,6 +372,7 @@
     "quantity": "Quantity",
     "choose_in_group": "Choose {name}",
     "choose": "Choose",
+    "change_choice": "Change",
     "option_count": "{count} options",
     "add_more": "Add more",
     "add_bounded": "Add more ({count} of {max} chosen)",
@@ -379,10 +380,6 @@
     "search": "Search…",
     "no_matches": "No matches.",
     "bounds_narrowed": "limit adjusted by an earlier choice",
-    "summary": {
-      "none": "nothing chosen",
-      "many": "{count} chosen"
-    },
     "yes": "Yes",
     "no": "No",
     "commit_incomplete": "Required choices remain",

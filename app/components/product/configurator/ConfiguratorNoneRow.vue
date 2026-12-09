@@ -32,14 +32,15 @@ function onRow() {
   <div
     data-testid="configurator-option-none"
     :data-selected="selected"
-    class="rounded-lg border p-3 transition-colors"
-    :class="disabled ? 'opacity-50' : 'hover:bg-accent/50 cursor-pointer'"
+    class="p-3 transition-colors"
+    :class="disabled ? 'opacity-50' : 'hover:bg-muted cursor-pointer'"
     @click="onRow"
   >
     <div class="flex items-center gap-3">
       <RadioGroupItem
         :value="NONE_ROW_VALUE"
         :disabled="disabled"
+        class="cursor-pointer disabled:cursor-default"
         @click.stop
       />
       <p class="min-w-0 flex-1 text-sm font-medium">

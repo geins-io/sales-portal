@@ -372,6 +372,7 @@
     "quantity": "Menge",
     "choose_in_group": "{name} wählen",
     "choose": "Wählen",
+    "change_choice": "Ändern",
     "option_count": "{count} Optionen",
     "add_more": "Weitere hinzufügen",
     "add_bounded": "Hinzufügen ({count} von {max} gewählt)",
@@ -379,10 +380,6 @@
     "search": "Suchen…",
     "no_matches": "Keine Treffer.",
     "bounds_narrowed": "Grenze durch eine frühere Auswahl angepasst",
-    "summary": {
-      "none": "nichts gewählt",
-      "many": "{count} gewählt"
-    },
     "yes": "Ja",
     "no": "Nein",
     "commit_incomplete": "Pflichtauswahlen offen",

@@ -372,6 +372,7 @@
     "quantity": "Määrä",
     "choose_in_group": "Valitse {name}",
     "choose": "Valitse",
+    "change_choice": "Muuta",
     "option_count": "{count} vaihtoehtoa",
     "add_more": "Lisää",
     "add_bounded": "Lisää ({count}/{max} valittu)",
@@ -379,10 +380,6 @@
     "search": "Hae…",
     "no_matches": "Ei osumia.",
     "bounds_narrowed": "raja muuttunut aiemman valinnan vuoksi",
-    "summary": {
-      "none": "ei valintaa",
-      "many": "{count} valittu"
-    },
     "yes": "Kyllä",
     "no": "Ei",
     "commit_incomplete": "Pakollisia valintoja puuttuu",

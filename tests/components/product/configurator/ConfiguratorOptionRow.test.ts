@@ -40,6 +40,25 @@ describe('ConfiguratorOptionRow', () => {
     mockShowIncVat.value = false;
   });
 
+  it('draws no card and no wash around a row, chosen or not', () => {
+    const workbench = makeInitialConfiguration();
+    const chosen = findOption(workbench, 'acc-light');
+    chosen.selected = true;
+
+    for (const option of [chosen, findOption(workbench, 'acc-pegboard')]) {
+      const row = mountRow(option).find('[data-testid="configurator-option"]');
+
+      for (const name of [
+        'border',
+        'rounded-lg',
+        'border-success/60',
+        'bg-success/5',
+      ])
+        expect(row.classes(), name).not.toContain(name);
+      expect(row.classes()).toContain('hover:bg-muted');
+    }
+  });
+
   it('renders the embedded product rather than looking one up', () => {
     const workbench = makeInitialConfiguration();
 
