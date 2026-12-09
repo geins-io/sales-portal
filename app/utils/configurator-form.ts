@@ -269,23 +269,11 @@ export function optionBlockReason(
   return { kind: readOnly ? 'read_only' : 'unavailable' };
 }
 
-/**
- * Whether an option's quantity can only be one value, so a stepper would offer
- * nothing to press. A missing minimum is 1, as the stepper reads it; a missing
- * maximum is unbounded.
- */
-export function quantityIsFixed(
-  option: Pick<ConfigurationOption, 'minQuantity' | 'maxQuantity'>,
-): boolean {
-  return (option.maxQuantity ?? Infinity) <= (option.minQuantity ?? 1);
-}
-
 /** Whether a row gets a stepper: wherever it is drawn, the rule is this one. */
 export function showsQuantityStepper(
-  option: Pick<ConfigurationOption, 'selected' | 'minQuantity' | 'maxQuantity'>,
-  quantityEditable: boolean,
+  option: Pick<ConfigurationOption, 'selected' | 'quantityEditable'>,
 ): boolean {
-  return quantityEditable && option.selected && !quantityIsFixed(option);
+  return option.selected && option.quantityEditable;
 }
 
 /** A chosen row is never stepped below one, whatever minimum it carries. */

@@ -185,7 +185,6 @@ function buildSections(): ConfigurationSection[] {
           code: 'INTERIOR_EXTRAS',
           name: 'Interior extras',
           sortIndex: 9,
-          quantityEditable: true,
           options: [
             option('int-drawer', 'Drawer unit', 1200, 906_006, {
               maxQuantity: 3,

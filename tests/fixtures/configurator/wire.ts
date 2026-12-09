@@ -59,6 +59,7 @@ export interface WireOption {
   defaultQuantity: WireDecimal;
   minQuantity: WireDecimal | null;
   maxQuantity: WireDecimal | null;
+  quantityEditable: boolean;
   unitPrice: PriceType | null;
   discountPercent: WireDecimal | null;
   product: {
@@ -80,9 +81,6 @@ export interface WireOptionGroup {
   available: boolean;
   minSelections: number | null;
   maxSelections: number | null;
-  minQuantity: WireDecimal | null;
-  maxQuantity: WireDecimal | null;
-  quantityEditable: boolean;
   sortIndex: number | null;
   optionGroups: WireList<WireOptionGroup>;
   options: WireList<WireOption>;

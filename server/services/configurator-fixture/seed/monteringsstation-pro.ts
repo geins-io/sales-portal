@@ -350,7 +350,6 @@ function accessoriesSection(): ConfigurationSection {
             code: 'WASTE',
             name: 'Waste bin',
             sortIndex: 37,
-            quantityEditable: true,
             options: [
               option('waste-chute', 'Worktop chute with bin', 890, 907_072),
               option('waste-sorter', 'Two-way sorting frame', 1340, 907_073, {
@@ -514,7 +513,6 @@ function buildSections(): ConfigurationSection[] {
           code: 'BINS',
           name: 'Small parts storage',
           sortIndex: 17,
-          quantityEditable: true,
           options: [
             option('bin-rail', 'Louvre panel with bins', 1100, 907_043, {
               maxQuantity: 3,
@@ -531,7 +529,6 @@ function buildSections(): ConfigurationSection[] {
               code: 'BINS_SMALL',
               name: 'Small bins',
               sortIndex: 18,
-              quantityEditable: true,
               options: [
                 option('bin-s-blue', 'Small bin, blue', 45, 907_060, {
                   maxQuantity: 20,
@@ -546,7 +543,6 @@ function buildSections(): ConfigurationSection[] {
               code: 'BINS_MEDIUM',
               name: 'Medium bins',
               sortIndex: 19,
-              quantityEditable: true,
               options: [
                 option('bin-m-blue', 'Medium bin, blue', 70, 907_062, {
                   maxQuantity: 12,
@@ -561,7 +557,6 @@ function buildSections(): ConfigurationSection[] {
               code: 'BINS_LARGE',
               name: 'Large bins',
               sortIndex: 20,
-              quantityEditable: true,
               options: [
                 option('bin-l-blue', 'Large bin, blue', 95, 907_064, {
                   maxQuantity: 8,
@@ -619,7 +614,6 @@ function buildSections(): ConfigurationSection[] {
           code: 'LIGHTING',
           name: 'Lighting',
           sortIndex: 24,
-          quantityEditable: true,
           options: [
             option('light-bar', 'LED light bar', 780, 907_052),
             option('light-task', 'Articulated task lamp', 1250, 907_053, {
@@ -657,7 +651,6 @@ function buildSections(): ConfigurationSection[] {
           sortIndex: 40,
           minSelections: 1,
           maxSelections: 1,
-          quantityEditable: true,
           options: [
             option('feed-floor', 'Floor cable box', 420, 907_078, {
               selected: true,

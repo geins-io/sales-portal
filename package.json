@@ -49,11 +49,11 @@
     "docs:preview": "vitepress preview docs"
   },
   "dependencies": {
-    "@geins/cms": "0.15.0",
-    "@geins/core": "0.15.0",
-    "@geins/crm": "0.15.0",
-    "@geins/oms": "0.15.0",
-    "@geins/types": "0.15.0",
+    "@geins/cms": "0.16.0",
+    "@geins/core": "0.16.0",
+    "@geins/crm": "0.16.0",
+    "@geins/oms": "0.16.0",
+    "@geins/types": "0.16.0",
     "@nuxt/fonts": "1.2.2",
     "@nuxt/hints": "^1.1.6",
     "@nuxt/icon": "2.6.3",

@@ -77,7 +77,6 @@ function group(
     available: true,
     minSelections: 1,
     maxSelections: 1,
-    quantityEditable: false,
     optionGroups: [],
     options,
     messages: [],

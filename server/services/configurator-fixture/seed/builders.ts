@@ -104,7 +104,7 @@ export function seedOption(
     category: spec.category,
   });
   const discountPercent = overrides.discountPercent ?? 0;
-  return {
+  const option: Omit<ConfigurationOption, 'quantityEditable'> = {
     id: spec.id,
     instanceId: '0',
     articleNumber,
@@ -124,6 +124,25 @@ export function seedOption(
     product,
     ...overrides,
   };
+  return {
+    ...option,
+    quantityEditable: overrides.quantityEditable ?? quantityEditableBy(option),
+  };
+}
+
+/**
+ * The Merchant API's rule, so the fixture answers as it does: a chosen
+ * quantity is never below 1 (0 deselects), a missing minimum is 1 and a
+ * missing maximum is open. The real API also answers false where the ERP
+ * calculates the quantity, which no seed does.
+ */
+function quantityEditableBy(
+  option: Pick<ConfigurationOption, 'minQuantity' | 'maxQuantity'>,
+): boolean {
+  const { minQuantity, maxQuantity } = option;
+  return (
+    maxQuantity === undefined || maxQuantity > Math.max(1, minQuantity ?? 1)
+  );
 }
 
 export function seedVariable(
@@ -155,7 +174,6 @@ export function seedGroup(
   return {
     description: '',
     available: true,
-    quantityEditable: false,
     optionGroups: [],
     options: [],
     messages: [],

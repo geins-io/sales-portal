@@ -322,7 +322,6 @@ function pushGroups(
         `available ${group.available}`,
         group.minSelections !== undefined && `min ${group.minSelections}`,
         group.maxSelections !== undefined && `max ${group.maxSelections}`,
-        group.quantityEditable && 'quantity editable',
       ]),
       messages: group.messages,
     });
@@ -339,6 +338,7 @@ function pushGroups(
           `available ${option.available}`,
           `selectionSource ${option.selectionSource}`,
           `quantity ${option.quantity}`,
+          option.quantityEditable && 'quantity editable',
           money(option.unitPrice),
         ]),
         messages: option.messages,

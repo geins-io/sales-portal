@@ -36,6 +36,7 @@ import { arbetsbordPro } from '../../../../server/services/configurator-fixture/
 import { monteringsstationPro } from '../../../../server/services/configurator-fixture/seed/monteringsstation-pro';
 import { skapsektionPro } from '../../../../server/services/configurator-fixture/seed/skapsektion-pro';
 import { buildSummary } from '../../../../server/services/configurator-fixture/summary';
+import { seedOption } from '../../../../server/services/configurator-fixture/seed/builders';
 import { buildCommittedSections } from '../../../../server/services/configurator-fixture/committed';
 import {
   findOption,
@@ -133,6 +134,45 @@ async function withElectricLegs(): Promise<Configuration> {
 // ---------------------------------------------------------------------------
 // Starting a session
 // ---------------------------------------------------------------------------
+
+// As the Merchant API answers it: a chosen quantity is never below 1, a
+// missing minimum is 1 and a missing maximum is open.
+describe("a seeded option's quantityEditable", () => {
+  const SPEC = {
+    id: 'part',
+    name: 'Part',
+    net: 100,
+    productId: 1,
+    article: 'A',
+    category: 'Parts',
+    vatRate: 25,
+  };
+  const editable = (overrides: Parameters<typeof seedOption>[1]) =>
+    seedOption(SPEC, overrides).quantityEditable;
+
+  it('is false at the default one-to-one range', () => {
+    expect(editable({})).toBe(false);
+  });
+
+  it('is true across a range above one', () => {
+    expect(editable({ maxQuantity: 4 })).toBe(true);
+    expect(editable({ minQuantity: 2, maxQuantity: 3 })).toBe(true);
+  });
+
+  it('is true when the maximum is missing', () => {
+    expect(editable({ maxQuantity: undefined })).toBe(true);
+  });
+
+  it('is false where a chosen row can only be one value', () => {
+    expect(editable({ minQuantity: 0, maxQuantity: 1 })).toBe(false);
+    expect(editable({ minQuantity: 0, maxQuantity: 0 })).toBe(false);
+    expect(editable({ minQuantity: 2, maxQuantity: 2 })).toBe(false);
+  });
+
+  it('keeps a value the seed sets itself', () => {
+    expect(editable({ maxQuantity: 4, quantityEditable: false })).toBe(false);
+  });
+});
 
 describe('create', () => {
   it('returns the seeded document and echoes the requested quantity', async () => {

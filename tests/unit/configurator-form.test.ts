@@ -27,7 +27,6 @@ import {
   optionBlockReason,
   optionImage,
   optionPricePrefix,
-  quantityIsFixed,
   quantityStepperMin,
   refusesOptionIn,
   refusesVariable,
@@ -864,56 +863,22 @@ describe('leavesNothingToDecide', () => {
   });
 });
 
-describe('quantityIsFixed', () => {
-  it('is open when neither bound is set', () => {
-    expect(quantityIsFixed({})).toBe(false);
-  });
-
-  it('is open across a range', () => {
-    expect(quantityIsFixed({ minQuantity: 1, maxQuantity: 5 })).toBe(false);
-  });
-
-  it('is fixed at one when both bounds are one', () => {
-    expect(quantityIsFixed({ minQuantity: 1, maxQuantity: 1 })).toBe(true);
-  });
-
-  it('is fixed above one when both bounds meet there', () => {
-    expect(quantityIsFixed({ minQuantity: 2, maxQuantity: 2 })).toBe(true);
-  });
-
-  it('reads a missing minimum as one, as the stepper does', () => {
-    expect(quantityIsFixed({ maxQuantity: 1 })).toBe(true);
-    expect(quantityIsFixed({ maxQuantity: 2 })).toBe(false);
-  });
-
-  it('reads a missing maximum as unbounded', () => {
-    expect(quantityIsFixed({ minQuantity: 3 })).toBe(false);
-  });
-
-  it('calls a maximum below the minimum fixed: nothing can be stepped to', () => {
-    expect(quantityIsFixed({ minQuantity: 3, maxQuantity: 2 })).toBe(true);
-  });
-});
-
 describe('showsQuantityStepper', () => {
-  const open = { selected: true, minQuantity: 1, maxQuantity: 2 };
+  const editable = { selected: true, quantityEditable: true };
 
-  it('steps a chosen row with a range in a quantity-editable group', () => {
-    expect(showsQuantityStepper(open, true)).toBe(true);
+  it('steps a chosen option whose quantity the provider lets the buyer change', () => {
+    expect(showsQuantityStepper(editable)).toBe(true);
   });
 
-  it('leaves the stepper out where the group does not edit quantities', () => {
-    expect(showsQuantityStepper(open, false)).toBe(false);
+  it('leaves the stepper out of an option that is not chosen', () => {
+    expect(showsQuantityStepper({ ...editable, selected: false })).toBe(false);
   });
 
-  it('leaves the stepper out of a row that is not chosen', () => {
-    expect(showsQuantityStepper({ ...open, selected: false }, true)).toBe(
+  // A range the ERP calculates is not the buyer's to change.
+  it('leaves the stepper out of a chosen option that is not quantity-editable', () => {
+    expect(showsQuantityStepper({ ...editable, quantityEditable: false })).toBe(
       false,
     );
-  });
-
-  it('leaves the stepper out of a fixed quantity', () => {
-    expect(showsQuantityStepper({ ...open, maxQuantity: 1 }, true)).toBe(false);
   });
 });
 

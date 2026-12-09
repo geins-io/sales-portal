@@ -14,7 +14,6 @@ function mountRow(
   option: ConfigurationOption,
   props: {
     single?: boolean;
-    quantityEditable?: boolean;
     imageColumn?: boolean;
   } = {},
 ) {
@@ -132,10 +131,10 @@ describe('ConfiguratorOptionRow', () => {
     const option = findOption(workbench, 'acc-pegboard');
     option.selected = true;
 
-    const plain = mountRow(option)
+    const plain = mountRow({ ...option, quantityEditable: false })
       .find('[data-testid="configurator-option-price"]')
       .text();
-    const stepped = mountRow(option, { quantityEditable: true })
+    const stepped = mountRow({ ...option, quantityEditable: true })
       .find('[data-testid="configurator-option-price"]')
       .text();
 
@@ -336,16 +335,17 @@ describe('ConfiguratorOptionRow', () => {
     expect(wrapper.emitted('change')).toBeUndefined();
   });
 
-  it('offers a quantity only on a selected row of a quantity-editable group', () => {
+  it('offers a quantity only on a selected, quantity-editable option', () => {
     const workbench = makeInitialConfiguration();
     const selected = findOption(workbench, 'acc-power');
     selected.selected = true;
 
-    const off = mountRow(findOption(workbench, 'acc-light'), {
+    const off = mountRow({
+      ...findOption(workbench, 'acc-light'),
       quantityEditable: true,
     });
-    const on = mountRow(selected, { quantityEditable: true });
-    const notEditable = mountRow(selected);
+    const on = mountRow({ ...selected, quantityEditable: true });
+    const notEditable = mountRow({ ...selected, quantityEditable: false });
 
     expect(
       off.find('[data-testid="configurator-option-quantity"]').exists(),
@@ -369,8 +369,27 @@ describe('ConfiguratorOptionRow', () => {
 
     it('shows no stepper when fixed at one, and no quantity either', () => {
       const wrapper = mountRow(
-        chosen({ minQuantity: 1, maxQuantity: 1, quantity: 1 }),
-        { quantityEditable: true },
+        chosen({
+          minQuantity: 1,
+          maxQuantity: 1,
+          quantity: 1,
+          quantityEditable: false,
+        }),
+      );
+
+      expect(wrapper.find(STEPPER).exists()).toBe(false);
+      expect(wrapper.find(FIXED).exists()).toBe(false);
+    });
+
+    // 0 deselects, so a chosen row of 0 to 1 can only be 1.
+    it('shows no stepper on a chosen row of 0 to 1', () => {
+      const wrapper = mountRow(
+        chosen({
+          minQuantity: 0,
+          maxQuantity: 1,
+          quantity: 1,
+          quantityEditable: false,
+        }),
       );
 
       expect(wrapper.find(STEPPER).exists()).toBe(false);
@@ -379,8 +398,12 @@ describe('ConfiguratorOptionRow', () => {
 
     it('shows a quantity fixed above one as text beside the name', () => {
       const wrapper = mountRow(
-        chosen({ minQuantity: 2, maxQuantity: 2, quantity: 2 }),
-        { quantityEditable: true },
+        chosen({
+          minQuantity: 2,
+          maxQuantity: 2,
+          quantity: 2,
+          quantityEditable: false,
+        }),
       );
 
       expect(wrapper.find(STEPPER).exists()).toBe(false);
@@ -392,23 +415,35 @@ describe('ConfiguratorOptionRow', () => {
       );
     });
 
-    it('keeps the stepper across an open range', () => {
+    // The ERP calculates it: a range, but not the buyer's to change.
+    it('shows a calculated quantity above one as text, with no stepper, across a range', () => {
       const wrapper = mountRow(
-        chosen({ minQuantity: 1, maxQuantity: 5, quantity: 2 }),
-        { quantityEditable: true },
+        chosen({
+          minQuantity: 1,
+          maxQuantity: 50,
+          quantity: 3,
+          quantityEditable: false,
+        }),
+      );
+
+      expect(wrapper.find(STEPPER).exists()).toBe(false);
+      expect(wrapper.find(FIXED).text()).toBe(
+        'configurator.panel.quantity_suffix',
+      );
+    });
+
+    it('keeps the stepper on a quantity-editable option', () => {
+      const wrapper = mountRow(
+        chosen({
+          minQuantity: 1,
+          maxQuantity: 5,
+          quantity: 2,
+          quantityEditable: true,
+        }),
       );
 
       expect(wrapper.find(STEPPER).exists()).toBe(true);
       expect(wrapper.find(FIXED).exists()).toBe(false);
-    });
-
-    it('keeps the stepper when the maximum is missing', () => {
-      const wrapper = mountRow(
-        chosen({ minQuantity: 1, maxQuantity: undefined, quantity: 1 }),
-        { quantityEditable: true },
-      );
-
-      expect(wrapper.find(STEPPER).exists()).toBe(true);
     });
 
     it('shows no quantity on a row that is not chosen', () => {
@@ -418,8 +453,8 @@ describe('ConfiguratorOptionRow', () => {
           minQuantity: 2,
           maxQuantity: 2,
           quantity: 2,
+          quantityEditable: false,
         }),
-        { quantityEditable: true },
       );
 
       expect(wrapper.find(STEPPER).exists()).toBe(false);
@@ -434,8 +469,8 @@ describe('ConfiguratorOptionRow', () => {
           maxQuantity: 0,
           quantity: 0,
           defaultQuantity: 0,
+          quantityEditable: false,
         }),
-        { quantityEditable: true },
       );
 
       expect(wrapper.find(STEPPER).exists()).toBe(false);
@@ -451,7 +486,7 @@ describe('ConfiguratorOptionRow', () => {
     const option = findOption(workbench, 'acc-power');
     option.selected = true;
 
-    const wrapper = mountRow(option, { quantityEditable: true });
+    const wrapper = mountRow({ ...option, quantityEditable: true });
     await wrapper.find('[data-testid="qty-increment"]').trigger('click');
 
     expect(wrapper.emitted('change')?.[0]?.[0]).toEqual({
@@ -524,7 +559,7 @@ describe('ConfiguratorOptionRow', () => {
       maxQuantity: 4,
     };
 
-    const wrapper = mountRow(option, { quantityEditable: true });
+    const wrapper = mountRow({ ...option, quantityEditable: true });
 
     expect(
       wrapper.find('[data-testid="qty-decrement"]').attributes('disabled'),
@@ -536,7 +571,7 @@ describe('ConfiguratorOptionRow', () => {
     const option = findOption(workbench, 'acc-power');
     option.selected = true;
 
-    const wrapper = mountRow(option, { quantityEditable: true });
+    const wrapper = mountRow({ ...option, quantityEditable: true });
     await wrapper.find('[data-testid="qty-increment"]').trigger('click');
 
     expect(wrapper.emitted('change')).toHaveLength(1);
@@ -598,7 +633,7 @@ describe('ConfiguratorOptionRow', () => {
     const option = findOption(workbench, 'acc-power');
     option.selected = true;
 
-    const wrapper = mountRow(option, { quantityEditable: true });
+    const wrapper = mountRow({ ...option, quantityEditable: true });
 
     const body = wrapper.find(BODY);
     const stepper = wrapper.find(
@@ -625,7 +660,7 @@ describe('ConfiguratorOptionRow', () => {
     const option = findOption(workbench, 'acc-power');
     option.selected = true;
 
-    const stepper = mountRow(option, { quantityEditable: true }).find(
+    const stepper = mountRow({ ...option, quantityEditable: true }).find(
       '[data-testid="configurator-option-quantity"]',
     );
 
@@ -640,7 +675,7 @@ describe('ConfiguratorOptionRow', () => {
     option.selected = true;
 
     for (const quantityEditable of [false, true]) {
-      const wrapper = mountRow(option, { quantityEditable });
+      const wrapper = mountRow({ ...option, quantityEditable });
       const price = wrapper.find('[data-testid="configurator-option-price"]');
       expect(price.element.parentElement).toBe(wrapper.find(BODY).element);
       expect(price.classes()).toEqual(
@@ -665,7 +700,7 @@ describe('ConfiguratorOptionRow', () => {
 
     for (const quantityEditable of [false, true]) {
       expect(
-        mountRow(option, { quantityEditable }).findAll(
+        mountRow({ ...option, quantityEditable }).findAll(
           '[data-testid="configurator-option-price"]',
         ),
       ).toHaveLength(1);
@@ -680,7 +715,10 @@ describe('ConfiguratorOptionRow', () => {
     option.selected = true;
 
     for (const quantityEditable of [false, true]) {
-      const wrapper = mountRow(option, { quantityEditable, imageColumn: true });
+      const wrapper = mountRow(
+        { ...option, quantityEditable },
+        { imageColumn: true },
+      );
       const lead = wrapper.find(LEAD);
       const mark = wrapper.find('[role="checkbox"]');
       expect(wrapper.find(BODY).classes()).toContain('items-center');

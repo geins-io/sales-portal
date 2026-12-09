@@ -136,7 +136,6 @@ function finishSection(): ConfigurationSection {
         code: 'ACCESSORIES',
         name: 'Accessories',
         sortIndex: 11,
-        quantityEditable: true,
         options: [
           // The provider's price is already net of the discount: 1,200 less
           // 25 %. The percentage travels beside it as information.

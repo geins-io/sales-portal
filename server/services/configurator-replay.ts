@@ -2,6 +2,7 @@ import type {
   Configuration,
   ConfigurationChange,
   ConfigurationChoices,
+  ConfigurationOption,
   ConfigurationOptionGroup,
   ConfigurationSection,
   ConfigurationVariable,
@@ -45,15 +46,21 @@ function settableVariable(variable: {
 
 /**
  * Every variable of the fresh session by id, whether it is settable; every
- * option by key, its group when it is settable, false when it is not.
+ * option by key, itself and its group when it is settable, false when it is not.
  */
 function targetsOf(fresh: Configuration) {
   const variables = new Map<string, boolean>();
-  const options = new Map<string, ConfigurationOptionGroup | false>();
+  const options = new Map<
+    string,
+    { option: ConfigurationOption; group: ConfigurationOptionGroup } | false
+  >();
   const visitGroups = (groups: ConfigurationOptionGroup[]): void => {
     for (const group of groups) {
       for (const option of group.options) {
-        options.set(optionKey(option), !isOptionReadOnly(option) && group);
+        options.set(
+          optionKey(option),
+          !isOptionReadOnly(option) && { option, group },
+        );
       }
       visitGroups(group.optionGroups);
     }
@@ -110,15 +117,15 @@ export function replayChanges(
         instanceId: option.instanceId,
         selected: true,
         // Only a buyer's own change carries a quantity, and only an editable
-        // group takes one; left out, the provider keeps the row's own.
-        ...(target.quantityEditable &&
+        // option takes one; left out, the provider keeps the row's own.
+        ...(target.option.quantityEditable &&
           option.quantity > 0 && { quantity: option.quantity }),
         lock: 'none',
       };
       // Beside a locked current row a plain select leaves two selected.
       changes.push(
-        ...(isSingleSelect(target)
-          ? singleChoiceChanges(target, pick)
+        ...(isSingleSelect(target.group)
+          ? singleChoiceChanges(target.group, pick)
           : [pick]),
       );
     }
