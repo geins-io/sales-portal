@@ -1,4 +1,4 @@
-import { test, expect, type Page } from './fixtures';
+import { test, expect, type Locator, type Page } from './fixtures';
 import {
   hasE2ECredentials,
   isConfigurable,
@@ -852,6 +852,46 @@ test.describe('Configurator single choice with a quantity', () => {
     await expect(action(page)).toHaveAttribute('aria-busy', 'false');
     await expect(row.getByTestId('qty-value')).toHaveText('1');
     await expect(sheet).toBeInViewport({ ratio: 1 });
+  });
+});
+
+test.describe('Configurator row with a stepper', () => {
+  /** The box of a locator, which must be on the page. */
+  async function box(locator: Locator) {
+    const rect = await locator.boundingBox();
+    expect(rect).not.toBeNull();
+    return rect!;
+  }
+
+  // Whatever the card's width: the stepper alone on a line under the name,
+  // starting where the name starts, and the price on the name's line, left of
+  // the chevron.
+  test('puts the stepper under the name and keeps the price on the first line', async ({
+    page,
+  }) => {
+    const unavailable = await unavailableReason(page, DEEP_ALIAS);
+    outOfScope(!!unavailable, 'tenant-config', unavailable ?? '');
+
+    await openConfigurator(page, DEEP_ALIAS);
+    await openSection(page, 'power');
+
+    const chooser = page
+      .locator(
+        `[data-testid="configurator-group"][data-group-id="${CABLE_FEED_GROUP}"]`,
+      )
+      .getByTestId('configurator-group-chooser');
+    const name = await box(chooser.getByTestId('configurator-chooser-name'));
+    const stepper = await box(
+      chooser.getByTestId('configurator-option-quantity'),
+    );
+    const price = await box(chooser.getByTestId('configurator-option-price'));
+    const chevron = await box(chooser.locator('svg.lucide-chevron-right'));
+
+    expect(stepper.y).toBeGreaterThanOrEqual(name.y + name.height);
+    expect(Math.abs(stepper.x - name.x)).toBeLessThanOrEqual(1);
+    expect(Math.round(stepper.height)).toBe(26);
+    expect(price.y + price.height).toBeLessThanOrEqual(stepper.y);
+    expect(price.x + price.width).toBeLessThanOrEqual(chevron.x);
   });
 });
 

@@ -24,10 +24,12 @@ function mountRow(
 }
 
 const IMAGE = '[data-testid="configurator-option-image"]';
-/** The one line a row lays its parts out on. */
-const LINE = '[data-testid="configurator-option"] > div';
-/** The stepper and the price, which a narrow card moves under the text. */
-const CONTROLS = '[data-testid="configurator-option-controls"]';
+/** The grid of the text, the stepper and the price. */
+const BODY = '[data-testid="configurator-option-body"]';
+/** The name and the lines under it. */
+const TEXT = '[data-testid="configurator-option-text"]';
+/** The mark and the image, ahead of the text. */
+const LEAD = '[data-testid="configurator-option-lead"]';
 const PLACEHOLDER = '[data-testid="configurator-option-image-placeholder"]';
 
 function withImage(option: ConfigurationOption, fileName: string) {
@@ -56,6 +58,31 @@ describe('ConfiguratorOptionRow', () => {
       ])
         expect(row.classes(), name).not.toContain(name);
       expect(row.classes()).toContain('hover:bg-muted');
+    }
+  });
+
+  it('wraps a long name rather than letting it run over the price', () => {
+    const workbench = makeInitialConfiguration();
+
+    for (const single of [false, true]) {
+      const name = mountComponent(ConfiguratorOptionRow, {
+        props: {
+          option: findOption(workbench, 'acc-power'),
+          single,
+          imageColumn: false,
+        },
+        global: {
+          stubs: {
+            RadioGroupItem: {
+              template: '<button role="radio" v-bind="$attrs" />',
+            },
+          },
+        },
+      }).find('[data-testid="configurator-option-name"]');
+
+      expect(name.exists()).toBe(true);
+      expect(name.classes()).toContain('wrap-anywhere');
+      expect(name.classes()).not.toContain('truncate');
     }
   });
 
@@ -563,50 +590,72 @@ describe('ConfiguratorOptionRow', () => {
     ).toBe(true);
   });
 
-  // As the prototype's option layouts: [indicator][image][name][stepper][price],
-  // the price at the right edge whether or not the row has a stepper. A narrow
-  // card moves the stepper and price to a line under the text, still in that
-  // order, stepper left and price right.
-  it('puts the stepper left of the price and the price at the right edge', () => {
+  // The row is one grid: what leads it (mark, image), the text, the price, and
+  // the action a chooser row adds. A row with a stepper gets a second line for
+  // the stepper alone, in the text's column, so it starts where the text does.
+  it('puts the stepper alone on a second line, under the text, at every width', () => {
     const workbench = makeInitialConfiguration();
     const option = findOption(workbench, 'acc-power');
     option.selected = true;
 
     const wrapper = mountRow(option, { quantityEditable: true });
 
-    const line = wrapper.find(LINE).element;
-    const controls = wrapper.find(CONTROLS);
+    const body = wrapper.find(BODY);
     const stepper = wrapper.find(
       '[data-testid="configurator-option-quantity"]',
-    ).element;
-    const price = wrapper.find('[data-testid="configurator-option-price"]');
-    expect(stepper.parentElement).toBe(controls.element);
-    expect(stepper.nextElementSibling).toBe(price.element);
-    expect(controls.element.lastElementChild).toBe(price.element);
-    expect(line.lastElementChild!.lastElementChild).toBe(controls.element);
-    // Their own line below the container breakpoint, the row's line above it.
-    expect(controls.classes()).toEqual(
-      expect.arrayContaining(['justify-between', '@sm/option:contents']),
     );
-    expect(controls.element.parentElement!.className).toContain('flex-col');
-    expect(controls.element.parentElement!.className).toContain(
-      '@sm/option:flex-row',
+    expect(body.classes()).toEqual(
+      expect.arrayContaining([
+        'grid',
+        'grid-cols-[auto_minmax(0,1fr)_auto_auto]',
+      ]),
+    );
+    expect(stepper.element.parentElement).toBe(body.element);
+    expect(wrapper.find(TEXT).classes()).toEqual(
+      expect.arrayContaining(['col-start-2', 'row-start-1']),
+    );
+    expect(stepper.classes()).toEqual(
+      expect.arrayContaining(['col-start-2', 'row-start-2']),
+    );
+    expect(stepper.classes().some((name) => name.startsWith('@'))).toBe(false);
+  });
+
+  it('draws the compact stepper', () => {
+    const workbench = makeInitialConfiguration();
+    const option = findOption(workbench, 'acc-power');
+    option.selected = true;
+
+    const stepper = mountRow(option, { quantityEditable: true }).find(
+      '[data-testid="configurator-option-quantity"]',
+    );
+
+    expect(stepper.classes()).toEqual(
+      expect.arrayContaining(['h-6.5', 'bg-background', 'rounded-[4px]']),
     );
   });
 
-  it('puts the price at the right edge of a row with no quantity', () => {
+  it('keeps the price on the first line at every width, with or without a stepper', () => {
+    const workbench = makeInitialConfiguration();
+    const option = findOption(workbench, 'acc-power');
+    option.selected = true;
+
+    for (const quantityEditable of [false, true]) {
+      const wrapper = mountRow(option, { quantityEditable });
+      const price = wrapper.find('[data-testid="configurator-option-price"]');
+      expect(price.element.parentElement).toBe(wrapper.find(BODY).element);
+      expect(price.classes()).toEqual(
+        expect.arrayContaining(['col-start-3', 'row-start-1']),
+      );
+      expect(price.classes().some((name) => name.startsWith('@'))).toBe(false);
+    }
+  });
+
+  it('gives a row without a stepper no second line', () => {
     const workbench = makeInitialConfiguration();
 
     const wrapper = mountRow(findOption(workbench, 'top-wood'));
 
-    const line = wrapper.find(LINE).element;
-    const controls = wrapper.find(CONTROLS);
-    const price = wrapper.find('[data-testid="configurator-option-price"]');
-    expect(controls.element.lastElementChild).toBe(price.element);
-    expect(line.lastElementChild!.lastElementChild).toBe(controls.element);
-    // No stepper, so nothing moves: the price stays on the row's line.
-    expect(controls.classes()).toEqual(['contents']);
-    expect(controls.element.parentElement!.className).not.toContain('flex-col');
+    expect(wrapper.find('.row-start-2').exists()).toBe(false);
   });
 
   it('writes the price once, with or without a stepper', () => {
@@ -623,34 +672,25 @@ describe('ConfiguratorOptionRow', () => {
     }
   });
 
-  // Indicator, image, text, stepper and price sit on one centre line. A row
-  // with a stepper keeps that from the container breakpoint up; below it, the
-  // indicator moves up beside the name as the controls move under the text.
-  it('centres the indicator, the image and the text on the row', () => {
+  // On the text, not on the row: the first line centres its parts on each
+  // other, and the stepper's line is not part of it.
+  it('centres the mark and the image on the text, with or without a stepper', () => {
     const workbench = makeInitialConfiguration();
     const option = withImage(findOption(workbench, 'acc-pegboard'), 'peg.jpg');
     option.selected = true;
 
     for (const quantityEditable of [false, true]) {
       const wrapper = mountRow(option, { quantityEditable, imageColumn: true });
-      const line = wrapper.find(LINE);
-      expect(line.classes()).toContain('items-center');
-      expect(wrapper.find(IMAGE).element.parentElement).toBe(line.element);
-      expect(wrapper.find('.items-start').exists()).toBe(false);
-      const indicator = wrapper.find('[role="checkbox"]').classes();
-      if (quantityEditable) {
-        expect(indicator).toEqual(
-          expect.arrayContaining([
-            'self-start',
-            'mt-0.5',
-            '@sm/option:self-center',
-            '@sm/option:mt-0',
-          ]),
-        );
-      } else {
-        expect(indicator).not.toContain('mt-0.5');
-        expect(indicator).not.toContain('self-start');
-      }
+      const lead = wrapper.find(LEAD);
+      const mark = wrapper.find('[role="checkbox"]');
+      expect(wrapper.find(BODY).classes()).toContain('items-center');
+      expect(lead.classes()).toEqual(
+        expect.arrayContaining(['row-start-1', 'items-center']),
+      );
+      expect(lead.element.contains(mark.element)).toBe(true);
+      expect(wrapper.find(IMAGE).element.parentElement).toBe(lead.element);
+      for (const name of ['mt-0.5', 'self-start'])
+        expect(mark.classes()).not.toContain(name);
     }
   });
 

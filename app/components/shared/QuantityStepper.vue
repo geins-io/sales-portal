@@ -6,9 +6,17 @@ const props = withDefaults(
     min?: number;
     max?: number;
     disabled?: boolean;
+    /**
+     * `compact` for a line of its own in a row that hovers: 26 px, white, a
+     * `--border` line around and between the parts, and a fixed 4 px radius,
+     * so a tenant's radius 0 does not square it into plain text.
+     */
+    size?: 'default' | 'compact';
   }>(),
-  { min: 1, disabled: false },
+  { min: 1, disabled: false, size: 'default' },
 );
+
+const compact = computed(() => props.size === 'compact');
 
 const emit = defineEmits<{
   'update:modelValue': [value: number];
@@ -39,11 +47,18 @@ function increment() {
 </script>
 
 <template>
-  <div class="inline-flex items-center rounded-md border">
+  <div
+    :class="
+      compact
+        ? 'bg-background border-border divide-border inline-flex h-6.5 items-stretch divide-x rounded-[4px] border'
+        : 'inline-flex items-center rounded-md border'
+    "
+  >
     <button
       type="button"
       data-testid="qty-decrement"
-      class="flex size-8 items-center justify-center text-sm disabled:cursor-not-allowed disabled:opacity-50"
+      class="flex items-center justify-center text-sm disabled:cursor-not-allowed disabled:opacity-50"
+      :class="compact ? 'w-6.5' : 'size-8'"
       :disabled="!canDecrement"
       :aria-label="t('common.decrease_quantity')"
       @click="decrement"
@@ -53,12 +68,14 @@ function increment() {
     <span
       data-testid="qty-value"
       class="min-w-8 text-center text-sm tabular-nums select-none"
+      :class="compact ? 'flex items-center justify-center' : ''"
       >{{ modelValue }}</span
     >
     <button
       type="button"
       data-testid="qty-increment"
-      class="flex size-8 items-center justify-center text-sm disabled:cursor-not-allowed disabled:opacity-50"
+      class="flex items-center justify-center text-sm disabled:cursor-not-allowed disabled:opacity-50"
+      :class="compact ? 'w-6.5' : 'size-8'"
       :disabled="!canIncrement"
       :aria-label="t('common.increase_quantity')"
       @click="increment"

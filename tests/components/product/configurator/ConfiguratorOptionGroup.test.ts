@@ -424,6 +424,9 @@ describe('ConfiguratorOptionGroup', () => {
           'text-xs',
           'hidden',
           '@sm/option:inline',
+          // The column a chooser row gives its action.
+          'col-start-4',
+          'row-start-1',
         ]),
       );
       expect(
@@ -618,6 +621,7 @@ describe('ConfiguratorOptionGroup', () => {
   // ---------------------------------------------------------------------
   const BOX = '[data-testid="configurator-group-options"]';
   const ACTION = '[data-testid="configurator-chooser-action"]';
+  const BODY = '[data-testid="configurator-option-body"]';
   /** What a row used to carry as its own card and its chosen wash. */
   const CARD = ['border', 'rounded-lg', 'border-success/60', 'bg-success/5'];
 
@@ -853,32 +857,33 @@ describe('ConfiguratorOptionGroup', () => {
     expect(chooser.attributes('data-selected')).toBe('true');
   });
 
-  // Centred at the right edge like the option rows, not on the name's line as
-  // the prototype has it.
-  it('puts the chosen price on the centre line at the right, before the chevron', () => {
+  // The chooser lays its image, text, price and action out in the option rows'
+  // grid, all on the first line; a stepper takes a second line of its own.
+  it('puts the chosen price on the first line, before the action, with no stepper', () => {
     const workbench = makeInitialConfiguration();
     findOption(workbench, 'top-laminate').selected = false;
     findOption(workbench, 'top-wood').selected = true;
 
     const wrapper = mountGroup(findOptionGroup(workbench, 'top'));
 
-    const chooser = wrapper.find(CHOOSER).element;
-    const controls = wrapper
-      .find(CHOOSER)
-      .find('[data-testid="configurator-option-controls"]');
-    const price = controls.find('[data-testid="configurator-option-price"]');
-    // On the row's own line (no stepper, so the controls stay there), and
-    // followed only by the chevron.
-    expect(controls.classes()).toEqual(['contents']);
-    expect(controls.element.lastElementChild).toBe(price.element);
-    expect(controls.element.parentElement!.nextElementSibling).toBe(
-      chooser.lastElementChild,
+    const chooser = wrapper.find(CHOOSER);
+    const body = chooser.find(BODY);
+    const price = chooser.find('[data-testid="configurator-option-price"]');
+    const action = chooser.find(ACTION).element.parentElement!;
+    expect(body.classes()).toContain('items-center');
+    expect(price.element.parentElement).toBe(body.element);
+    expect(action.parentElement).toBe(body.element);
+    expect(price.classes()).toEqual(
+      expect.arrayContaining(['row-start-1', 'col-start-3']),
     );
+    expect(action.classList).toContain('col-start-4');
+    expect(action.classList).toContain('row-start-1');
+    // As far from the price as before the grid: a gap and a margin of 12 px.
+    expect(action.classList).toContain('ml-6');
+    expect(chooser.find('.row-start-2').exists()).toBe(false);
   });
 
-  // Below the container breakpoint the stepper and price take a line of their
-  // own under the name, and the chevron stays up beside the name.
-  it('moves the stepper and price of a stepped chooser under the name on a narrow card', () => {
+  it('puts the stepper of a stepped chooser alone under the name, the price staying beside it', () => {
     const workbench = makeInitialConfiguration();
     const top = findOptionGroup(workbench, 'top');
     top.quantityEditable = true;
@@ -892,20 +897,94 @@ describe('ConfiguratorOptionGroup', () => {
     const wrapper = mountGroup(top);
 
     const chooser = wrapper.find(CHOOSER);
-    const controls = chooser.find(
-      '[data-testid="configurator-option-controls"]',
+    const body = chooser.find(BODY);
+    const stepper = chooser.find(
+      '[data-testid="configurator-option-quantity"]',
     );
+    const price = chooser.find('[data-testid="configurator-option-price"]');
     expect(chooser.classes()).toContain('@container/option');
+    expect(stepper.element.parentElement).toBe(body.element);
+    expect(stepper.classes()).toEqual(
+      expect.arrayContaining([
+        'row-start-2',
+        'col-start-2',
+        'relative',
+        'z-10',
+        'h-6.5',
+      ]),
+    );
+    expect(price.classes()).toEqual(
+      expect.arrayContaining(['row-start-1', 'col-start-3']),
+    );
+    expect(price.classes().some((name) => name.startsWith('@'))).toBe(false);
+  });
+
+  it('leads the chooser with its image, centred on the text', () => {
+    const workbench = makeInitialConfiguration();
+    const top = findOptionGroup(workbench, 'top');
+    top.quantityEditable = true;
+    findOption(workbench, 'top-laminate').selected = false;
+    Object.assign(findOption(workbench, 'top-wood'), {
+      selected: true,
+      maxQuantity: 2,
+      product: {
+        ...findOption(workbench, 'top-wood').product!,
+        productImages: [{ fileName: 'wood.jpg' }],
+      },
+    });
+
+    const chooser = mountGroup(top).find(CHOOSER);
+
+    const lead = chooser.find('[data-testid="configurator-option-lead"]');
+    expect(lead.classes()).toEqual(
+      expect.arrayContaining(['row-start-1', 'items-center']),
+    );
     expect(
-      controls.find('[data-testid="configurator-option-quantity"]').element
-        .nextElementSibling,
-    ).toBe(controls.find('[data-testid="configurator-option-price"]').element);
-    expect(controls.classes()).toEqual(
-      expect.arrayContaining(['justify-between', '@sm/option:contents']),
-    );
-    expect(chooser.element.lastElementChild!.getAttribute('class')).toContain(
-      'self-start',
-    );
+      lead.find('[data-testid="configurator-option-image"]').exists(),
+    ).toBe(true);
+  });
+
+  // The panel's rows are the page's rows: the stepper alone on a second line,
+  // at every width, the compact size in both.
+  it('lays the panel rows out as the page rows', async () => {
+    const workbench = makeInitialConfiguration();
+    const accessories = findOptionGroup(workbench, 'accessories');
+    accessories.quantityEditable = true;
+    findOption(workbench, 'acc-power').selected = true;
+
+    const wrapper = mountGroup(accessories);
+    const STEPPER =
+      '[data-option-id="acc-power"] [data-testid="configurator-option-quantity"]';
+    const page = wrapper.find(STEPPER);
+    await wrapper.find(ADD).trigger('click');
+    const panel = wrapper.find(`${SHEET} ${STEPPER}`);
+
+    expect(page.exists()).toBe(true);
+    expect(panel.exists()).toBe(true);
+    expect(page.element.closest(SHEET)).toBeNull();
+    for (const stepper of [page, panel]) {
+      expect(stepper.classes()).toEqual(
+        expect.arrayContaining(['row-start-2', 'col-start-2', 'h-6.5']),
+      );
+      expect(stepper.classes().some((name) => name.startsWith('@'))).toBe(
+        false,
+      );
+    }
+  });
+
+  it('wraps a long chosen name rather than clipping it', () => {
+    const workbench = makeInitialConfiguration();
+    const colours = findOptionGroup(workbench, 'color');
+    findOption(workbench, 'ral-7016').selected = true;
+
+    const name = mountGroup(colours)
+      .find(CHOOSER)
+      .find('[data-testid="configurator-chooser-name"]');
+
+    expect(name.text()).toContain('Anthracite grey (RAL 7016)');
+    expect(name.classes()).not.toContain('truncate');
+    expect(name.classes()).not.toContain('whitespace-nowrap');
+    expect(name.classes()).toContain('wrap-anywhere');
   });
 
   it('shows the chosen price with VAT in the chooser on the inc side', () => {
