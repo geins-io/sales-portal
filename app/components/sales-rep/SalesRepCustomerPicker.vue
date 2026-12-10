@@ -80,8 +80,13 @@ const loadingMore = computed(
 const failedFirst = computed(() => !!listError.value && page.value === 0);
 /** A failed later page: the rows so far stay, with a retry below them. */
 const failedMore = computed(() => !!listError.value && page.value > 0);
+// 'idle' is the server render: the read runs in the browser only. It is never
+// idle again after the first read starts.
 const firstLoad = computed(
-  () => listStatus.value === 'pending' && page.value === 0 && !listData.value,
+  () =>
+    (listStatus.value === 'idle' || listStatus.value === 'pending') &&
+    page.value === 0 &&
+    !listData.value,
 );
 
 const scroller = ref<HTMLElement | null>(null);

@@ -179,6 +179,19 @@ describe('SalesRepCustomerPicker', () => {
     ).toBe(true);
   });
 
+  // The server renders the read as not started; the browser must hydrate the same line.
+  it('says it is loading before the first read has started, not that there are no companies', () => {
+    list.status.value = 'idle';
+    const wrapper = mountPicker();
+
+    expect(
+      wrapper.find('[data-testid="sales-rep-picker-loading"]').exists(),
+    ).toBe(true);
+    expect(
+      wrapper.find('[data-testid="sales-rep-picker-empty"]').exists(),
+    ).toBe(false);
+  });
+
   it('lists every company with its customer number and district, and no access badge', async () => {
     const wrapper = mountPicker();
     await answerList({
