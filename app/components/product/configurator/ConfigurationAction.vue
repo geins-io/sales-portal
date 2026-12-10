@@ -10,7 +10,8 @@ import type { StockBlock } from '~/utils/stock-in-cart';
  * configured cart line is being edited the same press updates that line, and
  * the buyer can also go back to the line's own choices or leave it as it was.
  * A quotation draft line is edited the same way, and the press updates the
- * draft.
+ * draft. Without order placement there is no cart add, as on the ordinary
+ * product page; an edit still updates its line.
  */
 const {
   canCommit,
@@ -40,10 +41,16 @@ const emit = defineEmits<{ submit: []; revert: []; cancel: [] }>();
 const { t } = useI18n();
 const { showPrice, canUnlockByAuth } = usePriceVisibility();
 const auth = useAuthStore();
+const { canAccess } = useFeatureAccess();
+const showsCommit = computed(
+  () => editing || quoteEditing || canAccess('orderPlacement'),
+);
 </script>
 
 <template>
-  <div class="px-4 py-3">
+  <div class="px-4 py-3 not-has-[>:not(:empty)]:hidden">
+    <!-- Hidden when no child shows anything, so a buyer with neither a cart
+         add nor a quote menu gets no empty band, as on the product page. -->
     <Button
       v-if="!showPrice && canUnlockByAuth"
       class="w-full"
@@ -60,45 +67,46 @@ const auth = useAuthStore();
          and the page lists which. Not `disabled`: that lets a press fall
          through, and the press that blurs a typed field lands while the
          field's batch runs. The page decides what a press does. -->
-    <Button
-      v-else
-      class="w-full aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
-      size="lg"
-      variant="purchase"
-      :aria-disabled="!canCommit"
-      :aria-busy="busy"
-      data-testid="configurator-commit"
-      @click="emit('submit')"
-    >
-      <Loader2 v-if="busy" class="size-4 animate-spin" />
-      <ShoppingCart
-        v-else
-        class="size-4"
-        data-testid="configurator-cart-icon"
-      />
-      {{
-        t(
-          stockBlock === 'out_of_stock'
-            ? 'product.out_of_stock'
-            : stockBlock === 'max_in_cart'
-              ? 'product.max_in_cart'
-              : incomplete
-                ? 'configurator.commit_incomplete'
-                : quoteEditing
-                  ? 'configurator.quote.update'
-                  : editing
-                    ? 'configurator.edit.update'
-                    : 'product.add_to_cart',
-        )
-      }}
-    </Button>
-    <p
-      v-if="stockBlock === 'max_in_cart'"
-      class="text-muted-foreground mt-2 text-xs"
-      data-testid="configurator-max-quantity-info"
-    >
-      {{ t('product.max_quantity_info') }}
-    </p>
+    <template v-else-if="showsCommit">
+      <Button
+        class="w-full aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+        size="lg"
+        variant="purchase"
+        :aria-disabled="!canCommit"
+        :aria-busy="busy"
+        data-testid="configurator-commit"
+        @click="emit('submit')"
+      >
+        <Loader2 v-if="busy" class="size-4 animate-spin" />
+        <ShoppingCart
+          v-else
+          class="size-4"
+          data-testid="configurator-cart-icon"
+        />
+        {{
+          t(
+            stockBlock === 'out_of_stock'
+              ? 'product.out_of_stock'
+              : stockBlock === 'max_in_cart'
+                ? 'product.max_in_cart'
+                : incomplete
+                  ? 'configurator.commit_incomplete'
+                  : quoteEditing
+                    ? 'configurator.quote.update'
+                    : editing
+                      ? 'configurator.edit.update'
+                      : 'product.add_to_cart',
+          )
+        }}
+      </Button>
+      <p
+        v-if="stockBlock === 'max_in_cart'"
+        class="text-muted-foreground mt-2 text-xs"
+        data-testid="configurator-max-quantity-info"
+      >
+        {{ t('product.max_quantity_info') }}
+      </p>
+    </template>
 
     <!-- The quote menu, only where the press adds a new line. -->
     <div
