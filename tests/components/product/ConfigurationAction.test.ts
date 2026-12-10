@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach, assert } from 'vitest';
-import { ref } from 'vue';
+import { h, ref } from 'vue';
 import type { PublicTenantConfig } from '#shared/types/tenant-config';
 import { mountComponent } from '../../utils/component';
 import ConfigurationAction from '../../../app/components/product/configurator/ConfigurationAction.vue';
+import ProductAddToQuote from '../../../app/components/product/ProductAddToQuote.vue';
 import { useTenant } from '../../../app/composables/useTenant';
 import { useAuthStore } from '../../../app/stores/auth';
 
@@ -20,9 +21,11 @@ vi.mock('vue-i18n', () => ({
 
 const { tenant } = useTenant();
 
+// Order placement is open unless a test says otherwise: the cart add is the
+// action under test everywhere else.
 function setFeatures(features: PublicTenantConfig['features']) {
   assert.isDefined(tenant.value);
-  tenant.value.features = features;
+  tenant.value.features = { orderPlacement: { enabled: true }, ...features };
 }
 
 function mountAction(props: Record<string, unknown> = {}) {
@@ -371,5 +374,78 @@ describe('ConfigurationAction, the quote menu', () => {
     });
 
     expect(withQuote().find('[data-testid="quote-slot"]').exists()).toBe(false);
+  });
+});
+
+describe('ConfigurationAction, order placement', () => {
+  const mount = (props: Record<string, unknown> = {}) =>
+    mountComponent(ConfigurationAction, {
+      props: { canCommit: true, busy: false, incomplete: false, ...props },
+      slots: { quote: '<div data-testid="quote-slot">quote</div>' },
+    });
+  const commit = (wrapper: ReturnType<typeof mount>) =>
+    wrapper.find('[data-testid="configurator-commit"]');
+
+  beforeEach(() => {
+    useAuthStore().user = null;
+  });
+
+  it('offers the cart add when orderPlacement access is granted', () => {
+    setFeatures({});
+    expect(commit(mount()).text()).toBe('product.add_to_cart');
+  });
+
+  describe('when orderPlacement access is denied', () => {
+    beforeEach(() => {
+      setFeatures({ orderPlacement: { enabled: false } });
+    });
+
+    it('hides the cart add and keeps the quote menu when orderPlacement is disabled', () => {
+      const wrapper = mount({ stockBlock: 'max_in_cart' });
+
+      expect(commit(wrapper).exists()).toBe(false);
+      expect(
+        wrapper.find('[data-testid="configurator-max-quantity-info"]').exists(),
+      ).toBe(false);
+      expect(wrapper.find('[data-testid="quote-slot"]').exists()).toBe(true);
+    });
+
+    it('keeps the update of a draft line', async () => {
+      const wrapper = mount({ quoteEditing: true });
+      const update = commit(wrapper);
+
+      expect(update.text()).toBe('configurator.quote.update');
+      await update.trigger('click');
+      expect(wrapper.emitted('submit')).toHaveLength(1);
+    });
+
+    // Only a link opens it, and only a buyer who reaches the cart has one.
+    it('keeps the update of a cart line', () => {
+      expect(commit(mount({ editing: true })).text()).toBe(
+        'configurator.edit.update',
+      );
+    });
+
+    it('still says why the action cannot be taken', () => {
+      expect(
+        mount({ error: 'configurator.failed' })
+          .find('[data-testid="configurator-action-error"]')
+          .text(),
+      ).toBe('configurator.failed');
+    });
+
+    // As the ordinary product page with neither: no action and no empty band.
+    it('leaves nothing on screen when the quote menu has nothing either', () => {
+      // The page's own quote menu, which a signed-out buyer does not get.
+      const wrapper = mountComponent(ConfigurationAction, {
+        props: { canCommit: true, busy: false, incomplete: false },
+        slots: {
+          quote: () => h(ProductAddToQuote, { send: () => Promise.reject() }),
+        },
+      });
+
+      expect(wrapper.element.querySelector(':scope > :not(:empty)')).toBeNull();
+      expect(wrapper.classes()).toContain('not-has-[>:not(:empty)]:hidden');
+    });
   });
 });

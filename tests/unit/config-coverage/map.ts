@@ -136,6 +136,8 @@ const PRODUCT_CARD = 'tests/components/commerce/ProductCard.test.ts';
 const PRODUCT_DETAILS = 'tests/components/pages/ProductDetails.test.ts';
 const PRODUCT_LIST = 'tests/components/pages/ProductList.test.ts';
 const CONFIGURATOR_PAGE = 'tests/components/pages/ConfiguratorProduct.test.ts';
+const CONFIGURATION_ACTION =
+  'tests/components/product/ConfigurationAction.test.ts';
 const INDEX_PAGE = 'tests/components/pages/IndexPage.test.ts';
 const ORDER_DETAIL = 'tests/components/pages/order-detail.test.ts';
 const SAVED_LIST_DETAIL = 'tests/components/portal/saved-list-detail.test.ts';
@@ -553,6 +555,32 @@ function withCartQuoteRequestCells(cells: FeatureCells): FeatureCells {
       ...(cells.accessAuthenticated ?? []),
       ref(
         'renders nothing when quotes requires authentication and the user is anonymous',
+      ),
+    ],
+  };
+}
+
+/**
+ * The configurator's cart add for `orderPlacement`. The spec runs the real
+ * `useFeatureAccess` over a features fixture that sets only `enabled`, so the
+ * references go on the cells that fixture writes.
+ */
+function withConfiguratorCells(cells: FeatureCells): FeatureCells {
+  const ref = (title: string): TestRef => ({
+    spec: CONFIGURATION_ACTION,
+    title,
+    kind: 'consumer',
+    drives: 'field',
+  });
+  const open = ref('offers the cart add when orderPlacement access is granted');
+  return {
+    ...cells,
+    enabledTrue: [...(cells.enabledTrue ?? []), open],
+    accessAbsent: [...(cells.accessAbsent ?? []), open],
+    enabledFalse: [
+      ...(cells.enabledFalse ?? []),
+      ref(
+        'hides the cart add and keeps the quote menu when orderPlacement is disabled',
       ),
     ],
   };
@@ -2439,7 +2467,9 @@ export const CONFIG_COVERAGE_MAP = {
     }),
     orderPlacement: namedFeature({
       consumer: 'app/components/cart/CartDrawer.vue:19',
-      cells: withServerRouteCells(middlewareCells('orderPlacement')),
+      cells: withConfiguratorCells(
+        withServerRouteCells(middlewareCells('orderPlacement')),
+      ),
       granted: [
         {
           spec: CART_DRAWER,
@@ -2506,8 +2536,9 @@ export const CONFIG_COVERAGE_MAP = {
         },
       ],
       note:
-        'Eight call sites ask: CartDrawer.vue:19, ProductCard.vue:59, ' +
+        'Nine call sites ask: CartDrawer.vue:19, ProductCard.vue:59, ' +
         'ProductDetails.vue:175, saved-lists/[id].vue:53, ' +
+        'ConfigurationAction.vue:46, ' +
         'LayoutHeaderActionButtons.vue:17, quotations/[id]/order.vue:55, ' +
         'and the feature middleware on ' +
         'pages/cart.vue:2 and pages/checkout.vue:26. The granted tests in ' +
