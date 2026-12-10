@@ -2,8 +2,9 @@
 # SALES PORTAL - E2E Order Placement (manual, mutating)
 # =============================================================================
 # The only workflow whose writes outlive the run. It runs the `orders` Playwright
-# project, which places ONE REAL ORDER on the tenant named in the `tenant` input.
-# Nothing deletes that order; the test account's order list simply grows, and
+# project, which places REAL ORDERS on the tenant named in the `tenant` input: one
+# as a buyer, and two as a sales rep when the rep's credentials are set.
+# Nothing deletes them; the test accounts' order lists simply grow, and
 # five specs read it. Every ordinary suite run writes too — it leaves abandoned
 # carts (docs/testing.md, "What a run leaves behind") — but nothing lasting.
 #
@@ -45,7 +46,7 @@ concurrency:
 
 jobs:
   place-order:
-    name: Place one real order
+    name: Place real orders
     runs-on: ubuntu-latest
     # Provisional until measured: container start, ~2.8 min of other steps and
     # the order's full 120 s wait.
