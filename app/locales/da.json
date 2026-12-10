@@ -1337,6 +1337,12 @@
       "contact": "Kontaktperson hos kunden",
       "contact_none": "Ingen kontaktperson",
       "contact_hint": "Ordrebekræftelsen går til kontaktpersonen med kopi til dig ({email}). Uden kontaktperson går den kun til dig."
+    },
+    "confirmation": {
+      "placed_by": "Afgivet af {rep}, {organisation}, for {customer}.",
+      "sent_to_contact": "Ordrebekræftelsen er sendt til {name} med kopi til dig.",
+      "sent_to_you": "Ordrebekræftelsen er sendt til dig.",
+      "continue_for": "Fortsæt for {customer}"
     }
   },
   "identity_change": {

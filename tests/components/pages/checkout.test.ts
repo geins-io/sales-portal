@@ -1,10 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { ref, defineComponent, h, Suspense, computed } from 'vue';
+import { ref, defineComponent, h, Suspense, computed, reactive } from 'vue';
 import { mount, flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { defaultMountOptions } from '../../utils/component';
 import { mockShowIncVat } from '../../setup-components';
 import type { SalesRepProfile } from '#shared/types/sales-rep';
+import { PLACED_ORDERS_KEY } from '../../../app/utils/sales-rep-placed-order';
 
 // ---------------------------------------------------------------------------
 // Nuxt auto-import stubs
@@ -1084,6 +1085,89 @@ describe('checkout page', () => {
         .findComponent(stubs.CheckoutSalesRepOrderer)
         .vm.$emit('update:contactId', 'anna@acme.example');
       expect(store.contactId).toBe('anna@acme.example');
+    });
+
+    describe('saving the order for its confirmation', () => {
+      beforeEach(() => {
+        sessionStorage.clear();
+      });
+
+      /** Mounts with a store the test can place the order on. */
+      async function placedWith(contactId: string): Promise<void> {
+        const store = reactive(
+          checkoutStoreStub({
+            contactId,
+            fetchCheckout: mockFetchCheckout,
+            placeOrder: mockPlaceOrder,
+            reset: vi.fn(),
+          } as Partial<CheckoutStore>),
+        );
+        const { useCheckoutStore } =
+          await import('../../../app/stores/checkout');
+        vi.mocked(useCheckoutStore).mockReturnValueOnce(store);
+        await mountCheckoutPage();
+        store.orderResult = { orderId: '1001', publicId: 'pub-1' };
+        await flushPromises();
+      }
+
+      const savedOrders = () =>
+        JSON.parse(sessionStorage.getItem(PLACED_ORDERS_KEY) ?? '{}');
+
+      it('saves the customer and the contact by name under the order', async () => {
+        signedInAs(
+          'rita@agent.example',
+          rep({ id: 'c1', name: 'Acme AB', customerNumber: '888888' }),
+        );
+        mockCompanyData.value = {
+          company: {
+            ...COMPANY,
+            buyers: [
+              { id: 'anna@acme.example', firstName: 'Anna', lastName: 'Berg' },
+              { id: 'bo@acme.example', firstName: 'Bo', lastName: 'Ek' },
+            ],
+          },
+        };
+
+        await placedWith('bo@acme.example');
+
+        expect(savedOrders()).toEqual({
+          'pub-1': { customer: 'Acme AB', contact: 'Bo Ek' },
+        });
+        expect(mockNavigateTo).toHaveBeenCalledWith(
+          expect.objectContaining({
+            query: { orderId: 'pub-1', orderNumber: '1001' },
+          }),
+        );
+      });
+
+      it('saves no contact when none was chosen', async () => {
+        signedInAs(
+          'rita@agent.example',
+          rep({ id: 'c1', name: 'Acme AB', customerNumber: '888888' }),
+        );
+
+        await placedWith('');
+
+        expect(savedOrders()).toEqual({
+          'pub-1': { customer: 'Acme AB', contact: null },
+        });
+      });
+
+      it.each([
+        ['a buyer', null],
+        ['a rep buying for their own company', rep(null)],
+      ])('saves nothing for %s', async (_who, salesRep) => {
+        signedInAs('buyer@company.com', salesRep);
+
+        await placedWith('');
+
+        expect(savedOrders()).toEqual({});
+        expect(mockNavigateTo).toHaveBeenCalledWith(
+          expect.objectContaining({
+            query: { orderId: 'pub-1', orderNumber: '1001' },
+          }),
+        );
+      });
     });
 
     it.each([
