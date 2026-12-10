@@ -8,7 +8,7 @@ Testing strategy, architecture, and practices for the Sales Portal.
 
 ## Overview
 
-3970 unit/component tests across 292 files + 13 E2E spec files and five preflight layers / 249 tests across three browser projects (portal, auth, cart, navigation, search, routing, etc.), plus one order-placement spec in a fourth project that only ever runs by hand.
+3970 unit/component tests across 292 files + 13 E2E spec files and five preflight layers / 249 tests across three browser projects (portal, auth, cart, navigation, search, routing, etc.), plus two order-placement specs in a fourth project that only ever runs by hand.
 
 Counts as of 2026-09-08; the order-placement project was added 2026-09-13 and is not part of them, because no ordinary run collects it — see [Placing a real order](#placing-a-real-order-e2e-order-placementyml). E2E has setup prerequisites — see [E2E Tests](#e2e-tests).
 
@@ -337,7 +337,7 @@ pnpm test:e2e:report   # View last report
 >
 > ```bash
 > pnpm test:e2e                                                   # the suite; orders declares itself out of scope
-> E2E_ALLOW_ORDERS_FOR=<tenant> pnpm test:e2e --project=orders     # and this places one real order
+> E2E_ALLOW_ORDERS_FOR=<tenant> pnpm test:e2e --project=orders     # and this places real orders (three with rep H)
 > ```
 
 `tests/e2e/` compiles under its own `tsconfig.json`, deliberately without the Nuxt aliases so a spec
@@ -719,7 +719,7 @@ nothing deletes — every run leaves carts behind, see
 | `ci.yml` · E2E · build                                               | PRs only                                      | `pnpm build`, handed to the eight jobs below                                     |
 | `ci.yml` · E2E · chromium / Mobile Chrome 1/2, 2/2; webkit 1/4 … 4/4 | PRs only, in parallel after the build         | **Preflight, then that leg's share of the specs on its one project**             |
 | `e2e-full.yml` · E2E Suite (manual)                                  | `workflow_dispatch`, any branch               | **Preflight, then every spec on all three projects**                             |
-| `e2e-order-placement.yml` · E2E Order Placement (mutating)           | `workflow_dispatch` only, with a tenant name  | **Preflight, then the `orders` project — places one real order**                 |
+| `e2e-order-placement.yml` · E2E Order Placement (mutating)           | `workflow_dispatch` only, with a tenant name  | **Preflight, then the `orders` project — places real orders**                    |
 
 The Lint & Type Check job also runs `pnpm test:schema` (`vitest.config.schema.ts`): every
 GraphQL document the server sends, through the real loader, validated against the live Merchant

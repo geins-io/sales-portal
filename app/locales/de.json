@@ -1337,6 +1337,12 @@
       "contact": "Ansprechpartner beim Kunden",
       "contact_none": "Kein Ansprechpartner",
       "contact_hint": "Die Bestellbestätigung geht an den Ansprechpartner, mit einer Kopie an Sie ({email}). Ohne Ansprechpartner geht sie nur an Sie."
+    },
+    "confirmation": {
+      "placed_by": "Aufgegeben von {rep}, {organisation}, für {customer}.",
+      "sent_to_contact": "Die Bestellbestätigung wurde an {name} gesendet, mit einer Kopie an Sie.",
+      "sent_to_you": "Die Bestellbestätigung wurde an Sie gesendet.",
+      "continue_for": "Weiter für {customer}"
     }
   },
   "identity_change": {

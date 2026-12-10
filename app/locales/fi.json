@@ -1337,6 +1337,12 @@
       "contact": "Asiakkaan yhteyshenkilö",
       "contact_none": "Ei yhteyshenkilöä",
       "contact_hint": "Tilausvahvistus lähetetään yhteyshenkilölle ja kopio sinulle ({email}). Ilman yhteyshenkilöä se lähetetään vain sinulle."
+    },
+    "confirmation": {
+      "placed_by": "Tilauksen teki {rep}, {organisation}, yritykselle {customer}.",
+      "sent_to_contact": "Tilausvahvistus on lähetetty henkilölle {name} ja kopio sinulle.",
+      "sent_to_you": "Tilausvahvistus on lähetetty sinulle.",
+      "continue_for": "Jatka yritykselle {customer}"
     }
   },
   "identity_change": {

@@ -12,6 +12,7 @@ import {
   SelectValue,
 } from '~/components/ui/select';
 import CheckoutCardHeader from '~/components/checkout/CheckoutCardHeader.vue';
+import { buyerName } from '~/utils/sales-rep-placed-order';
 
 const props = withDefaults(
   defineProps<{
@@ -39,16 +40,10 @@ const selected = computed({
   },
 });
 
-function buyerLabel(buyer: CompanyBuyer): string {
-  return (
-    [buyer.firstName, buyer.lastName].filter(Boolean).join(' ') || buyer.id
-  );
-}
-
 // The field's own text, so the trigger is never empty before the list mounts.
 const selectedLabel = computed(() => {
   const chosen = activeBuyers.value.find((b) => b.id === contactId.value);
-  return chosen ? buyerLabel(chosen) : t('sales_rep.checkout.contact_none');
+  return chosen ? buyerName(chosen) : t('sales_rep.checkout.contact_none');
 });
 </script>
 
@@ -101,7 +96,7 @@ const selectedLabel = computed(() => {
               :key="buyer.id"
               :value="buyer.id"
             >
-              {{ buyerLabel(buyer) }}
+              {{ buyerName(buyer) }}
             </SelectItem>
           </SelectContent>
         </Select>

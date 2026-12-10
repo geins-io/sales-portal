@@ -9,6 +9,7 @@ import {
   MessageSquare,
   FileCheck,
 } from 'lucide-vue-next';
+import { useSessionStorage } from '@vueuse/core';
 import type { Company } from '#shared/types/company';
 import { useCheckoutStore } from '~/stores/checkout';
 import { useCartStore } from '~/stores/cart';
@@ -19,6 +20,11 @@ import { Label } from '~/components/ui/label';
 import { Checkbox } from '~/components/ui/checkbox';
 import { Card, CardContent } from '~/components/ui/card';
 import CheckoutCardHeader from '~/components/checkout/CheckoutCardHeader.vue';
+import {
+  PLACED_ORDERS_KEY,
+  placedOrder,
+  type PlacedOrders,
+} from '~/utils/sales-rep-placed-order';
 
 definePageMeta({
   layout: 'checkout',
@@ -222,11 +228,29 @@ if (import.meta.client && checkoutMode.value === 'hosted') {
   await handleHostedCheckout();
 }
 
+// Read after mount, so a server render and the browser's agree. Written at
+// once ('sync'): the page is left right after.
+const placedOrders = useSessionStorage<PlacedOrders>(
+  PLACED_ORDERS_KEY,
+  {},
+  { initOnMounted: true, flush: 'sync' },
+);
+
 // Watch for successful order placement
 watch(
   () => checkoutStore.orderResult,
   (result) => {
     if (result?.publicId) {
+      if (repSession.value) {
+        placedOrders.value = {
+          ...placedOrders.value,
+          [result.publicId]: placedOrder(
+            repSession.value.customer.name,
+            companyData.value?.buyers ?? [],
+            checkoutStore.contactId,
+          ),
+        };
+      }
       navigateTo({
         path: localePath('/order-confirmation'),
         query: {
