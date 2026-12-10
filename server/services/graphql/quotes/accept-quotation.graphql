@@ -1,11 +1,15 @@
 mutation acceptQuotation(
   $quotationId: Guid!
   $message: String
+  $channelId: String
   $languageId: String
+  $marketId: String
 ) {
   acceptQuotation(
     quotationId: $quotationId
     message: $message
+    channelId: $channelId
     languageId: $languageId
+    marketId: $marketId
   )
 }

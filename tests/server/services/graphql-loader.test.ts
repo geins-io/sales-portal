@@ -197,14 +197,14 @@ describe('GraphQL loader', () => {
       );
     });
 
-    it("reads only the quotation's number for the order's link back", () => {
+    it("reads only the quotation's number and market for the order's link back", () => {
       const query = loadQuery('quotes/quotation-number.graphql');
 
       expect(query).toMatch(
         /getQuotationCart\(quotationId: \$quotationId, languageId: \$languageId\)/,
       );
       expect(query).toMatch(
-        /quotation \{\s*quotationNumber\s+externalReference \{\s*number\s*\}\s*\}/,
+        /quotation \{\s*channelId\s+marketId\s+quotationNumber\s+externalReference \{\s*number\s*\}\s*\}/,
       );
       expect(query).not.toContain('items');
     });
@@ -351,6 +351,23 @@ describe('GraphQL loader', () => {
           /quotationCarts\([^)]*search: \$search[^)]*take: 100\b[^)]*\)\s*\{\s*quotationCarts \{\s*quotation \{\s*name\s*\}\s*\}\s*\}/,
         );
       });
+    });
+
+    it.each([
+      ['quotes/get-quotation.graphql', 'getQuotationCart'],
+      ['quotes/update-quotation-request.graphql', 'updateQuotationRequest'],
+      ['quotes/release-quotation-request.graphql', 'releaseQuotationRequest'],
+      ['quotes/finalize-quotation.graphql', 'finalizeQuotation'],
+      ['quotes/accept-quotation.graphql', 'acceptQuotation'],
+    ])('names the channel and market on %s', (file, field) => {
+      const query = loadQuery(file);
+
+      for (const name of ['channelId', 'marketId']) {
+        expect(query).toMatch(new RegExp(`\\$${name}: String\\b`));
+        expect(query).toMatch(
+          new RegExp(`${field}\\([^)]*\\b${name}: \\$${name}\\b`),
+        );
+      }
     });
 
     it.each([

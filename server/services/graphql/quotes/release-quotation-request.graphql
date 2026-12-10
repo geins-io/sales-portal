@@ -1,5 +1,15 @@
-mutation releaseQuotationRequest($quotationId: Guid!, $languageId: String) {
-  releaseQuotationRequest(quotationId: $quotationId, languageId: $languageId) {
+mutation releaseQuotationRequest(
+  $quotationId: Guid!
+  $channelId: String
+  $languageId: String
+  $marketId: String
+) {
+  releaseQuotationRequest(
+    quotationId: $quotationId
+    channelId: $channelId
+    languageId: $languageId
+    marketId: $marketId
+  ) {
     id
     items {
       ...QuotationCartItem

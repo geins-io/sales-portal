@@ -39,6 +39,14 @@ vi.mock('../../../server/services/cart', () => ({
   addItem: (...args: unknown[]) => mockAddItem(...args),
 }));
 
+// The page is in `se`; a draft may be in another of the channel's markets.
+vi.mock('../../../server/utils/channel-markets', () => ({
+  getChannelMarkets: vi.fn().mockResolvedValue([
+    { id: 'SE|SEK', alias: 'se' },
+    { id: 'DE|EUR', alias: 'de' },
+  ]),
+}));
+
 vi.mock('../../../server/services/graphql/loader', () => ({
   loadQuery: vi.fn((path: string) => `query:${path}`),
 }));
@@ -109,18 +117,47 @@ function quotation(
   items: RawLine[],
   status = 'REQUEST_DRAFT',
   id = 'draft-001',
+  market: { channelId?: string; marketId?: string } = {},
 ) {
   return {
-    ...makeRawQuotationCart({ status, name: 'Etapp 2', modifiedAt: 'x' }),
+    ...makeRawQuotationCart({
+      status,
+      name: 'Etapp 2',
+      modifiedAt: 'x',
+      ...market,
+    }),
     id,
     items,
   };
 }
 
-function draftHolds(items: RawLine[], status = 'REQUEST_DRAFT') {
+function draftHolds(
+  items: RawLine[],
+  status = 'REQUEST_DRAFT',
+  marketId?: string,
+) {
   mockGraphqlQuery.mockResolvedValueOnce({
-    getQuotationCart: quotation(items, status),
+    getQuotationCart: quotation(
+      items,
+      status,
+      'draft-001',
+      marketId ? { channelId: '1', marketId } : {},
+    ),
   });
+}
+
+/** The channel and market each read of the draft named. */
+function readMarkets() {
+  return mockGraphqlQuery.mock.calls.map(([{ variables }]) => [
+    variables.channelId,
+    variables.marketId,
+  ]);
+}
+
+/** The channel and market the update named. */
+function sentMarket() {
+  const { variables } = mockGraphqlMutation.mock.calls[0]![0];
+  return [variables.channelId, variables.marketId];
 }
 
 function geinsAnswers(items: RawLine[]) {
@@ -164,7 +201,9 @@ describe('adding to a request draft', () => {
           queryAsString: 'query:quotes/update-quotation-request.graphql',
           variables: {
             quotationId: 'draft-001',
+            channelId: '1|se',
             languageId: 'sv-SE',
+            marketId: 'se',
             request: {
               items: [
                 {
@@ -359,6 +398,54 @@ describe('adding to a request draft', () => {
       await expect(
         service.addToDraft('draft-001', async () => LINE, mockEvent),
       ).rejects.toMatchObject({ code: 'QUOTE_ADD_FAILED' });
+    });
+  });
+
+  describe('a draft in another market than the page', () => {
+    const LINE = { skuId: 1534, quantity: 2, configurationId: 'cfg-new' };
+
+    it('reads the draft again in its own market and writes the line there', async () => {
+      draftHolds([plain('l1', 700, 1)], 'REQUEST_DRAFT', 'DE-EUR');
+      draftHolds([plain('l1', 700, 1)], 'REQUEST_DRAFT', 'DE-EUR');
+      geinsAnswers([plain('l1', 700, 1), plain('l2', 800, 1)]);
+
+      await service.addToDraft(
+        'draft-001',
+        { skuId: 800, quantity: 1 },
+        mockEvent,
+      );
+
+      expect(readMarkets()).toEqual([
+        ['1|se', 'se'],
+        ['1|se', 'DE|EUR'],
+      ]);
+      expect(sentMarket()).toEqual(['1|se', 'DE|EUR']);
+    });
+
+    it('commits nothing for a configuration made in the page market', async () => {
+      const commit = vi.fn(async () => LINE);
+      draftHolds([plain('l1', 700, 1)], 'REQUEST_DRAFT', 'DE-EUR');
+      draftHolds([plain('l1', 700, 1)], 'REQUEST_DRAFT', 'DE-EUR');
+
+      await expect(
+        service.addToDraft('draft-001', commit, mockEvent),
+      ).rejects.toMatchObject({ code: 'QUOTE_ADD_FAILED' });
+      expect(commit).not.toHaveBeenCalled();
+      expect(mockGraphqlMutation).not.toHaveBeenCalled();
+    });
+
+    it('writes a configuration in the market the draft and the page share', async () => {
+      draftHolds([plain('l1', 700, 1)], 'REQUEST_DRAFT', 'SE-SEK');
+      draftHolds([plain('l1', 700, 1)], 'REQUEST_DRAFT', 'SE-SEK');
+      geinsAnswers([plain('l1', 700, 1), configured('l2', 1534, 2, 'cfg-new')]);
+
+      await service.addToDraft('draft-001', async () => LINE, mockEvent);
+
+      expect(readMarkets()).toEqual([
+        ['1|se', 'se'],
+        ['1|se', 'se'],
+      ]);
+      expect(sentMarket()).toEqual(['1|se', 'se']);
     });
   });
 

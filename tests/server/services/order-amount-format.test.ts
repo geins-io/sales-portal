@@ -25,6 +25,9 @@ vi.mock('../../../server/services/_sdk', () => ({
     marketId: 'se',
   }),
 }));
+vi.mock('../../../server/utils/channel-markets', () => ({
+  getChannelMarkets: vi.fn().mockResolvedValue([]),
+}));
 vi.mock('../../../server/services/graphql/loader', () => ({
   loadQuery: vi.fn((path: string) => path),
 }));

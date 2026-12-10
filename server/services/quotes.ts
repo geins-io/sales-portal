@@ -38,6 +38,8 @@ import { cartLineConfiguration, committedChoices } from './line-configuration';
 import { amountWriter } from './amount';
 import { loadQuery } from './graphql/loader';
 import { unwrapGraphQL } from './graphql/unwrap';
+import { getChannelMarkets } from '../utils/channel-markets';
+import { otherQuotationMarket } from '../utils/market-id';
 
 // ---------------------------------------------------------------------------
 // GraphQL response types (raw Geins API shapes)
@@ -756,27 +758,60 @@ export async function listQuoteNames(
   );
 }
 
-/** The quotation as Geins sends it, before it is mapped; null when it has none. */
+type ChannelVariables = ReturnType<typeof getRequestChannelVariables>;
+
+/**
+ * A call's channel variables in the quotation's own market. Product data
+ * follows the market a call names, and Geins takes a configured line only in
+ * the quotation's own; its prices are the same in any. Without the channel's
+ * markets the call stays in the page's.
+ */
+async function inMarketOf(
+  channel: ChannelVariables,
+  quotation: RawQuotation | null | undefined,
+  event: H3Event,
+): Promise<ChannelVariables> {
+  if (!quotation) return channel;
+  const markets =
+    event.context.channelMarkets ??
+    (await getChannelMarkets(event).catch(() => null));
+  const marketId = markets && otherQuotationMarket(markets, channel, quotation);
+  return marketId ? { ...channel, marketId } : channel;
+}
+
+/**
+ * The quotation as Geins sends it, before it is mapped; null when it has none.
+ * Its own fields read the same in any market, so it is read again only when
+ * its market is not the page's.
+ */
 async function findQuotationCart(
   quoteId: string,
   event: H3Event,
-): Promise<{ cart: RawQuotationCart | null; languageId: string }> {
+): Promise<{
+  cart: RawQuotationCart | null;
+  channel: ChannelVariables;
+  inPageMarket: boolean;
+}> {
   const sdk = await getTenantSDK(event);
-  const requestContext = buildRequestContext(event);
-  const { languageId } = getRequestChannelVariables(sdk, event);
-  const result = await wrapServiceCall(
-    () =>
-      sdk.core.graphql.query({
-        queryAsString: loadQuery('quotes/get-quotation.graphql'),
-        variables: {
-          quotationId: quoteId,
-          languageId,
-        },
-        userToken: requestContext?.userToken,
-      }),
-    'quotes',
-  );
-  return { cart: unwrapGraphQL(result) as RawQuotationCart | null, languageId };
+  const userToken = buildRequestContext(event)?.userToken;
+  const read = async (channel: ChannelVariables) =>
+    unwrapGraphQL(
+      await wrapServiceCall(
+        () =>
+          sdk.core.graphql.query({
+            queryAsString: loadQuery('quotes/get-quotation.graphql'),
+            variables: { quotationId: quoteId, ...channel },
+            userToken,
+          }),
+        'quotes',
+      ),
+    ) as RawQuotationCart | null;
+  const page = getRequestChannelVariables(sdk, event);
+  const cart = await read(page);
+  const channel = await inMarketOf(page, cart?.quotation, event);
+  return channel === page
+    ? { cart, channel, inPageMarket: true }
+    : { cart: await read(channel), channel, inPageMarket: false };
 }
 
 /** Get a single quotation cart via Geins GraphQL API */
@@ -784,11 +819,15 @@ export async function getQuote(
   quoteId: string,
   event: H3Event,
 ): Promise<Quote> {
-  const { cart, languageId } = await findQuotationCart(quoteId, event);
+  const { cart, channel } = await findQuotationCart(quoteId, event);
   if (!cart) {
     throw createAppError(ErrorCode.NOT_FOUND, `Quote ${quoteId} not found`);
   }
-  const quote = mapQuotationCartToQuote(cart, languageId, numberChoice(event));
+  const quote = mapQuotationCartToQuote(
+    cart,
+    channel.languageId,
+    numberChoice(event),
+  );
   if (quote.orderPublicId || !quote.orderId) return quote;
   // A quotation finalized before Geins carried the public id names its order
   // by number only. Without the id it still reads, with no order link.
@@ -842,26 +881,32 @@ interface QuoteAnswerOptions {
 
 /**
  * Answer a quotation. Geins answers the mutation with a Boolean, so the
- * quotation is read again for its new status.
+ * quotation is read again for its new status. An answer given with the
+ * quotation read before it is made in the quotation's market; one without
+ * names the language alone.
  */
 async function respondToQuote(
   queryFile: string,
   quoteId: string,
   event: H3Event,
   options: QuoteAnswerOptions = {},
+  quotation?: RawQuotation,
 ): Promise<Quote> {
   // A blank message is left out, so the answer is the one without a message.
   const message = options.message?.trim();
   const sdk = await getTenantSDK(event);
   const requestContext = buildRequestContext(event);
-  const { languageId } = getRequestChannelVariables(sdk, event);
+  const page = getRequestChannelVariables(sdk, event);
+  const channel = quotation
+    ? await inMarketOf(page, quotation, event)
+    : { languageId: page.languageId };
   const result = await wrapServiceCall(
     () =>
       sdk.core.graphql.mutation({
         queryAsString: loadQuery(queryFile),
         variables: {
           quotationId: quoteId,
-          languageId,
+          ...channel,
           ...(message && { message }),
         },
         userToken: requestContext?.userToken,
@@ -921,13 +966,25 @@ export async function finalizeQuote(
   if (ordersByAccept(quotation)) {
     // The external system owns the quotation, so the message goes with the
     // accept, not on its cart.
-    return acceptQuote(quoteId, event, options);
+    return respondToQuote(
+      'quotes/accept-quotation.graphql',
+      quoteId,
+      event,
+      options,
+      quotation,
+    );
   }
   // An empty message clears one an earlier try wrote on the cart.
   if (options.message !== undefined) {
     await writeOrderMessage(quoteId, options.message.trim(), event);
   }
-  return respondToQuote('quotes/finalize-quotation.graphql', quoteId, event);
+  return respondToQuote(
+    'quotes/finalize-quotation.graphql',
+    quoteId,
+    event,
+    {},
+    quotation,
+  );
 }
 
 async function writeOrderMessage(
@@ -960,25 +1017,29 @@ async function writeOrderMessage(
   }
 }
 
-type ChannelVariables = ReturnType<typeof getRequestChannelVariables>;
-
 /**
- * Run a quotation request mutation. Geins answers with the quotation's cart,
- * so it is mapped as it comes, without a second read.
+ * Run a quotation request mutation, in the market of the `quotation` read
+ * before it, or else the page's. Geins answers with the quotation's cart, so
+ * it is mapped as it comes, unless it is in another market than the call's.
  */
 async function requestMutation(
   queryFile: string,
-  variables: (channel: ChannelVariables) => Record<string, unknown>,
+  variables: Record<string, unknown>,
   event: H3Event,
+  quotation?: RawQuotation,
 ): Promise<Quote> {
   const sdk = await getTenantSDK(event);
   const requestContext = buildRequestContext(event);
-  const channel = getRequestChannelVariables(sdk, event);
+  const channel = await inMarketOf(
+    getRequestChannelVariables(sdk, event),
+    quotation,
+    event,
+  );
   const result = await wrapServiceCall(
     () =>
       sdk.core.graphql.mutation({
         queryAsString: loadQuery(queryFile),
-        variables: variables(channel),
+        variables: { ...variables, ...channel },
         userToken: requestContext?.userToken,
         // No timeout: a request Geins makes after a cut would read as failed.
         requestOptions: { context: { timeoutMs: 0 } },
@@ -991,6 +1052,9 @@ async function requestMutation(
       ErrorCode.EXTERNAL_API_ERROR,
       `Geins answered no quotation for ${queryFile}`,
     );
+  }
+  if ((await inMarketOf(channel, cart.quotation, event)) !== channel) {
+    return getQuote(cart.id, event);
   }
   return mapQuotationCartToQuote(cart, channel.languageId, numberChoice(event));
 }
@@ -1009,12 +1073,7 @@ export function createQuoteRequest(
   // The cart belongs to a channel and market, so the request is made in them.
   return requestMutation(
     'quotes/create-quotation-request.graphql',
-    ({ channelId, languageId, marketId }) => ({
-      request,
-      channelId,
-      languageId,
-      marketId,
-    }),
+    { request },
     event,
   );
 }
@@ -1022,18 +1081,23 @@ export function createQuoteRequest(
 /**
  * A configured line is only ever sent by a configuration the draft holds,
  * once: a configuration it does not hold could be anyone's. Its amount may
- * change; Geins prices the line at the new amount.
+ * change; Geins prices the line at the new amount. Answers the draft's
+ * quotation when it was read.
  */
 async function assertConfiguredLinesKept(
   quoteId: string,
   items: QuoteRequestLine[],
   event: H3Event,
-): Promise<void> {
+): Promise<RawQuotation | undefined> {
   const configured = items.filter((item) => item.configurationId);
-  if (!configured.length) return;
+  if (!configured.length) return undefined;
+  const { cart } = await findQuotationCart(quoteId, event);
+  if (!cart) {
+    throw createAppError(ErrorCode.NOT_FOUND, `Quote ${quoteId} not found`);
+  }
   const held = new Set(
-    (await getQuote(quoteId, event)).lineItems.flatMap((line) =>
-      line.configuration ? [line.configuration.configurationId] : [],
+    (cart.items ?? []).flatMap((item) =>
+      item.configurationId ? [item.configurationId] : [],
     ),
   );
   const seen = new Set<string>();
@@ -1047,6 +1111,7 @@ async function assertConfiguredLinesKept(
     }
     seen.add(id);
   }
+  return cart.quotation;
 }
 
 /** A configured draft line and what it was committed with, for a replay. */
@@ -1158,12 +1223,9 @@ export async function replaceConfiguredLine(
   );
   return requestMutation(
     'quotes/update-quotation-request.graphql',
-    ({ languageId }) => ({
-      quotationId: quoteId,
-      request: { items },
-      languageId,
-    }),
+    { quotationId: quoteId, request: { items } },
     event,
+    found.quotation,
   );
 }
 
@@ -1181,16 +1243,13 @@ function addFailed(message: string): Error {
   return createAppError(ErrorCode.QUOTE_ADD_FAILED, message);
 }
 
-/** The lines of a `REQUEST_DRAFT`, read now; anything else takes no add. */
-async function draftLines(
-  quoteId: string,
-  event: H3Event,
-): Promise<RawCartItem[]> {
-  const { cart } = await findQuotationCart(quoteId, event);
+/** A `REQUEST_DRAFT` and its lines, read now; anything else takes no add. */
+async function readDraft(quoteId: string, event: H3Event) {
+  const { cart, inPageMarket } = await findQuotationCart(quoteId, event);
   if (cart?.quotation?.status !== 'REQUEST_DRAFT') {
     throw addFailed(`${quoteId} is not a request draft`);
   }
-  return cart.items ?? [];
+  return { items: cart.items ?? [], quotation: cart.quotation, inPageMarket };
 }
 
 /**
@@ -1249,23 +1308,25 @@ export async function addToDraft(
   line: NewQuoteLine | (() => Promise<NewQuoteLine>),
   event: H3Event,
 ): Promise<Quote> {
-  let items = await draftLines(quoteId, event);
+  let draft = await readDraft(quoteId, event);
   let added: NewQuoteLine;
   if (typeof line === 'function') {
+    // The configuration is made in the page's market: one of another market
+    // is not the draft's to take.
+    if (!draft.inPageMarket) {
+      throw addFailed(`${quoteId} is in another market than the page`);
+    }
     added = await line();
-    items = await draftLines(quoteId, event);
+    draft = await readDraft(quoteId, event);
   } else {
     added = line;
   }
-  const next = withLine(items, added);
+  const next = withLine(draft.items, added);
   const quote = await requestMutation(
     'quotes/update-quotation-request.graphql',
-    ({ languageId }) => ({
-      quotationId: quoteId,
-      request: { items: next.items },
-      languageId,
-    }),
+    { quotationId: quoteId, request: { items: next.items } },
     event,
+    draft.quotation,
   );
   assertHolds(quote, added, next.expected);
   return quote;
@@ -1319,9 +1380,9 @@ export async function updateQuoteRequest(
   update: QuoteRequestUpdate,
   event: H3Event,
 ): Promise<Quote> {
-  if (update.items) {
-    await assertConfiguredLinesKept(quoteId, update.items, event);
-  }
+  const quotation = update.items
+    ? await assertConfiguredLinesKept(quoteId, update.items, event)
+    : undefined;
   const { desiredDeliveryDate, ...rest } = update;
   // Geins takes a DateTimeOffset and refuses a bare date; the day goes as its
   // UTC midnight, the instant an order's desired delivery date is sent as.
@@ -1330,8 +1391,9 @@ export async function updateQuoteRequest(
     : rest;
   return requestMutation(
     'quotes/update-quotation-request.graphql',
-    ({ languageId }) => ({ quotationId: quoteId, request, languageId }),
+    { quotationId: quoteId, request },
     event,
+    quotation,
   );
 }
 
@@ -1342,7 +1404,7 @@ export function releaseQuoteRequest(
 ): Promise<Quote> {
   return requestMutation(
     'quotes/release-quotation-request.graphql',
-    ({ languageId }) => ({ quotationId: quoteId, languageId }),
+    { quotationId: quoteId },
     event,
   );
 }
