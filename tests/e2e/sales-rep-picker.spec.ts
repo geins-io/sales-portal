@@ -1,5 +1,6 @@
 import { test, expect, type Page } from './fixtures';
 import {
+  expectNoConsoleErrors,
   login,
   outOfScopeWithoutRep,
   repCredentials,
@@ -82,6 +83,17 @@ test.describe('Sales rep company picker', () => {
       }
       await expect(companyRow.locator('[data-slot="badge"]')).toHaveCount(0);
     }
+  });
+
+  test('loads with the server and browser renders matching', async ({
+    page,
+  }) => {
+    await onPicker(page);
+
+    await expectNoConsoleErrors(page, async () => {
+      await page.goto(PICKER);
+    });
+    await expect(page.getByTestId('sales-rep-picker-all')).toBeVisible();
   });
 
   test('searches by part of the customer number and by name', async ({
