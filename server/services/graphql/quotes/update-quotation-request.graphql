@@ -1,12 +1,16 @@
 mutation updateQuotationRequest(
   $quotationId: Guid!
   $request: UpdateQuotationRequestInputType!
+  $channelId: String
   $languageId: String
+  $marketId: String
 ) {
   updateQuotationRequest(
     quotationId: $quotationId
     request: $request
+    channelId: $channelId
     languageId: $languageId
+    marketId: $marketId
   ) {
     id
     items {

@@ -1,3 +1,13 @@
-mutation finalizeQuotation($quotationId: Guid!, $languageId: String) {
-  finalizeQuotation(quotationId: $quotationId, languageId: $languageId)
+mutation finalizeQuotation(
+  $quotationId: Guid!
+  $channelId: String
+  $languageId: String
+  $marketId: String
+) {
+  finalizeQuotation(
+    quotationId: $quotationId
+    channelId: $channelId
+    languageId: $languageId
+    marketId: $marketId
+  )
 }

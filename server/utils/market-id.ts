@@ -74,6 +74,25 @@ export function quotationMarketId(
   );
 }
 
+/**
+ * The quotation's market, when a request names another: a call on the
+ * quotation is made in its own. A request may name the market by alias, which
+ * Geins reads as the first market holding it. Null when both are the same, or
+ * when this storefront cannot place the quotation.
+ */
+export function otherQuotationMarket(
+  markets: readonly MarketRef[],
+  request: { channelId?: string; marketId?: string },
+  quotation: { channelId?: string | null; marketId?: string | null },
+): string | null {
+  const own = quotationMarketId(markets, request.channelId, quotation);
+  const named = request.marketId;
+  const requested = isChannelMarketId(markets, named)
+    ? named
+    : markets.find((m) => m.alias === named)?.id;
+  return own && own !== requested ? own : null;
+}
+
 export function aliasOfMarket(
   markets: readonly MarketRef[],
   id: string,

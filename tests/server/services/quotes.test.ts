@@ -32,6 +32,12 @@ vi.mock('../../../server/services/orders', () => ({
   findOrderPublicId: (...args: unknown[]) => mockFindOrderPublicId(...args),
 }));
 
+// The page is in `se`; a quotation may be in another of the channel's markets.
+const mockGetChannelMarkets = vi.fn();
+vi.mock('../../../server/utils/channel-markets', () => ({
+  getChannelMarkets: (...args: unknown[]) => mockGetChannelMarkets(...args),
+}));
+
 vi.mock('../../../server/services/graphql/loader', () => ({
   loadQuery: vi.fn((path: string) => `query:${path}`),
 }));
@@ -86,6 +92,10 @@ describe('quotes service', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    mockGetChannelMarkets.mockResolvedValue([
+      { id: 'SE|SEK', alias: 'se' },
+      { id: 'DE|EUR', alias: 'de' },
+    ]);
     quotesService = await import('../../../server/services/quotes');
   });
 
@@ -989,7 +999,9 @@ describe('quotes service', () => {
           userToken: 'test-user-token',
           variables: {
             quotationId: 'cart-001',
+            channelId: '1|se',
             languageId: 'sv-SE',
+            marketId: 'se',
           },
         }),
       );
@@ -1781,6 +1793,7 @@ describe('quotes service', () => {
       file: 'quotes/accept-quotation.graphql',
       rawStatus: 'ACCEPTED',
       status: 'accepted',
+      sent: { languageId: 'sv-SE' },
       before: () => {},
     },
     {
@@ -1789,6 +1802,7 @@ describe('quotes service', () => {
       file: 'quotes/reject-quotation.graphql',
       rawStatus: 'REJECTED',
       status: 'rejected',
+      sent: { languageId: 'sv-SE' },
       before: () => {},
     },
     {
@@ -1797,10 +1811,12 @@ describe('quotes service', () => {
       file: 'quotes/finalize-quotation.graphql',
       rawStatus: 'FINALIZED',
       status: 'finalized',
+      // Read first, it is made in the quotation's market.
+      sent: { channelId: '1|se', languageId: 'sv-SE', marketId: 'se' },
       // Finalize first reads which way the quotation is ordered.
       before: () => queueFinalizeRead(),
     },
-  ])('$action', ({ action, field, file, rawStatus, status, before }) => {
+  ])('$action', ({ action, field, file, rawStatus, status, sent, before }) => {
     beforeEach(() => before());
 
     it('asks for no timeout: a write may finish upstream after a cut', async () => {
@@ -1828,14 +1844,19 @@ describe('quotes service', () => {
         expect.objectContaining({
           queryAsString: `query:${file}`,
           userToken: 'test-user-token',
-          variables: { quotationId: 'cart-001', languageId: 'sv-SE' },
+          variables: { quotationId: 'cart-001', ...sent },
         }),
       );
       expect(mockGraphqlQuery).toHaveBeenCalledWith(
         expect.objectContaining({
           queryAsString: 'query:quotes/get-quotation.graphql',
           userToken: 'test-user-token',
-          variables: { quotationId: 'cart-001', languageId: 'sv-SE' },
+          variables: {
+            quotationId: 'cart-001',
+            channelId: '1|se',
+            languageId: 'sv-SE',
+            marketId: 'se',
+          },
         }),
       );
       expect(result.id).toBe('cart-001');
@@ -2159,7 +2180,9 @@ describe('quotes service', () => {
 
       expect(mockGraphqlMutation.mock.calls[0]![0].variables).toEqual({
         quotationId: 'cart-001',
+        channelId: '1|se',
         languageId: 'sv-SE',
+        marketId: 'se',
       });
     });
 
@@ -2370,7 +2393,9 @@ describe('quotes service', () => {
               customerOrderNumber: 'PO-7781',
               goodsLabel: 'Lastbrygga B',
             },
+            channelId: '1|se',
             languageId: 'sv-SE',
+            marketId: 'se',
           },
         });
         expect(call.variables.request).not.toHaveProperty('items');
@@ -2417,7 +2442,9 @@ describe('quotes service', () => {
         expect(mockGraphqlMutation.mock.calls[0]![0].variables).toEqual({
           quotationId: 'draft-001',
           request: { name: 'Kontor plan 3', items },
+          channelId: '1|se',
           languageId: 'sv-SE',
+          marketId: 'se',
         });
       });
 
@@ -2462,7 +2489,12 @@ describe('quotes service', () => {
           expect(mockGraphqlQuery).toHaveBeenCalledWith(
             expect.objectContaining({
               queryAsString: 'query:quotes/get-quotation.graphql',
-              variables: { quotationId: 'draft-001', languageId: 'sv-SE' },
+              variables: {
+                quotationId: 'draft-001',
+                channelId: '1|se',
+                languageId: 'sv-SE',
+                marketId: 'se',
+              },
               userToken: 'test-user-token',
             }),
           );
@@ -2513,6 +2545,23 @@ describe('quotes service', () => {
           ).rejects.toMatchObject({
             code: 'BAD_REQUEST',
             message: 'Configured line cfg-other is not on quote draft-001',
+          });
+          expect(mockGraphqlMutation).not.toHaveBeenCalled();
+        });
+
+        it('fails as not found, writing nothing, when there is no such draft', async () => {
+          mockGraphqlQuery.mockResolvedValueOnce({ getQuotationCart: null });
+          const line = { skuId: 900, quantity: 2, configurationId: 'cfg-1' };
+
+          await expect(
+            quotesService.updateQuoteRequest(
+              'draft-001',
+              { items: [line] },
+              mockEvent,
+            ),
+          ).rejects.toMatchObject({
+            code: 'NOT_FOUND',
+            message: 'Quote draft-001 not found',
           });
           expect(mockGraphqlMutation).not.toHaveBeenCalled();
         });
@@ -2647,7 +2696,12 @@ describe('quotes service', () => {
           expect(mockGraphqlQuery).toHaveBeenCalledWith(
             expect.objectContaining({
               queryAsString: 'query:quotes/get-quotation.graphql',
-              variables: { quotationId: 'draft-001', languageId: 'sv-SE' },
+              variables: {
+                quotationId: 'draft-001',
+                channelId: '1|se',
+                languageId: 'sv-SE',
+                marketId: 'se',
+              },
               userToken: 'test-user-token',
             }),
           );
@@ -2787,7 +2841,9 @@ describe('quotes service', () => {
               requestOptions: { context: { timeoutMs: 0 } },
               variables: {
                 quotationId: 'draft-001',
+                channelId: '1|se',
                 languageId: 'sv-SE',
+                marketId: 'se',
                 request: {
                   items: [
                     {
@@ -3130,7 +3186,12 @@ describe('quotes service', () => {
           expect.objectContaining({
             queryAsString: 'query:quotes/release-quotation-request.graphql',
             userToken: 'test-user-token',
-            variables: { quotationId: 'draft-001', languageId: 'sv-SE' },
+            variables: {
+              quotationId: 'draft-001',
+              channelId: '1|se',
+              languageId: 'sv-SE',
+              marketId: 'se',
+            },
           }),
         );
         expect(result).toMatchObject({ id: 'draft-001', status: 'requested' });
@@ -3461,6 +3522,265 @@ describe('quotes service', () => {
       );
 
       expect(quote.quoteNumber).toBe('Q-20260101001');
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // A quotation in another market than the page: product data follows the
+  // market a call names, and Geins takes a configured line only in the
+  // quotation's own.
+  // -------------------------------------------------------------------------
+
+  describe('a quotation in another market than the page', () => {
+    /** A quotation cart in a market, as Geins stores it. */
+    const cartIn = (
+      marketId: string,
+      status = 'REQUEST_DRAFT',
+      channelId = '1',
+      canonicalUrl = '/se/p/hjullastare',
+    ) => {
+      const cart = makeRawQuotationCart({ status, channelId, marketId });
+      const [line] = cart.items as Record<string, unknown>[];
+      return {
+        ...cart,
+        id: 'draft-001',
+        items: [
+          {
+            ...line,
+            product: {
+              ...(line!.product as Record<string, unknown>),
+              canonicalUrl,
+            },
+          },
+        ],
+      };
+    };
+
+    /** The channel and market each call of these named. */
+    const marketsOf = (mock: typeof mockGraphqlQuery) =>
+      mock.mock.calls.map(([{ variables }]) => [
+        variables.channelId,
+        variables.marketId,
+      ]);
+
+    describe('getQuote', () => {
+      it('reads the quotation again in its own market and answers that read', async () => {
+        mockGraphqlQuery
+          .mockResolvedValueOnce({ getQuotationCart: cartIn('DE-EUR') })
+          .mockResolvedValueOnce({
+            getQuotationCart: cartIn(
+              'DE-EUR',
+              'REQUEST_DRAFT',
+              '1',
+              '/de/p/hjullastare',
+            ),
+          });
+
+        const quote = await quotesService.getQuote('draft-001', mockEvent);
+
+        expect(marketsOf(mockGraphqlQuery)).toEqual([
+          ['1|se', 'se'],
+          ['1|se', 'DE|EUR'],
+        ]);
+        expect(quote.lineItems[0]!.canonicalUrl).toBe('/de/p/hjullastare');
+      });
+
+      it.each([
+        ['in the page market', cartIn('SE-SEK')],
+        ['of another channel', cartIn('DE-EUR', 'REQUEST_DRAFT', '2')],
+      ])('reads a quotation %s once', async (_case, cart) => {
+        mockGraphqlQuery.mockResolvedValueOnce({ getQuotationCart: cart });
+
+        await quotesService.getQuote('draft-001', mockEvent);
+
+        expect(marketsOf(mockGraphqlQuery)).toEqual([['1|se', 'se']]);
+      });
+
+      it('reads once in the page market when the channel markets cannot be read', async () => {
+        mockGetChannelMarkets.mockRejectedValueOnce(new Error('channels'));
+        mockGraphqlQuery.mockResolvedValueOnce({
+          getQuotationCart: cartIn('DE-EUR'),
+        });
+
+        await quotesService.getQuote('draft-001', mockEvent);
+
+        expect(marketsOf(mockGraphqlQuery)).toEqual([['1|se', 'se']]);
+      });
+    });
+
+    describe('writes to a draft', () => {
+      it('replaces a configured line in the draft market', async () => {
+        const draft = {
+          ...cartIn('DE-EUR'),
+          items: [
+            {
+              id: 'item-002',
+              skuId: 900,
+              quantity: 2,
+              configurationId: 'cfg-1',
+              configuration: { summary: [], sections: [] },
+              product: { productId: 1358, name: 'Digging bucket' },
+            },
+          ],
+        };
+        mockGraphqlQuery
+          .mockResolvedValueOnce({ getQuotationCart: draft })
+          .mockResolvedValueOnce({ getQuotationCart: draft })
+          .mockResolvedValueOnce({ getQuotationCart: draft })
+          .mockResolvedValueOnce({ getQuotationCart: draft });
+        mockGraphqlMutation.mockResolvedValueOnce({
+          updateQuotationRequest: draft,
+        });
+
+        await quotesService.replaceConfiguredLine(
+          'draft-001',
+          'item-002',
+          '1358',
+          async () => ({ committedConfigurationId: 'cfg-new', quantity: 3 }),
+          mockEvent,
+        );
+
+        expect(marketsOf(mockGraphqlMutation)).toEqual([['1|se', 'DE|EUR']]);
+      });
+
+      it('sends lines holding a configuration in the draft market', async () => {
+        const draft = {
+          ...cartIn('DE-EUR'),
+          items: [
+            {
+              id: 'item-002',
+              skuId: 900,
+              quantity: 2,
+              configurationId: 'cfg-1',
+              product: { productId: 1358 },
+            },
+          ],
+        };
+        mockGraphqlQuery
+          .mockResolvedValueOnce({ getQuotationCart: draft })
+          .mockResolvedValueOnce({ getQuotationCart: draft });
+        mockGraphqlMutation.mockResolvedValueOnce({
+          updateQuotationRequest: draft,
+        });
+
+        await quotesService.updateQuoteRequest(
+          'draft-001',
+          {
+            items: [
+              {
+                id: 'item-002',
+                skuId: 900,
+                quantity: 5,
+                configurationId: 'cfg-1',
+              },
+            ],
+          },
+          mockEvent,
+        );
+
+        expect(marketsOf(mockGraphqlMutation)).toEqual([['1|se', 'DE|EUR']]);
+      });
+
+      it.each([
+        {
+          name: 'updateQuoteRequest',
+          field: 'updateQuotationRequest',
+          run: () =>
+            quotesService.updateQuoteRequest(
+              'draft-001',
+              { comment: 'x' },
+              mockEvent,
+            ),
+        },
+        {
+          name: 'releaseQuoteRequest',
+          field: 'releaseQuotationRequest',
+          run: () => quotesService.releaseQuoteRequest('draft-001', mockEvent),
+        },
+      ])(
+        '$name writes unread in the page market, then reads an answer of another market in its own',
+        async ({ field, run }) => {
+          mockGraphqlMutation.mockResolvedValueOnce({
+            [field]: cartIn('DE-EUR'),
+          });
+          mockGraphqlQuery
+            .mockResolvedValueOnce({ getQuotationCart: cartIn('DE-EUR') })
+            .mockResolvedValueOnce({
+              getQuotationCart: cartIn(
+                'DE-EUR',
+                'REQUEST_DRAFT',
+                '1',
+                '/de/p/hjullastare',
+              ),
+            });
+
+          const quote = await run();
+
+          expect(marketsOf(mockGraphqlMutation)).toEqual([['1|se', 'se']]);
+          expect(marketsOf(mockGraphqlQuery)).toEqual([
+            ['1|se', 'se'],
+            ['1|se', 'DE|EUR'],
+          ]);
+          expect(quote.lineItems[0]!.canonicalUrl).toBe('/de/p/hjullastare');
+        },
+      );
+
+      it('answers a write in the page market as Geins sent it', async () => {
+        mockGraphqlMutation.mockResolvedValueOnce({
+          releaseQuotationRequest: cartIn('SE-SEK', 'REQUESTED'),
+        });
+
+        const quote = await quotesService.releaseQuoteRequest(
+          'draft-001',
+          mockEvent,
+        );
+
+        expect(mockGraphqlQuery).not.toHaveBeenCalled();
+        expect(quote.status).toBe('requested');
+      });
+    });
+
+    it('finalizes in the quotation market', async () => {
+      queueFinalizeRead({ channelId: '1', marketId: 'DE-EUR' });
+      mockGraphqlMutation.mockResolvedValueOnce({ finalizeQuotation: true });
+      mockGraphqlQuery
+        .mockResolvedValueOnce({
+          getQuotationCart: cartIn('DE-EUR', 'FINALIZED'),
+        })
+        .mockResolvedValueOnce({
+          getQuotationCart: cartIn('DE-EUR', 'FINALIZED'),
+        });
+
+      await quotesService.finalizeQuote('draft-001', mockEvent);
+
+      expect(mockGraphqlMutation.mock.calls[0]![0]).toMatchObject({
+        queryAsString: 'query:quotes/finalize-quotation.graphql',
+        variables: { channelId: '1|se', marketId: 'DE|EUR' },
+      });
+    });
+
+    it('accepts a quotation with an external number in its market', async () => {
+      queueFinalizeRead({
+        channelId: '1',
+        marketId: 'DE-EUR',
+        externalReference: { number: '180' },
+      });
+      mockGraphqlMutation.mockResolvedValueOnce({ acceptQuotation: true });
+      mockGraphqlQuery
+        .mockResolvedValueOnce({
+          getQuotationCart: cartIn('DE-EUR', 'ACCEPTED'),
+        })
+        .mockResolvedValueOnce({
+          getQuotationCart: cartIn('DE-EUR', 'ACCEPTED'),
+        });
+
+      await quotesService.finalizeQuote('draft-001', mockEvent);
+
+      expect(mockGraphqlMutation).toHaveBeenCalledTimes(1);
+      expect(mockGraphqlMutation.mock.calls[0]![0]).toMatchObject({
+        queryAsString: 'query:quotes/accept-quotation.graphql',
+        variables: { channelId: '1|se', marketId: 'DE|EUR' },
+      });
     });
   });
 });

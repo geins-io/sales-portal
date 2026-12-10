@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   aliasOfMarket,
   isChannelMarketId,
+  otherQuotationMarket,
   quotationMarketId,
   resolveMarketId,
   toChannelMarkets,
@@ -322,6 +323,59 @@ describe('quotationMarketId', () => {
         channelId: '1',
         marketId: 'SE-SEK',
       }),
+    ).toBeNull();
+  });
+});
+
+describe('otherQuotationMarket', () => {
+  // `dk` is shared: Geins takes the alias as its first market, DK|SEK.
+  const markets = ['SE|SEK', 'DE|EUR', 'DK|SEK', 'DK|DKK'].map((id) =>
+    market(id),
+  );
+  const draft = (marketId: string) => ({ channelId: '1', marketId });
+
+  it.each([
+    ['its id', 'SE|SEK', 'SE-SEK'],
+    ['its alias', 'se', 'SE-SEK'],
+    ['a shared alias, whose first market it is', 'dk', 'DK-SEK'],
+  ])(
+    'answers null for a request naming the quotation market by %s',
+    (_case, requested, stored) => {
+      expect(
+        otherQuotationMarket(
+          markets,
+          { channelId: '1|se', marketId: requested },
+          draft(stored),
+        ),
+      ).toBeNull();
+    },
+  );
+
+  it.each([
+    ['another id', 'SE|SEK', 'DE-EUR', 'DE|EUR'],
+    ['another alias', 'se', 'DE-EUR', 'DE|EUR'],
+    ['a shared alias of another of its markets', 'dk', 'DK-DKK', 'DK|DKK'],
+    ['no market', undefined, 'DE-EUR', 'DE|EUR'],
+  ])(
+    'answers the quotation market for a request naming %s',
+    (_case, requested, stored, id) => {
+      expect(
+        otherQuotationMarket(
+          markets,
+          { channelId: '1|se', marketId: requested },
+          draft(stored),
+        ),
+      ).toBe(id);
+    },
+  );
+
+  it('answers null for a quotation this storefront cannot place', () => {
+    expect(
+      otherQuotationMarket(
+        markets,
+        { channelId: '1|se', marketId: 'se' },
+        { channelId: '2', marketId: 'DE-EUR' },
+      ),
     ).toBeNull();
   });
 });

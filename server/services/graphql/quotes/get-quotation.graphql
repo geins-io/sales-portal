@@ -1,5 +1,15 @@
-query getQuotationCart($quotationId: Guid!, $languageId: String) {
-  getQuotationCart(quotationId: $quotationId, languageId: $languageId) {
+query getQuotationCart(
+  $quotationId: Guid!
+  $channelId: String
+  $languageId: String
+  $marketId: String
+) {
+  getQuotationCart(
+    quotationId: $quotationId
+    channelId: $channelId
+    languageId: $languageId
+    marketId: $marketId
+  ) {
     id
     items {
       ...QuotationCartItem
