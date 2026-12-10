@@ -32,12 +32,23 @@ vi.mock('../../../../server/utils/rate-limiter', () => ({
   getClientIp: vi.fn().mockReturnValue('127.0.0.1'),
 }));
 
-// requireAuth reads cookies — must stay mocked
-const mockRequireAuth = vi.fn().mockResolvedValue({
-  authToken: 'test-auth-token',
-  refreshToken: 'test-refresh-token',
-});
-vi.mock('../../../../server/utils/auth', () => ({
+const NAME_CLAIM = 'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name';
+
+/** An unsigned JWT: the route only decodes the payload. */
+function tokenWith(payload: Record<string, unknown>): string {
+  const part = (value: object) =>
+    Buffer.from(JSON.stringify(value)).toString('base64url');
+  return `${part({ alg: 'none' })}.${part(payload)}.sig`;
+}
+
+const BUYER_TOKEN = tokenWith({ [NAME_CLAIM]: 'buyer@example.test' });
+
+// requireAuth reads cookies — must stay mocked; the token decoding stays real
+const mockRequireAuth = vi.fn();
+vi.mock('../../../../server/utils/auth', async (importOriginal) => ({
+  decodeJwtPayload: (
+    await importOriginal<typeof import('../../../../server/utils/auth')>()
+  ).decodeJwtPayload,
   requireAuth: (...args: unknown[]) => mockRequireAuth(...args),
 }));
 
@@ -62,7 +73,7 @@ describe('POST /api/user/change-password', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockRequireAuth.mockResolvedValue({
-      authToken: 'test-auth-token',
+      authToken: BUYER_TOKEN,
       refreshToken: 'test-refresh-token',
     });
     mockCheck.mockResolvedValue({ allowed: true, remaining: 4, resetTime: 0 });
@@ -82,11 +93,58 @@ describe('POST /api/user/change-password', () => {
 
     expect(mockRequireAuth).toHaveBeenCalledWith(mockEvent);
     expect(mockPasswordChange).toHaveBeenCalledWith(
-      { username: '', password: 'old123456', newPassword: 'new123456' },
+      {
+        username: 'buyer@example.test',
+        password: 'old123456',
+        newPassword: 'new123456',
+      },
       'test-refresh-token',
     );
     expect(result).toEqual({ success: true });
   });
+
+  it('sends the signed-in name, not a username in the body', async () => {
+    mockPasswordChange.mockResolvedValue({ succeeded: true });
+    vi.mocked(readValidatedBody).mockResolvedValue({
+      username: 'someone-else@example.test',
+      currentPassword: 'old123456',
+      newPassword: 'new123456',
+    });
+
+    const handler = (
+      await import('../../../../server/api/user/change-password.post')
+    ).default;
+    await handler(mockEvent);
+
+    expect(mockPasswordChange).toHaveBeenCalledWith(
+      expect.objectContaining({ username: 'buyer@example.test' }),
+      'test-refresh-token',
+    );
+  });
+
+  it.each([
+    ['carries no name claim', tokenWith({ MemberId: '42' })],
+    ['carries an empty name claim', tokenWith({ [NAME_CLAIM]: '' })],
+    [
+      'carries a name claim that is not a string',
+      tokenWith({ [NAME_CLAIM]: 42 }),
+    ],
+    ['is not a JWT', 'test-auth-token'],
+  ])(
+    'refuses without calling Geins when the token %s',
+    async (_case, authToken) => {
+      mockRequireAuth.mockResolvedValue({
+        authToken,
+        refreshToken: 'test-refresh-token',
+      });
+
+      const handler = (
+        await import('../../../../server/api/user/change-password.post')
+      ).default;
+      await expect(handler(mockEvent)).rejects.toThrow('BAD_REQUEST');
+      expect(mockPasswordChange).not.toHaveBeenCalled();
+    },
+  );
 
   it('throws RATE_LIMITED when rate limit exceeded', async () => {
     mockCheck.mockResolvedValueOnce({
