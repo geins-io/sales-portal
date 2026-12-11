@@ -1,8 +1,7 @@
 import { test, expect, type Page } from './fixtures';
 import { login, outOfScopeWithoutRep, repCredentials } from './helpers';
 import { apiGet } from './api-call';
-import { PORTAL, loadedOn, openCompany } from './sales-rep';
-import type { SalesRepCompaniesResponse } from '../../shared/types/sales-rep';
+import { PORTAL, loadedOn, workFor } from './sales-rep';
 
 /**
  * A rep working for a customer follows up its quotations but does not answer
@@ -17,23 +16,6 @@ const COMPANY = 'Sonora Lab AB';
 const ANSWERS = ['quote-withdraw', 'decline-btn', 'accept-btn'];
 
 test.use({ storageState: { cookies: [], origins: [] } });
-
-async function workFor(page: Page, name: string): Promise<void> {
-  const response = await apiGet(page.request, '/api/sales-rep/companies');
-  expect(response.ok(), '/api/sales-rep/companies did not answer 200').toBe(
-    true,
-  );
-  const { companies } = (await response.json()) as SalesRepCompaniesResponse;
-  const company = companies.find((c) => c.name === name);
-  expect(company, `${name} is not one of the rep's companies`).toBeDefined();
-  await openCompany(
-    page,
-    page
-      .getByTestId('sales-rep-picker')
-      .locator(`[data-company-id="${company!.id}"]`)
-      .first(),
-  );
-}
 
 /**
  * The id of the session company's first quotation in `status`; with
