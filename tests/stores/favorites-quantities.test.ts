@@ -3,7 +3,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { setActivePinia, createPinia } from 'pinia';
 import { nextTick } from 'vue';
 
-const KEY = 'saved-list-quantities';
+const OWNER = 'aaaaaaaaaaaaaaaa.1111111111111111';
+const KEY = `saved-list-quantities:${OWNER}`;
 
 type List = { id: string; name: string; items: string[] };
 
@@ -34,6 +35,7 @@ vi.mock('@geins/crm', () => ({
 }));
 
 const { useFavoritesStore } = await import('../../app/stores/favorites');
+const { useAuthStore } = await import('../../app/stores/auth');
 
 function stored(): unknown {
   const raw = localStorage.getItem(KEY);
@@ -44,6 +46,7 @@ describe('useFavoritesStore quantities', () => {
   beforeEach(() => {
     localStorage.clear();
     setActivePinia(createPinia());
+    useAuthStore().pageIdentity = OWNER;
     sessionLists = [
       { id: '__favorites__', name: 'Favorites', items: [] },
       { id: 'list-1', name: 'One', items: ['alpha', 'beta'] },
@@ -56,7 +59,7 @@ describe('useFavoritesStore quantities', () => {
     store.initialize();
 
     expect(store.getQuantity('list-1', 'alpha')).toBe(1);
-    expect(localStorage.getItem(KEY)).not.toContain('alpha');
+    expect(localStorage.getItem(KEY) ?? '').not.toContain('alpha');
   });
 
   it('persists a quantity per list and alias', async () => {
@@ -69,6 +72,15 @@ describe('useFavoritesStore quantities', () => {
     expect(store.getQuantity('list-1', 'alpha')).toBe(4);
     expect(store.getQuantity('list-2', 'alpha')).toBe(1);
     expect(stored()).toEqual({ 'list-1': { alpha: 4 } });
+
+    store.setQuantity('list-1', 'beta', 2);
+    store.setQuantity('list-2', 'alpha', 3);
+    store.setQuantity('list-1', 'alpha', 5);
+    await nextTick();
+    expect(stored()).toEqual({
+      'list-1': { beta: 2, alpha: 5 },
+      'list-2': { alpha: 3 },
+    });
   });
 
   it('stores nothing for a quantity of 1', async () => {
@@ -97,12 +109,17 @@ describe('useFavoritesStore quantities', () => {
   it('reads 1 for a stored value that is not a whole number >= 1', () => {
     localStorage.setItem(
       KEY,
-      JSON.stringify({ 'list-1': { alpha: 'x', beta: -2 } }),
+      JSON.stringify({
+        'list-1': { alpha: 'x', beta: -2 },
+        'list-2': { alpha: 2.5 },
+      }),
     );
     const store = useFavoritesStore();
+    store.initialize();
 
     expect(store.getQuantity('list-1', 'alpha')).toBe(1);
     expect(store.getQuantity('list-1', 'beta')).toBe(1);
+    expect(store.getQuantity('list-2', 'alpha')).toBe(1);
   });
 
   it('reads a quantity stored by an earlier page load', () => {

@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { setActivePinia, createPinia } from 'pinia';
 
@@ -32,10 +33,12 @@ vi.mock('@geins/crm', () => ({
 
 // Must import after mocks
 const { useFavoritesStore } = await import('../../app/stores/favorites');
+const { useAuthStore } = await import('../../app/stores/auth');
 
 describe('useFavoritesStore', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
+    useAuthStore().pageIdentity = 'aaaaaaaaaaaaaaaa.1111111111111111';
     vi.clearAllMocks();
     mockSession.favorites.items = [];
     mockSession.isFavorite.mockReturnValue(false);

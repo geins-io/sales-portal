@@ -1,25 +1,64 @@
-import { defineStore, skipHydrate } from 'pinia';
+import { defineStore } from 'pinia';
+import type { EffectScope, Ref } from 'vue';
 import { useStorage } from '@vueuse/core';
 import { ListsSession, FAVORITES_LIST_ID } from '@geins/crm';
 import type { ProductList } from '@geins/crm';
 import type { StorageInterface } from '@geins/core';
 import { LOCAL_STORAGE_KEYS } from '#shared/constants/storage';
+import { ANONYMOUS_PAGE_IDENTITY } from '#shared/utils/page-identity';
+import { useAuthStore } from '~/stores/auth';
 
-class LocalStorageAdapter implements StorageInterface {
+const { SAVED_LISTS, SAVED_LIST_QUANTITIES } = LOCAL_STORAGE_KEYS;
+
+/** List id, then product alias. */
+type Quantities = Record<string, Record<string, number>>;
+
+/** Each identity's own copy of a key; the bare key is the lists saved before owners. */
+function ownedKey(key: string, owner: string): string {
+  return `${key}:${owner}`;
+}
+
+/** The SDK's storage, under the owner's own keys. */
+class OwnedLocalStorage implements StorageInterface {
+  constructor(private readonly owner: string) {}
+
   get(key: string): string | undefined {
-    return localStorage.getItem(key) ?? undefined;
+    return localStorage.getItem(ownedKey(key, this.owner)) ?? undefined;
   }
 
   set(key: string, value: string): void {
-    localStorage.setItem(key, value);
+    localStorage.setItem(ownedKey(key, this.owner), value);
   }
 
   remove(key: string): void {
-    localStorage.removeItem(key);
+    localStorage.removeItem(ownedKey(key, this.owner));
+  }
+}
+
+/** The signed-in identity the page was rendered for; none for a visitor. */
+function ownerOf(pageIdentity: string | null): string | null {
+  return pageIdentity === ANONYMOUS_PAGE_IDENTITY ? null : pageIdentity;
+}
+
+/**
+ * Lists saved before they had an owner go once to the first buyer with none
+ * of its own. Never to a rep: they may hold several customers' lists.
+ */
+function adoptOwnerlessLists(owner: string): void {
+  const lists = localStorage.getItem(SAVED_LISTS);
+  if (lists === null) return;
+  if (localStorage.getItem(ownedKey(SAVED_LISTS, owner)) !== null) return;
+  localStorage.setItem(ownedKey(SAVED_LISTS, owner), lists);
+  localStorage.removeItem(SAVED_LISTS);
+  const quantities = localStorage.getItem(SAVED_LIST_QUANTITIES);
+  if (quantities !== null) {
+    localStorage.setItem(ownedKey(SAVED_LIST_QUANTITIES, owner), quantities);
+    localStorage.removeItem(SAVED_LIST_QUANTITIES);
   }
 }
 
 export const useFavoritesStore = defineStore('favorites', () => {
+  const authStore = useAuthStore();
   const items = ref<string[]>([]);
   const count = computed(() => items.value.length);
 
@@ -30,21 +69,58 @@ export const useFavoritesStore = defineStore('favorites', () => {
   const lists = ref<ProductList[]>([]);
   const favorites = ref<ProductList | null>(null);
 
-  // Only quantities other than 1 are stored; a missing entry reads as 1.
-  const quantities = useStorage<Record<string, Record<string, number>>>(
-    LOCAL_STORAGE_KEYS.SAVED_LIST_QUANTITIES,
-    {},
-  );
-
+  /** Whose lists the store shows and writes; none reads and writes nothing. */
+  let owner: string | null = null;
   let session: ListsSession | null = null;
 
+  // Only quantities other than 1 are stored; a missing entry reads as 1.
+  // One storage ref per owner, read the moment the owner is set: a ref that
+  // switched keys later would let a write land under the new owner's key.
+  const quantitiesStore = shallowRef<{ ref: Ref<Quantities> }>({
+    ref: ref({}),
+  });
+  const quantities = () => quantitiesStore.value.ref.value;
+  const storeQuantities = (next: Quantities) => {
+    quantitiesStore.value.ref.value = next;
+  };
+  let quantitiesScope: EffectScope | null = null;
+
   function getSession(): ListsSession | null {
-    if (import.meta.server) return null;
-    if (!session) {
-      session = new ListsSession({ storage: new LocalStorageAdapter() });
-    }
+    if (!session) setOwner(ownerOf(authStore.pageIdentity));
     return session;
   }
+
+  function setOwner(next: string | null) {
+    if (import.meta.server || next === owner) return;
+    if (next && !authStore.isSalesRep) adoptOwnerlessLists(next);
+    owner = next;
+    quantitiesScope?.stop();
+    quantitiesScope = null;
+    let stored = ref<Quantities>({});
+    if (next) {
+      quantitiesScope = effectScope(true);
+      stored =
+        quantitiesScope.run(() =>
+          useStorage<Quantities>(
+            ownedKey(SAVED_LIST_QUANTITIES, next),
+            {},
+            undefined,
+            { writeDefaults: false },
+          ),
+        ) ?? stored;
+    }
+    quantitiesStore.value = { ref: stored };
+    session = next
+      ? new ListsSession({ storage: new OwnedLocalStorage(next) })
+      : null;
+    syncFromSession();
+  }
+
+  // Register and sign-out change the identity without a page load.
+  watch(
+    () => authStore.pageIdentity,
+    (identity) => setOwner(ownerOf(identity)),
+  );
 
   function syncFromSession() {
     const s = getSession();
@@ -65,7 +141,7 @@ export const useFavoritesStore = defineStore('favorites', () => {
   function pruneQuantities(allLists: ProductList[]) {
     const kept: Record<string, Record<string, number>> = {};
     let changed = false;
-    for (const [listId, byAlias] of Object.entries(quantities.value ?? {})) {
+    for (const [listId, byAlias] of Object.entries(quantities())) {
       const list = allLists.find((l) => l.id === listId);
       const keptAliases: Record<string, number> = {};
       for (const [alias, qty] of Object.entries(byAlias ?? {})) {
@@ -75,7 +151,7 @@ export const useFavoritesStore = defineStore('favorites', () => {
       if (Object.keys(keptAliases).length > 0) kept[listId] = keptAliases;
       else changed = true;
     }
-    if (changed) quantities.value = kept;
+    if (changed) storeQuantities(kept);
   }
 
   function initialize() {
@@ -188,27 +264,30 @@ export const useFavoritesStore = defineStore('favorites', () => {
   }
 
   function getQuantity(listId: string, productId: string): number {
-    const qty = quantities.value?.[listId]?.[productId];
+    const qty = quantities()[listId]?.[productId];
     return typeof qty === 'number' && Number.isInteger(qty) && qty >= 1
       ? qty
       : 1;
   }
 
   function setQuantity(listId: string, productId: string, qty: number) {
+    if (!session) return;
     const value = Number.isFinite(qty) ? Math.max(1, Math.floor(qty)) : 1;
-    const siblings = Object.entries(quantities.value?.[listId] ?? {}).filter(
+    const siblings = Object.entries(quantities()[listId] ?? {}).filter(
       ([alias]) => alias !== productId,
     );
     const byAlias = Object.fromEntries(
       value === 1 ? siblings : [...siblings, [productId, value]],
     );
-    const otherLists = Object.entries(quantities.value ?? {}).filter(
+    const otherLists = Object.entries(quantities()).filter(
       ([id]) => id !== listId,
     );
-    quantities.value = Object.fromEntries(
-      Object.keys(byAlias).length > 0
-        ? [...otherLists, [listId, byAlias]]
-        : otherLists,
+    storeQuantities(
+      Object.fromEntries(
+        Object.keys(byAlias).length > 0
+          ? [...otherLists, [listId, byAlias]]
+          : otherLists,
+      ),
     );
   }
 
@@ -244,9 +323,6 @@ export const useFavoritesStore = defineStore('favorites', () => {
     count,
     lists,
     favorites,
-    // Returned as Pinia state, the SSR payload's empty object would overwrite
-    // the stored value on hydration and useStorage would persist that wipe.
-    quantities: skipHydrate(quantities),
     initialize,
     toggle,
     add,
