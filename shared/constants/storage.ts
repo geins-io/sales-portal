@@ -31,7 +31,9 @@ export type KvStorageKeys = typeof KV_STORAGE_KEYS;
 export const LOCAL_STORAGE_KEYS = {
   /** Prefix for per-tenant analytics consent flag */
   ANALYTICS_CONSENT_PREFIX: 'analytics-consent-',
-  /** Per-row quantities for saved lists, keyed by list id then product alias */
+  /** The Geins SDK's saved lists; each identity's under `<key>:<page identity>` */
+  SAVED_LISTS: 'geins-lists',
+  /** Per-row quantities for saved lists, keyed by list id then product alias; per identity as the lists */
   SAVED_LIST_QUANTITIES: 'saved-list-quantities',
 } as const;
 

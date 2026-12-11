@@ -16,16 +16,42 @@ The SDK already solves it. Same paradigm as Ralph and any other Geins
 client. If Geins ever ships a server-side lists API, the SDK
 abstraction lets us upgrade without changing consumer code.
 
+## Per identity
+
+Lists, favourites and quantities belong to who the page is for: a buyer, or
+a rep working for one company (the rep's own company and each customer are
+separate). Each identity's lists sit under its own keys,
+`geins-lists:<identity>` and `saved-list-quantities:<identity>`, where the
+identity is the page identity from `/api/auth/me` (`authStore.pageIdentity`):
+two hashes, of the person and of the company, with no email or id in clear.
+
+Why: the browser is shared by everyone who signs in to it. Without an owner,
+the next buyer on a shared computer, or a rep after switching customer, saw
+and could order from the previous identity's lists.
+
+- The store follows the page's identity, not the cookies. A tab rendered for
+  one identity keeps writing that identity's lists after another tab signs in
+  someone else.
+- A signed-out visitor, or a page whose identity is unknown, has no lists:
+  nothing is read or written. A visitor has no list UI anyway.
+- Sign-in and a rep's switch are full page loads. Register and sign-out
+  change the identity in place; the store watches it and reloads the lists.
+- Lists saved before they had an owner (the bare keys) go once to the first
+  buyer who signs in with no lists of its own. Never to a rep: a rep's old
+  lists may hold several customers'. They stay unshown under the bare keys.
+- The SDK's `favorites` getter writes an empty favourites list when it reads
+  none, so the store builds an SDK session only for a known owner.
+
 ## Trade-offs we accept
 
 - **No cross-device sync.** A list created on desktop doesn't appear
-  on the user's phone. For B2B use, this is arguably correct — different
+  on the user's phone. Lists are per identity, per browser. For B2B use, this is arguably correct — different
   employees of the same org have different scratchpads.
 - **localStorage limits.** Effectively unbounded for any reasonable
   list count. Lost when the user clears browser storage.
 - **Item metadata lives beside the list, not in it.** The SDK stores items
   as product alias strings only. The one thing we keep per item is a
-  quantity, under our own `saved-list-quantities` key
+  quantity, under our own `saved-list-quantities:<identity>` key
   (`{ [listId]: { [alias]: qty } }`), never inside the SDK's `geins-lists`
   format. Only quantities other than 1 are stored, so a missing entry —
   including every list saved before quantities existed — reads as 1. No
@@ -100,7 +126,7 @@ In Nuxt with Pinia, the factory runs on the client AFTER SSR but BEFORE Pinia re
 
 Canonical fix: a `*.client.ts` Nuxt plugin that calls the store's `initialize()` action. Plugins run after Pinia is fully hydrated, so reads from `localStorage` (or any client-only source) stick. See `app/plugins/favorites-init.client.ts` for the reference shape — apply the same pattern to any future client-storage-backed Pinia store.
 
-One exception: a VueUse `useStorage` ref reads `localStorage` at factory time on purpose. The saved-list quantities are one, and the store returns it through Pinia's `skipHydrate()`. Without it, the payload restore overwrites the ref with the server's empty object and `useStorage` writes that back, wiping every stored quantity on each page load.
+A VueUse `useStorage` ref returned as Pinia state has the same trap: the payload restore overwrites it with the server's empty object and `useStorage` writes that back. Return it through `skipHydrate()`, or keep it out of the returned state. The saved-list quantities do the latter: one `useStorage` ref per owner, made in its own effect scope when the owner is set, so a write can never land under another owner's key.
 
 ## Why this is NOT in the merchant API config layer
 
