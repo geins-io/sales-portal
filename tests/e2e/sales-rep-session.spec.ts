@@ -213,25 +213,45 @@ test.describe("Sales rep working for a customer's company", () => {
     await expect(page.getByTestId('wishlist-button')).toHaveCount(0);
   });
 
-  test("a rep working for a company is kept out of the company's organisation pages", async ({
+  test("a rep working for a company has the Orders and Quotations tabs and is kept out of the company's own pages", async ({
     page,
   }) => {
     await login(page, repCredentials.H);
     await settledOn(page, PICKER);
     const [company] = await companiesOf(page);
 
-    // No tab and no stat card lead there from the portal start.
+    // Two tabs; the start page itself has none.
     await workFor(page, company!);
-    await expect(page.getByTestId('portal-tabs')).toBeVisible();
+    const tabs = page.getByTestId('portal-tabs').getByRole('link');
+    await expect(tabs).toHaveCount(2);
+    expect(
+      await tabs.evaluateAll((links) =>
+        links.map((link) => link.getAttribute('href')),
+      ),
+    ).toEqual([`${PORTAL}/orders`, `${PORTAL}/quotations`]);
+
+    // No stat card leads to the organisation, and the welcome card has no
+    // favourites or account link.
     await expect(page.getByTestId('overview-stats')).toBeVisible();
     await expect(page.locator(`a[href^="${PORTAL}/organisation"]`)).toHaveCount(
       0,
     );
+    const welcome = page.getByTestId('portal-welcome');
+    await expect(
+      welcome.locator(
+        `a[href^="${PORTAL}/favorites"], a[href^="${PORTAL}/account"]`,
+      ),
+    ).toHaveCount(0);
 
     // A direct link lands on the portal start instead.
     for (const path of [
       `${PORTAL}/organisation/persons`,
       `${PORTAL}/organisation`,
+      `${PORTAL}/products`,
+      `${PORTAL}/lists`,
+      `${PORTAL}/saved-lists/1`,
+      `${PORTAL}/favorites`,
+      `${PORTAL}/account`,
     ]) {
       await page.goto(path);
       await settledOn(page, PORTAL);
