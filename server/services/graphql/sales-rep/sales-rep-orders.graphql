@@ -1,0 +1,14 @@
+query SalesRepOrders($companyId: ID!, $skip: Int, $take: Int) {
+  salesRepOrders(companyId: $companyId, skip: $skip, take: $take) {
+    count
+    orders {
+      id
+      publicId
+      createdAt
+      status
+      currency
+      sumExVat
+      sumIncVat
+    }
+  }
+}

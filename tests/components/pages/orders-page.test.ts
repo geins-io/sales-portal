@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ref, type Ref } from 'vue';
+import { createPinia, setActivePinia } from 'pinia';
+import { useAuthStore } from '../../../app/stores/auth';
 import { mountComponent } from '../../utils/component';
 
 // Mock useFetch — returns reactive refs
@@ -106,6 +108,7 @@ function pageButtons(wrapper: Wrapper) {
 
 describe('Orders page', () => {
   beforeEach(() => {
+    setActivePinia(createPinia());
     vi.useFakeTimers();
     useFetchMock.mockClear();
     mockData.value = null;
@@ -433,6 +436,61 @@ describe('Orders page', () => {
       expect(wrapper.find('[data-testid="orders-pagination"]').exists()).toBe(
         false,
       );
+    });
+  });
+  describe('for a rep in a customer session', () => {
+    const REP = {
+      id: '2',
+      name: 'Test Rep',
+      email: 'rep@example.com',
+      organization: { id: '2', name: 'Test Agent AB', type: 'AGENT' },
+      buysForOwnCompany: false,
+      sessionCompany: { id: '2', name: 'Sonora Lab AB', customerNumber: null },
+    };
+
+    beforeEach(() => {
+      useAuthStore().salesRep = REP;
+    });
+
+    it('offers no search and no "only mine": the list is their own', () => {
+      mockData.value = page(20, 25);
+      const wrapper = mountPage();
+
+      expect(wrapper.find('[data-testid="orders-search"]').exists()).toBe(
+        false,
+      );
+      expect(wrapper.find('[data-testid="orders-mine"]').exists()).toBe(false);
+    });
+
+    it('reads the list with its page only', async () => {
+      mockData.value = page(20, 25);
+      const wrapper = mountPage();
+
+      expect(listQuery()).toEqual({ skip: 0, take: 20 });
+      await wrapper.find('[data-testid="orders-next"]').trigger('click');
+      expect(listQuery()).toEqual({ skip: 20, take: 20 });
+    });
+
+    it('pages and counts by the count the server answered', () => {
+      mockData.value = page(20, 25);
+      const wrapper = mountPage();
+
+      expect(
+        wrapper.find('[data-testid="orders-showing-count"]').attributes(),
+      ).toMatchObject({ 'data-shown': '20', 'data-total': '25' });
+    });
+
+    it('keeps both for a rep at their own company, who buys there', () => {
+      useAuthStore().salesRep = {
+        ...REP,
+        buysForOwnCompany: true,
+        sessionCompany: null,
+      };
+      mockData.value = page(2, 2);
+      const wrapper = mountPage();
+
+      expect(wrapper.find('[data-testid="orders-search"]').exists()).toBe(true);
+      expect(wrapper.find('[data-testid="orders-mine"]').exists()).toBe(true);
     });
   });
 });

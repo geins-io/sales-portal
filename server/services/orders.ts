@@ -24,6 +24,8 @@ import { configurableCheck } from './configurator';
 import { lineConfiguration } from './line-configuration';
 import { amountWriter } from './amount';
 import { getCatalogueProducts } from './products';
+import { getSalesRep } from './sales-rep';
+import { salesRepClaimsOf } from '../utils/sales-rep';
 
 /**
  * Puts each row's configurable flag and its configuration, as the buyer reads
@@ -201,9 +203,9 @@ async function readOrderPage(
   queryFile: string,
   variables: Record<string, unknown>,
   event: H3Event,
+  requestContext: ReturnType<typeof buildRequestContext>,
 ): Promise<OrderListPage> {
   const sdk = await getTenantSDK(event);
-  const requestContext = buildRequestContext(event);
   const channel = getRequestChannelVariables(sdk, event);
   const [orderResult, company] = await Promise.all([
     wrapServiceCall(
@@ -250,18 +252,102 @@ async function readOrderPage(
   return { orders, total: page?.count ?? 0 };
 }
 
+/** A row of `salesRepOrders` as Geins answers it. */
+interface RawSalesRepOrder {
+  id?: number | null;
+  publicId?: string | null;
+  createdAt?: string | null;
+  status: string;
+  currency?: string | null;
+  sumExVat?: number | null;
+  sumIncVat?: number | null;
+}
+
+/**
+ * One page of the orders the rep placed for the company of the customer
+ * session `token`, in the list's shape. Every row is the rep's, so each
+ * names the rep.
+ */
+export async function listSalesRepOrders(
+  event: H3Event,
+  session: { token: string; companyId: string },
+  page: { skip: number; take: number },
+): Promise<OrderListPage> {
+  const { token, companyId } = session;
+  const sdk = await getTenantSDK(event);
+  const { languageId } = getRequestChannelVariables(sdk, event);
+  const [result, rep] = await Promise.all([
+    // The field takes no channel, language or market arguments.
+    wrapServiceCall(
+      () =>
+        sdk.core.graphql.query({
+          queryAsString: loadQuery('sales-rep/sales-rep-orders.graphql'),
+          variables: { companyId, skip: page.skip, take: page.take },
+          userToken: token,
+        }),
+      'order',
+      OrderError,
+    ),
+    getSalesRep(event, token).catch(() => null),
+  ]);
+  const raw = unwrapGraphQL(result) as {
+    count?: number | null;
+    orders?: RawSalesRepOrder[] | null;
+  } | null;
+  const placedBy = rep?.name || null;
+  const orders = (raw?.orders ?? []).map((order): OrderListItem => ({
+    ...withTotalWritten(
+      {
+        id: order.id,
+        publicId: order.publicId,
+        createdAt: order.createdAt,
+        status: order.status,
+        currency: order.currency,
+        orderTotal: {
+          sellingPriceIncVat: order.sumIncVat ?? undefined,
+          sellingPriceExVat: order.sumExVat ?? undefined,
+        },
+      },
+      languageId,
+    ),
+    placedBy,
+  }));
+  return { orders, total: raw?.count ?? 0 };
+}
+
 /**
  * One page of the order list, newest first as Geins sends it: the company's
- * orders, or with `mine` the buyer's own.
+ * orders, or with `mine` the buyer's own. A rep in a customer session gets
+ * only the orders they placed there, which Geins cannot search.
  */
 export function listOrders(
   query: ListOrdersInput,
   event: H3Event,
 ): Promise<OrderListPage> {
-  return readOrderPage('orders/order-list-page.graphql', query, event);
+  const requestContext = buildRequestContext(event);
+  const token = requestContext?.userToken;
+  const companyId = salesRepClaimsOf(token)?.sessionCompanyId;
+  if (token && companyId) {
+    return listSalesRepOrders(
+      event,
+      { token, companyId },
+      { skip: query.skip, take: query.take },
+    );
+  }
+  return readOrderPage(
+    'orders/order-list-page.graphql',
+    query,
+    event,
+    requestContext,
+  );
 }
 
 /** The start page's newest company orders and how many the company has. */
 export function getOrderOverview(event: H3Event): Promise<OrderListPage> {
-  return readOrderPage('orders/order-overview.graphql', {}, event);
+  return readOrderPage(
+    'orders/order-overview.graphql',
+    {},
+    event,
+    buildRequestContext(event),
+  );
 }

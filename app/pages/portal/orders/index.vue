@@ -10,6 +10,7 @@ import { Button } from '~/components/ui/button';
 import { Input } from '~/components/ui/input';
 import { Label } from '~/components/ui/label';
 import { Switch } from '~/components/ui/switch';
+import { useAuthStore } from '~/stores/auth';
 
 definePageMeta({
   middleware: ['auth', 'feature'],
@@ -17,6 +18,10 @@ definePageMeta({
 });
 
 const { t } = useI18n();
+// A rep in a customer session sees only their own orders, which Geins cannot
+// search: no search and no "only mine".
+const authStore = useAuthStore();
+const forRep = computed(() => authStore.inCustomerSession);
 
 const searchQuery = ref('');
 /** The search the rows were read with, once the typing has paused. */
@@ -81,7 +86,7 @@ const paginationSummary = usePaginationSummary(showingCount, total, 'orders');
             <p class="text-muted-foreground mt-1 text-sm">
               {{ t('portal.orders.subtitle') }}
             </p>
-            <div class="mt-3 flex items-center gap-2">
+            <div v-if="!forRep" class="mt-3 flex items-center gap-2">
               <Switch
                 id="orders-mine"
                 v-model="mineOnly"
@@ -94,6 +99,7 @@ const paginationSummary = usePaginationSummary(showingCount, total, 'orders');
           </div>
           <!-- Search -->
           <Input
+            v-if="!forRep"
             v-model="searchQuery"
             type="search"
             data-testid="orders-search"

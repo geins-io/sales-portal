@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { H3Event } from 'h3';
 import { OrderError } from '@geins/core';
 
@@ -72,6 +72,24 @@ vi.mock('../../../server/services/company', () => ({
     ],
   }),
 }));
+// A buyer's token carries no rep; a customer session's names the company.
+const REP_CLAIMS = { salesRepId: '2', buysForOwnCompany: false };
+const salesRepClaimsOf = vi.fn((token: string | undefined) => {
+  if (token === 'session-token') {
+    return { ...REP_CLAIMS, sessionCompanyId: '2' };
+  }
+  if (token === 'rep-buyer-token') {
+    return { ...REP_CLAIMS, buysForOwnCompany: true, sessionCompanyId: null };
+  }
+  return null;
+});
+vi.mock('../../../server/utils/sales-rep', () => ({
+  salesRepClaimsOf: (token: string | undefined) => salesRepClaimsOf(token),
+}));
+const getSalesRep = vi.fn();
+vi.mock('../../../server/services/sales-rep', () => ({
+  getSalesRep: (...args: unknown[]) => getSalesRep(...args),
+}));
 vi.mock('../../../server/services/graphql/unwrap', () => ({
   unwrapGraphQL: vi.fn((r: unknown) => {
     if (r === null || r === undefined) return r;
@@ -94,6 +112,8 @@ vi.stubGlobal('ErrorCode', {
   BAD_REQUEST: 'BAD_REQUEST',
   UNAUTHORIZED: 'UNAUTHORIZED',
 });
+
+const { buildRequestContext } = await import('../../../server/services/_sdk');
 
 let ordersService: typeof import('../../../server/services/orders');
 
@@ -814,6 +834,222 @@ describe('orders service', () => {
       const result = await ordersService.listOrders(query, mockEvent);
 
       expect(result.orders[0]!.placedBy).toBeNull();
+    });
+  });
+
+  describe('listOrders for a rep in a customer session', () => {
+    const query = { mine: false, skip: 0, take: 20 };
+
+    const repOrder = (overrides: Record<string, unknown> = {}) => ({
+      id: 1263,
+      publicId: 'pub-1263',
+      createdAt: '2026-12-10T15:53:16.273+01:00',
+      status: 'pending',
+      currency: 'SEK',
+      sumExVat: 2600,
+      sumIncVat: 3250,
+      customerOrderNumber: null,
+      companyId: '2',
+      companyName: 'Sonora Lab AB',
+      ...overrides,
+    });
+
+    beforeEach(() => {
+      vi.mocked(buildRequestContext).mockReturnValue({
+        languageId: 'sv-SE',
+        marketId: 'se',
+        userToken: 'session-token',
+      });
+      getSalesRep.mockResolvedValue({ id: '2', name: 'Test Rep' });
+    });
+
+    afterEach(() => {
+      vi.mocked(buildRequestContext).mockReturnValue({
+        languageId: 'sv-SE',
+        marketId: 'se',
+        userToken: 'test-user-token',
+      });
+    });
+
+    it("reads the rep's own orders for the session's company, with its skip and take, on the session's token", async () => {
+      mockGraphqlQuery.mockResolvedValueOnce({
+        salesRepOrders: { count: 10, orders: [] },
+      });
+
+      await ordersService.listOrders({ ...query, skip: 40 }, mockEvent);
+
+      // The field takes no channel, language or market.
+      expect(mockGraphqlQuery).toHaveBeenCalledTimes(1);
+      expect(mockGraphqlQuery).toHaveBeenCalledWith({
+        queryAsString: 'query:sales-rep/sales-rep-orders.graphql',
+        variables: { companyId: '2', skip: 40, take: 20 },
+        userToken: 'session-token',
+      });
+      expect(vi.mocked(wrapServiceCall).mock.calls[0]?.slice(1)).toEqual([
+        'order',
+        OrderError,
+      ]);
+    });
+
+    it('leaves out the search and mine: the list is always their own', async () => {
+      mockGraphqlQuery.mockResolvedValueOnce({
+        salesRepOrders: { count: 0, orders: [] },
+      });
+
+      await ordersService.listOrders(
+        { mine: true, search: '121', skip: 0, take: 20 },
+        mockEvent,
+      );
+
+      expect(mockGraphqlQuery.mock.calls[0]![0].variables).toEqual({
+        companyId: '2',
+        skip: 0,
+        take: 20,
+      });
+    });
+
+    it('answers the rows in the shape of the list, and the count of all their orders', async () => {
+      mockGraphqlQuery.mockResolvedValueOnce({
+        salesRepOrders: {
+          count: 10,
+          orders: [repOrder(), repOrder({ id: 1262, publicId: 'pub-1262' })],
+        },
+      });
+
+      const result = await ordersService.listOrders(query, mockEvent);
+
+      expect(result.total).toBe(10);
+      expect(result.orders[0]).toEqual({
+        id: 1263,
+        publicId: 'pub-1263',
+        createdAt: '2026-12-10T15:53:16.273+01:00',
+        status: 'pending',
+        currency: 'SEK',
+        placedBy: 'Test Rep',
+        orderTotal: {
+          sellingPriceIncVat: 3250,
+          sellingPriceIncVatFormatted: '3 250,00 kr',
+          sellingPriceExVat: 2600,
+          sellingPriceExVatFormatted: '2 600,00 kr',
+        },
+      });
+      expect(result.orders.map(({ publicId }) => publicId)).toEqual([
+        'pub-1263',
+        'pub-1262',
+      ]);
+    });
+
+    it("names the rep on every row, from the rep's profile", async () => {
+      mockGraphqlQuery.mockResolvedValueOnce({
+        salesRepOrders: { count: 1, orders: [repOrder()] },
+      });
+
+      await ordersService.listOrders(query, mockEvent);
+
+      expect(getSalesRep).toHaveBeenCalledWith(mockEvent, 'session-token');
+    });
+
+    it('shows no name when the profile cannot be read, and still the rows', async () => {
+      getSalesRep.mockRejectedValueOnce(new Error('down'));
+      mockGraphqlQuery.mockResolvedValueOnce({
+        salesRepOrders: { count: 1, orders: [repOrder()] },
+      });
+
+      const result = await ordersService.listOrders(query, mockEvent);
+
+      expect(
+        result.orders.map(({ id, placedBy }) => ({ id, placedBy })),
+      ).toEqual([{ id: 1263, placedBy: null }]);
+    });
+
+    it('shows no name when Geins answers no profile', async () => {
+      getSalesRep.mockResolvedValueOnce(null);
+      mockGraphqlQuery.mockResolvedValueOnce({
+        salesRepOrders: { count: 1, orders: [repOrder()] },
+      });
+
+      const result = await ordersService.listOrders(query, mockEvent);
+
+      expect(result.orders[0]!.placedBy).toBeNull();
+    });
+
+    it('leaves a total Geins answered none for empty', async () => {
+      mockGraphqlQuery.mockResolvedValueOnce({
+        salesRepOrders: {
+          count: 1,
+          orders: [repOrder({ sumExVat: null, sumIncVat: null })],
+        },
+      });
+
+      const result = await ordersService.listOrders(query, mockEvent);
+
+      expect(result.orders[0]!.orderTotal).toEqual({
+        sellingPriceIncVat: undefined,
+        sellingPriceIncVatFormatted: undefined,
+        sellingPriceExVat: undefined,
+        sellingPriceExVatFormatted: undefined,
+      });
+    });
+
+    it('answers no rows and a 0 when Geins answers no page', async () => {
+      mockGraphqlQuery.mockResolvedValueOnce({ salesRepOrders: null });
+
+      expect(await ordersService.listOrders(query, mockEvent)).toEqual({
+        orders: [],
+        total: 0,
+      });
+    });
+
+    it("reads the company's orders, as a buyer does, for a rep at their own company", async () => {
+      vi.mocked(buildRequestContext).mockReturnValue({
+        languageId: 'sv-SE',
+        marketId: 'se',
+        userToken: 'rep-buyer-token',
+      });
+      mockGraphqlQuery.mockResolvedValueOnce({
+        company: { count: 0, orders: [] },
+      });
+
+      await ordersService.listOrders(query, mockEvent);
+
+      expect(mockGraphqlQuery.mock.calls[0]![0].queryAsString).toBe(
+        'query:orders/order-list-page.graphql',
+      );
+      expect(getSalesRep).not.toHaveBeenCalled();
+    });
+
+    it("leaves the start page's overview to the company's orders", async () => {
+      mockGraphqlQuery.mockResolvedValueOnce({
+        companyOrders: { count: 0, orders: [] },
+      });
+
+      await ordersService.getOrderOverview(mockEvent);
+
+      expect(mockGraphqlQuery.mock.calls[0]![0].queryAsString).toBe(
+        'query:orders/order-overview.graphql',
+      );
+    });
+  });
+
+  describe('listSalesRepOrders', () => {
+    it("reads one page of the rep's own orders for the session it is given", async () => {
+      getSalesRep.mockResolvedValue({ id: '2', name: 'Test Rep' });
+      mockGraphqlQuery.mockResolvedValueOnce({
+        salesRepOrders: { count: 3, orders: [] },
+      });
+
+      const result = await ordersService.listSalesRepOrders(
+        mockEvent,
+        { token: 'other-session-token', companyId: '3' },
+        { skip: 0, take: 5 },
+      );
+
+      expect(mockGraphqlQuery).toHaveBeenCalledWith({
+        queryAsString: 'query:sales-rep/sales-rep-orders.graphql',
+        variables: { companyId: '3', skip: 0, take: 5 },
+        userToken: 'other-session-token',
+      });
+      expect(result).toEqual({ orders: [], total: 3 });
     });
   });
 
