@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { H3Event } from 'h3';
 import { makeRawQuotationCart } from '../../fixtures/quote';
 
@@ -36,6 +36,24 @@ vi.mock('../../../server/services/orders', () => ({
 const mockGetChannelMarkets = vi.fn();
 vi.mock('../../../server/utils/channel-markets', () => ({
   getChannelMarkets: (...args: unknown[]) => mockGetChannelMarkets(...args),
+}));
+
+// A rep in a customer session for company 42, and a rep who buys at its own.
+const salesRepClaimsOf = vi.fn((token: string | undefined) => {
+  if (token === 'rep-session-token') {
+    return {
+      salesRepId: '2',
+      buysForOwnCompany: false,
+      sessionCompanyId: '42',
+    };
+  }
+  if (token === 'rep-buyer-token') {
+    return { salesRepId: '3', buysForOwnCompany: true, sessionCompanyId: null };
+  }
+  return null;
+});
+vi.mock('../../../server/utils/sales-rep', () => ({
+  salesRepClaimsOf: (token: string | undefined) => salesRepClaimsOf(token),
 }));
 
 vi.mock('../../../server/services/graphql/loader', () => ({
@@ -547,6 +565,214 @@ describe('quotes service', () => {
         requests: 0,
         quotations: 0,
       });
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // A rep in a customer session lists only the quotations they made there
+  // -------------------------------------------------------------------------
+
+  /** The request carries this token, as the session cookie gives it. */
+  const signedInWith = async (userToken: string) => {
+    const sdk = await import('../../../server/services/_sdk');
+    vi.mocked(sdk.buildRequestContext).mockReturnValue({
+      languageId: 'sv-SE',
+      marketId: 'se',
+      userToken,
+    } as never);
+  };
+
+  /** One `salesRepQuotations` page as Geins answers it. */
+  const repPageOf = (carts: unknown[], count = carts.length) => ({
+    salesRepQuotations: { count, quotationCarts: carts },
+  });
+
+  describe('listSalesRepQuotes', () => {
+    afterEach(() => signedInWith('test-user-token'));
+
+    it("reads one page of the rep's quotations for the company, with the session token", async () => {
+      await signedInWith('rep-session-token');
+      mockGraphqlQuery.mockResolvedValueOnce(repPageOf([]));
+
+      await quotesService.listSalesRepQuotes(
+        '42',
+        {
+          tab: 'requests',
+          search: 'Varukorg',
+          createdFrom: '2026-11-12T00:00:00+01:00',
+          skip: 20,
+          take: 20,
+        },
+        mockEvent,
+      );
+
+      expect(mockGraphqlQuery).toHaveBeenCalledTimes(1);
+      expect(mockGraphqlQuery).toHaveBeenCalledWith({
+        queryAsString: 'query:sales-rep/sales-rep-quotation-page.graphql',
+        variables: {
+          companyId: '42',
+          filter: {
+            statuses: ['REQUESTED'],
+            search: 'Varukorg',
+            createdFrom: '2026-11-12T00:00:00+01:00',
+          },
+          skip: 20,
+          take: 20,
+          languageId: 'sv-SE',
+        },
+        userToken: 'rep-session-token',
+      });
+      expect(vi.mocked(wrapServiceCall).mock.calls.at(-1)?.[1]).toBe('quotes');
+    });
+
+    it('answers its rows as the list shows them, and the total Geins counted', async () => {
+      await signedInWith('rep-session-token');
+      mockGraphqlQuery.mockResolvedValueOnce(
+        repPageOf(
+          [
+            makeRawQuotationCart({
+              status: 'REQUESTED',
+              customer: null,
+              owner: { firstName: 'Rep', lastName: 'Two' },
+            }),
+          ],
+          7,
+        ),
+      );
+
+      const result = await quotesService.listSalesRepQuotes(
+        '42',
+        { tab: 'all', skip: 0, take: 20 },
+        mockEvent,
+      );
+
+      expect(result.total).toBe(7);
+      expect(result.quotes).toEqual([
+        expect.objectContaining({
+          id: 'cart-001',
+          quoteNumber: 'Q-20260101001',
+          status: 'requested',
+          ownerName: 'Rep Two',
+          customerName: '',
+          totalFormatted: kr('10 039,00 kr'),
+        }),
+      ]);
+    });
+
+    it('answers an empty page when Geins sends none', async () => {
+      await signedInWith('rep-session-token');
+      mockGraphqlQuery.mockResolvedValueOnce({ salesRepQuotations: null });
+
+      await expect(
+        quotesService.listSalesRepQuotes(
+          '42',
+          { tab: 'all', skip: 0, take: 20 },
+          mockEvent,
+        ),
+      ).resolves.toEqual({ quotes: [], total: 0 });
+    });
+
+    it('reads without a user token when the request carries none', async () => {
+      const sdk = await import('../../../server/services/_sdk');
+      vi.mocked(sdk.buildRequestContext).mockReturnValueOnce(
+        undefined as never,
+      );
+      mockGraphqlQuery.mockResolvedValueOnce(repPageOf([]));
+
+      await quotesService.listSalesRepQuotes(
+        '42',
+        { tab: 'all', skip: 0, take: 20 },
+        mockEvent,
+      );
+
+      expect(mockGraphqlQuery).toHaveBeenCalledWith(
+        expect.objectContaining({ userToken: undefined }),
+      );
+    });
+  });
+
+  describe('countSalesRepQuotes', () => {
+    afterEach(() => signedInWith('test-user-token'));
+
+    it("reads the four tab counts of the rep's quotations in one request", async () => {
+      await signedInWith('rep-session-token');
+      mockGraphqlQuery.mockResolvedValueOnce({
+        all: { count: 7 },
+        drafts: { count: 0 },
+        requests: { count: 6 },
+        quotations: { count: 1 },
+      });
+
+      const counts = await quotesService.countSalesRepQuotes('42', mockEvent);
+
+      expect(mockGraphqlQuery).toHaveBeenCalledTimes(1);
+      expect(mockGraphqlQuery).toHaveBeenCalledWith({
+        queryAsString: 'query:sales-rep/sales-rep-quotation-counts.graphql',
+        variables: {
+          companyId: '42',
+          drafts: ['REQUEST_DRAFT'],
+          requests: ['REQUESTED'],
+          quotations: QUOTATION_TAB,
+          languageId: 'sv-SE',
+        },
+        userToken: 'rep-session-token',
+      });
+      expect(counts).toEqual({ all: 7, drafts: 0, requests: 6, quotations: 1 });
+    });
+  });
+
+  describe('who the list reads for', () => {
+    afterEach(() => signedInWith('test-user-token'));
+
+    it('a rep in a customer session: the list and counts are their own for that company', async () => {
+      await signedInWith('rep-session-token');
+      mockGraphqlQuery
+        .mockResolvedValueOnce(repPageOf([makeRawQuotationCart()], 7))
+        .mockResolvedValueOnce({ all: { count: 7 }, drafts: { count: 0 } });
+
+      const page = await quotesService.listQuotes(
+        { tab: 'all', skip: 0, take: 20 },
+        mockEvent,
+      );
+      const counts = await quotesService.countQuotes(mockEvent);
+
+      const [list, count] = mockGraphqlQuery.mock.calls.map(([o]) => o);
+      expect(list.queryAsString).toBe(
+        'query:sales-rep/sales-rep-quotation-page.graphql',
+      );
+      expect(list.variables.companyId).toBe('42');
+      expect(count.queryAsString).toBe(
+        'query:sales-rep/sales-rep-quotation-counts.graphql',
+      );
+      expect(count.variables.companyId).toBe('42');
+      expect(page.total).toBe(7);
+      expect(counts.all).toBe(7);
+    });
+
+    it.each([
+      ['a buyer', 'test-user-token'],
+      ['a rep buying at its own company', 'rep-buyer-token'],
+    ])('%s: the company list, with no company asked for', async (_, token) => {
+      await signedInWith(token);
+      mockGraphqlQuery
+        .mockResolvedValueOnce(pageOf([]))
+        .mockResolvedValueOnce({ all: { count: 0 }, drafts: { count: 0 } });
+
+      await quotesService.listQuotes(
+        { tab: 'all', skip: 0, take: 20 },
+        mockEvent,
+      );
+      await quotesService.countQuotes(mockEvent);
+
+      const [list, count] = mockGraphqlQuery.mock.calls.map(([o]) => o);
+      expect(list.queryAsString).toBe(
+        'query:quotes/quotation-cart-page.graphql',
+      );
+      expect(count.queryAsString).toBe(
+        'query:quotes/quotation-cart-counts.graphql',
+      );
+      expect(list.variables).not.toHaveProperty('companyId');
+      expect(count.variables).not.toHaveProperty('companyId');
     });
   });
 

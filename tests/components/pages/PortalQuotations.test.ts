@@ -667,6 +667,36 @@ describe('PortalQuotations page', () => {
         expect(header(wrapper)).toContain('portal.quotations.our_reference');
         expect(row(wrapper)).toContain('Sam Seller');
       });
+
+      describe('an empty cell', () => {
+        const cells = (wrapper: Wrapper) =>
+          wrapper
+            .findAll('[data-testid="quotation-person"]')
+            .map((cell) => cell.text());
+
+        it('shows a rep "—" for a quotation with no customer, on both layouts', () => {
+          mockData.value = {
+            quotes: [makeQuote({ ownerName: 'Sam Seller', customerName: '' })],
+            total: 1,
+          };
+          useAuthStore().salesRep = rep({ sessionCompany: COMPANY });
+
+          expect(cells(mountPage())).toEqual(['—', '—']);
+        });
+
+        it('shows a buyer "—" for a quotation with no owner, on both layouts', () => {
+          mockData.value = {
+            quotes: [makeQuote({ ownerName: '', customerName: 'Jane Doe' })],
+            total: 1,
+          };
+
+          expect(cells(mountPage())).toEqual(['—', '—']);
+        });
+
+        it('shows the name itself when there is one', () => {
+          expect(cells(mountPage())).toEqual(['Sam Seller', 'Sam Seller']);
+        });
+      });
     });
 
     it('formats the created date using the current i18n locale (not hardcoded sv-SE)', () => {

@@ -1,0 +1,39 @@
+query SalesRepQuotationCounts(
+  $companyId: ID!
+  $drafts: [QuotationStatus!]
+  $requests: [QuotationStatus!]
+  $quotations: [QuotationStatus!]
+  $languageId: String
+) {
+  all: salesRepQuotations(
+    companyId: $companyId
+    take: 1
+    languageId: $languageId
+  ) {
+    count
+  }
+  drafts: salesRepQuotations(
+    companyId: $companyId
+    filter: { statuses: $drafts }
+    take: 1
+    languageId: $languageId
+  ) {
+    count
+  }
+  requests: salesRepQuotations(
+    companyId: $companyId
+    filter: { statuses: $requests }
+    take: 1
+    languageId: $languageId
+  ) {
+    count
+  }
+  quotations: salesRepQuotations(
+    companyId: $companyId
+    filter: { statuses: $quotations }
+    take: 1
+    languageId: $languageId
+  ) {
+    count
+  }
+}

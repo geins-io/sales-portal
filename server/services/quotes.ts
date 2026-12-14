@@ -40,6 +40,7 @@ import { loadQuery } from './graphql/loader';
 import { unwrapGraphQL } from './graphql/unwrap';
 import { getChannelMarkets } from '../utils/channel-markets';
 import { otherQuotationMarket } from '../utils/market-id';
+import { salesRepClaimsOf } from '../utils/sales-rep';
 
 // ---------------------------------------------------------------------------
 // GraphQL response types (raw Geins API shapes)
@@ -610,35 +611,53 @@ const TAB_STATUSES: Record<QuoteListFilter, string[] | undefined> = {
   ],
 };
 
-/** One `quotationCarts` answer, as far as the list's queries select it. */
+/**
+ * One `quotationCarts` or `salesRepQuotations` answer, as far as the list's
+ * queries select it: both answer a `QuotationCartsResult`.
+ */
 interface RawQuotationCartsPage {
   count?: number | null;
   quotationCarts?: RawQuotationCart[] | null;
 }
 
 /**
- * A `quotationCarts` read as the signed-in buyer. Geins scopes quotations by
- * the user token and languageId only: Studio stores channelId as "1" while the
+ * A quotation read as the request's user. Geins scopes quotations by the user
+ * token and languageId only: Studio stores channelId as "1" while the
  * request's channel is "1|se", and passing it hides the buyer's quotations.
  */
 async function readQuotationCarts(
   queryFile: string,
   variables: Record<string, unknown>,
   event: H3Event,
+  { userToken } = { userToken: buildRequestContext(event)?.userToken },
 ): Promise<{ data: unknown; languageId: string }> {
   const sdk = await getTenantSDK(event);
-  const requestContext = buildRequestContext(event);
   const { languageId } = getRequestChannelVariables(sdk, event);
   const result = await wrapServiceCall(
     () =>
       sdk.core.graphql.query({
         queryAsString: loadQuery(queryFile),
         variables: { ...variables, languageId },
-        userToken: requestContext?.userToken,
+        userToken,
       }),
     'quotes',
   );
   return { data: unwrapGraphQL(result), languageId };
+}
+
+/**
+ * The request's token, and the company when it is a rep's customer session.
+ * A rep buying at its own company reads as a buyer.
+ */
+function quoteReaderOf(event: H3Event): {
+  userToken: string | undefined;
+  repCompanyId: string | null;
+} {
+  const userToken = buildRequestContext(event)?.userToken;
+  return {
+    userToken,
+    repCompanyId: salesRepClaimsOf(userToken)?.sessionCompanyId ?? null,
+  };
 }
 
 export interface QuoteListQuery {
@@ -650,18 +669,21 @@ export interface QuoteListQuery {
   take: number;
 }
 
-/** One page of the buyer's quotations, newest first as Geins sends them. */
-export async function listQuotes(
+async function readQuotePage(
+  queryFile: string,
+  variables: Record<string, unknown>,
   query: QuoteListQuery,
   event: H3Event,
+  reader?: { userToken: string | undefined },
 ): Promise<QuoteListPage> {
   const { tab, skip, take, ...rest } = query;
   // A filter left undefined is no filter: JSON leaves it out.
   const filter = { statuses: TAB_STATUSES[tab], ...rest };
   const { data, languageId } = await readQuotationCarts(
-    'quotes/quotation-cart-page.graphql',
-    { filter, skip, take },
+    queryFile,
+    { ...variables, filter, skip, take },
     event,
+    reader,
   );
   const page = data as RawQuotationCartsPage | null;
   const choice = numberChoice(event);
@@ -673,16 +695,57 @@ export async function listQuotes(
   };
 }
 
-/** How many quotations each tab holds, in one request. */
-export async function countQuotes(event: H3Event): Promise<QuoteListCounts> {
+/**
+ * One page of the list, newest first as Geins sends it: the buyer's
+ * quotations, or in a rep's customer session only the rep's own there.
+ */
+export function listQuotes(
+  query: QuoteListQuery,
+  event: H3Event,
+): Promise<QuoteListPage> {
+  const reader = quoteReaderOf(event);
+  if (reader.repCompanyId) {
+    return listSalesRepQuotes(reader.repCompanyId, query, event);
+  }
+  return readQuotePage(
+    'quotes/quotation-cart-page.graphql',
+    {},
+    query,
+    event,
+    reader,
+  );
+}
+
+/** One page of the quotations the rep in this customer session made for the company. */
+export function listSalesRepQuotes(
+  companyId: string,
+  query: QuoteListQuery,
+  event: H3Event,
+): Promise<QuoteListPage> {
+  return readQuotePage(
+    'sales-rep/sales-rep-quotation-page.graphql',
+    { companyId },
+    query,
+    event,
+  );
+}
+
+async function readQuoteCounts(
+  queryFile: string,
+  variables: Record<string, unknown>,
+  event: H3Event,
+  reader?: { userToken: string | undefined },
+): Promise<QuoteListCounts> {
   const { data } = await readQuotationCarts(
-    'quotes/quotation-cart-counts.graphql',
+    queryFile,
     {
+      ...variables,
       drafts: TAB_STATUSES.drafts,
       requests: TAB_STATUSES.requests,
       quotations: TAB_STATUSES.quotations,
     },
     event,
+    reader,
   );
   const parts = (data ?? {}) as Partial<
     Record<QuoteListFilter, RawQuotationCartsPage | null>
@@ -694,6 +757,32 @@ export async function countQuotes(event: H3Event): Promise<QuoteListCounts> {
     requests: count('requests'),
     quotations: count('quotations'),
   };
+}
+
+/** How many quotations each tab of the list holds, in one request. */
+export function countQuotes(event: H3Event): Promise<QuoteListCounts> {
+  const reader = quoteReaderOf(event);
+  if (reader.repCompanyId) {
+    return countSalesRepQuotes(reader.repCompanyId, event);
+  }
+  return readQuoteCounts(
+    'quotes/quotation-cart-counts.graphql',
+    {},
+    event,
+    reader,
+  );
+}
+
+/** How many quotations the rep in this customer session made for the company, per tab. */
+export function countSalesRepQuotes(
+  companyId: string,
+  event: H3Event,
+): Promise<QuoteListCounts> {
+  return readQuoteCounts(
+    'sales-rep/sales-rep-quotation-counts.graphql',
+    { companyId },
+    event,
+  );
 }
 
 /** The start page's pending quotations: the newest five, the count, every end date. */
