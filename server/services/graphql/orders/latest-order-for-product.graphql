@@ -11,6 +11,9 @@ query getCompanyOrdersForLatestOrderOfProduct(
     id
     publicId
     createdAt
+    sales {
+      repId
+    }
     cart {
       items {
         product {
