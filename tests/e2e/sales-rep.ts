@@ -1,5 +1,7 @@
 import { expect, type Locator, type Page, type Response } from './fixtures';
+import { apiGet } from './api-call';
 import { waitForHydration } from './helpers';
+import type { SalesRepCompaniesResponse } from '../../shared/types/sales-rep';
 
 /** What more than one sales-rep spec hands a rep over to a customer with. */
 
@@ -40,6 +42,24 @@ export async function openCompany(
   expect(started.ok(), 'the session did not start').toBe(true);
   await loadedOn(page, path);
   return started;
+}
+
+/** Opens the rep's company `name` on the picker the page is on. */
+export async function workFor(page: Page, name: string): Promise<void> {
+  const response = await apiGet(page.request, '/api/sales-rep/companies');
+  expect(response.ok(), '/api/sales-rep/companies did not answer 200').toBe(
+    true,
+  );
+  const { companies } = (await response.json()) as SalesRepCompaniesResponse;
+  const company = companies.find((c) => c.name === name);
+  expect(company, `${name} is not one of the rep's companies`).toBeDefined();
+  await openCompany(
+    page,
+    page
+      .getByTestId('sales-rep-picker')
+      .locator(`[data-company-id="${company!.id}"]`)
+      .first(),
+  );
 }
 
 /** The request that goes to work at a rep's own company. */
