@@ -1338,6 +1338,18 @@
       "contact_none": "Ingen kontaktperson",
       "contact_hint": "Ordrebekreftelsen går til kontaktpersonen, med kopi til deg ({email}). Uten kontaktperson går den bare til deg."
     },
+    "quote_request": {
+      "notice": "Du sender en tilbudsforespørsel for {name}",
+      "notice_body": "Det legges ingen ordre. Dette er en forespørsel om pris og vilkår, som forhandleren går gjennom.",
+      "sender_title": "Avsender",
+      "sent_by": "Sendes av",
+      "contact_placeholder": "Velg kontaktperson",
+      "contact_hint": "Svaret på tilbudet går til kontaktpersonen, med kopi til deg ({email}).",
+      "contact_required": "Velg en kontaktperson hos kunden.",
+      "contact_failed": "Kontaktpersonen kunne ikke lagres. Prøv igjen.",
+      "no_buyers": "{name} har ingen aktiv kjøper å oppgi som kontaktperson. Forespørselen kan ikke sendes før forhandleren har lagt til en.",
+      "send_for": "Send forespørsel for {name}"
+    },
     "confirmation": {
       "placed_by": "Lagt inn av {rep}, {organisation}, for {customer}.",
       "sent_to_contact": "Ordrebekreftelsen er sendt til {name}, med kopi til deg.",

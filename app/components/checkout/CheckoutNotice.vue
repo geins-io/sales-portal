@@ -19,7 +19,7 @@ defineProps<{
     </div>
     <div class="min-w-0 flex-1">
       <p class="text-sm font-semibold">
-        {{ title }}
+        {{ title }}<slot name="title-aside" />
       </p>
       <p v-if="body" class="text-foreground/58 mt-0.5 text-sm">
         {{ body }}

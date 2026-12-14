@@ -218,6 +218,26 @@ export const useQuotesStore = defineStore('quotes', () => {
     }
   }
 
+  /**
+   * Name a rep's contact person on a request draft. Geins reprices the lines
+   * for the contact; the answer is the draft as it will be sent. Null when it
+   * was not saved.
+   */
+  async function setQuoteRequestContact(
+    id: string,
+    contactId: string,
+  ): Promise<Quote | null> {
+    try {
+      const data = await $fetch<{ quote: Quote }>(`/api/quotes/${id}/request`, {
+        method: 'PATCH',
+        body: { contactId },
+      });
+      return data.quote;
+    } catch {
+      return null;
+    }
+  }
+
   /** The page that owns `scope` is gone or shows another product. */
   function forgetAdd(scope: string) {
     if (lastAdd.value?.scope === scope) lastAdd.value = null;
@@ -265,6 +285,7 @@ export const useQuotesStore = defineStore('quotes', () => {
     rejectQuote,
     finalizeQuote,
     sendQuoteRequest,
+    setQuoteRequestContact,
     updateDraft,
     deleteDraft,
     reset,

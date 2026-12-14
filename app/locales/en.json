@@ -1338,6 +1338,18 @@
       "contact_none": "No contact person",
       "contact_hint": "The order confirmation goes to the contact person, with a copy to you ({email}). Without one, it goes to you alone."
     },
+    "quote_request": {
+      "notice": "You are sending a quote request for {name}",
+      "notice_body": "No order is placed. This is a request for price and terms, which the merchant reviews.",
+      "sender_title": "Sender",
+      "sent_by": "Sent by",
+      "contact_placeholder": "Choose a contact person",
+      "contact_hint": "The answer to the quote goes to the contact person, with a copy to you ({email}).",
+      "contact_required": "Choose a contact person at the customer.",
+      "contact_failed": "The contact person could not be saved. Try again.",
+      "no_buyers": "{name} has no active buyer to name as contact person. The request cannot be sent until the merchant has added one.",
+      "send_for": "Send request for {name}"
+    },
     "confirmation": {
       "placed_by": "Placed by {rep}, {organisation}, for {customer}.",
       "sent_to_contact": "The order confirmation has been sent to {name}, with a copy to you.",

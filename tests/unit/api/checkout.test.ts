@@ -560,7 +560,7 @@ describe('Checkout API routes', () => {
         expect(error?.code).toBe('ORDER_FAILED');
         expect(mockCreateOrder).not.toHaveBeenCalled();
         expect(mockLoggerWarn).toHaveBeenCalledWith(
-          'Company read before a contact order failed',
+          'Company read before naming a contact failed',
           { error: 'down' },
         );
       });

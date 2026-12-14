@@ -161,4 +161,103 @@ describe('CheckoutSalesRepOrderer', () => {
       ).toBe('true');
     });
   });
+
+  // The sender of a quotation request: the contact is required there.
+  describe('as the sender of a quotation request', () => {
+    const mountSender = (props: Record<string, unknown> = {}) =>
+      mountOrderer({ kind: 'request', ...props });
+
+    it('names the rep as the one sending the request', () => {
+      const wrapper = mountSender();
+
+      expect(wrapper.find('[data-testid="checkout-card-header"]').text()).toBe(
+        'sales_rep.quote_request.sender_title',
+      );
+      const placedBy = wrapper.find(
+        '[data-testid="checkout-sales-rep-placed-by"]',
+      );
+      expect(placedBy.findAll('p').map((p) => p.text())).toEqual([
+        'sales_rep.quote_request.sent_by',
+        'Rita Rep',
+        'sales_rep.checkout.rep_at(Test Agent AB)',
+        'rita@agent.example',
+      ]);
+    });
+
+    it("offers only the company's active buyers, with no 'no contact' choice", () => {
+      const items = mountSender().findAll('[data-testid="select-item"]');
+
+      expect(items.map((i) => [i.attributes('data-value'), i.text()])).toEqual([
+        ['anna@company.example', 'Anna Andersson'],
+        ['noname@company.example', 'noname@company.example'],
+      ]);
+    });
+
+    it('asks for a contact before one is chosen', () => {
+      const wrapper = mountSender();
+
+      expect(wrapper.find('[data-testid="select-value"]').text()).toBe(
+        'sales_rep.quote_request.contact_placeholder',
+      );
+      expect(
+        wrapper.find('[data-testid="select"]').attributes('data-value'),
+      ).toBeUndefined();
+    });
+
+    it('names the chosen contact in the field', () => {
+      expect(
+        mountSender({ contactId: 'anna@company.example' })
+          .find('[data-testid="select-value"]')
+          .text(),
+      ).toBe('Anna Andersson');
+    });
+
+    it("emits the chosen buyer's id", async () => {
+      const wrapper = mountSender();
+
+      wrapper
+        .findComponent(stubs.Select)
+        .vm.$emit('update:modelValue', 'anna@company.example');
+
+      expect(wrapper.emitted('update:contactId')).toEqual([
+        ['anna@company.example'],
+      ]);
+    });
+
+    it("tells where the answer goes, with the rep's email, and nothing about no contact", () => {
+      const text = mountSender().text();
+
+      expect(text).toContain(
+        'sales_rep.quote_request.contact_hint(rita@agent.example)',
+      );
+      expect(text).not.toContain('sales_rep.checkout.contact_hint');
+    });
+
+    it('shows the error it is given under the field, and none without one', () => {
+      expect(
+        mountSender({ error: 'Choose one' })
+          .find('[data-testid="checkout-sales-rep-contact-error"]')
+          .text(),
+      ).toBe('Choose one');
+      expect(
+        mountSender()
+          .find('[data-testid="checkout-sales-rep-contact-error"]')
+          .exists(),
+      ).toBe(false);
+    });
+
+    it('says why it cannot be sent when the company has no active buyer', () => {
+      const wrapper = mountSender({
+        buyers: [buyer({ active: false })],
+      });
+
+      expect(wrapper.find('[data-testid="select"]').exists()).toBe(false);
+      expect(
+        wrapper.find('[data-testid="checkout-sales-rep-no-buyers"]').text(),
+      ).toBe('sales_rep.quote_request.no_buyers(Acme AB)');
+      expect(wrapper.text()).not.toContain(
+        'sales_rep.quote_request.contact_hint',
+      );
+    });
+  });
 });

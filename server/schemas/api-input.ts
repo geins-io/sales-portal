@@ -438,6 +438,8 @@ export const UpdateQuoteRequestSchema = z.object({
   customerOrderNumber: z.string().trim().max(30).optional(),
   // Geins' own limit, the same as the checkout's goods label.
   goodsLabel: z.string().trim().max(500).optional(),
+  // A company buyer's id is their email; only a rep's customer session names one.
+  contactId: z.email().max(254).optional(),
 });
 export type UpdateQuoteRequestInput = z.infer<typeof UpdateQuoteRequestSchema>;
 

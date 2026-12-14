@@ -46,6 +46,12 @@ vi.mock('../../../server/services/quote-thread', () => ({
   deleteQuoteMessage: (...args: unknown[]) => mockDeleteQuoteMessage(...args),
 }));
 
+const mockGetCompany = vi.fn();
+vi.mock('../../../server/services/company', () => ({
+  getCompany: (...args: unknown[]) => mockGetCompany(...args),
+}));
+vi.stubGlobal('logger', { warn: vi.fn(), error: vi.fn(), info: vi.fn() });
+
 const mockGetCart = vi.fn();
 vi.mock('../../../server/services/cart', () => ({
   getCart: (...args: unknown[]) => mockGetCart(...args),
@@ -68,7 +74,11 @@ vi.stubGlobal('sessionTokenOrRefuse', stubSessionToken);
 const mockRequireAuth = vi.fn();
 vi.stubGlobal('requireAuth', mockRequireAuth);
 // The real feature-access helper imports it from the module.
-vi.mock('../../../server/utils/auth', () => ({
+// The real token reader: a rep's session is told from its claims.
+vi.mock('../../../server/utils/auth', async (importOriginal) => ({
+  decodeJwtPayload: (
+    await importOriginal<typeof import('../../../server/utils/auth')>()
+  ).decodeJwtPayload,
   requireAuth: (...args: unknown[]) => mockRequireAuth(...args),
   optionalAuth: vi.fn(),
 }));
@@ -118,6 +128,8 @@ vi.stubGlobal('ErrorCode', {
   NOT_FOUND: 'NOT_FOUND',
   BAD_REQUEST: 'BAD_REQUEST',
   EMPTY_CART: 'EMPTY_CART',
+  EXTERNAL_API_ERROR: 'EXTERNAL_API_ERROR',
+  QUOTE_CONTACT_REFUSED: 'QUOTE_CONTACT_REFUSED',
 });
 vi.stubGlobal('setHeader', vi.fn());
 const getQueryMock = vi.fn();
@@ -222,6 +234,30 @@ function conversationEvent(
   event.context.params = params;
   return event;
 }
+
+/** A rep's customer session token for company 2, as Geins issues it. */
+const REP_SESSION = (() => {
+  const part = (value: object) =>
+    Buffer.from(JSON.stringify(value)).toString('base64url');
+  return `${part({ alg: 'HS256' })}.${part({
+    SalesRepId: '2',
+    MemberId: '2',
+    CustomerType: '2',
+    SalesRepSession: 'True',
+  })}.signature`;
+})();
+
+/** A company buyer as `getCompany` answers it; the id is the email. */
+const companyBuyer = (id: string, active = true) => ({
+  id,
+  internalId: '1',
+  firstName: 'Anna',
+  lastName: 'Andersson',
+  phone: null,
+  companyId: '2',
+  active,
+  restrictToDedicatedPriceLists: false,
+});
 
 // ---------------------------------------------------------------------------
 // Tests
@@ -1780,6 +1816,109 @@ describe('Quote API Routes', () => {
           withId,
         );
       });
+
+      describe("a rep's contact person", () => {
+        beforeEach(() => {
+          stubSessionToken.mockReturnValue(REP_SESSION);
+          mockGetCompany.mockResolvedValue({
+            buyers: [
+              companyBuyer('Anna@Company.example'),
+              companyBuyer('old@company.example', false),
+            ],
+          });
+        });
+        afterEach(() => stubSessionToken.mockReturnValue('auth-token-abc'));
+
+        it("passes an active buyer of the session's company on as the contact", async () => {
+          readBodyMock.mockReturnValue({ contactId: 'anna@company.example' });
+
+          await (
+            await load('update')
+          )(withId);
+
+          expect(mockUpdateQuoteRequest).toHaveBeenCalledWith(
+            'draft-001',
+            { contactId: 'anna@company.example' },
+            withId,
+          );
+        });
+
+        it.each([
+          ['an inactive buyer', 'old@company.example'],
+          ['someone who is no buyer of the company', 'other@elsewhere.example'],
+        ])(
+          'refuses %s with its own code, without asking Geins',
+          async (_who, contactId) => {
+            readBodyMock.mockReturnValue({ contactId });
+
+            await expect((await load('update'))(withId)).rejects.toMatchObject({
+              statusCode: 400,
+              code: 'QUOTE_CONTACT_REFUSED',
+            });
+            expect(mockUpdateQuoteRequest).not.toHaveBeenCalled();
+          },
+        );
+
+        it('refuses the contact when the company cannot be read', async () => {
+          mockGetCompany.mockRejectedValue(new Error('Geins is down'));
+          readBodyMock.mockReturnValue({ contactId: 'anna@company.example' });
+
+          await expect((await load('update'))(withId)).rejects.toMatchObject({
+            code: 'EXTERNAL_API_ERROR',
+          });
+          expect(mockUpdateQuoteRequest).not.toHaveBeenCalled();
+        });
+
+        // A buyer deactivated between our check and Geins' own.
+        it("answers Geins' own refusal as the generic error it is", async () => {
+          const refused = Object.assign(new Error('Error communicating'), {
+            statusCode: 502,
+            code: 'EXTERNAL_API_ERROR',
+          });
+          mockUpdateQuoteRequest.mockRejectedValueOnce(refused);
+          readBodyMock.mockReturnValue({ contactId: 'anna@company.example' });
+
+          await expect((await load('update'))(withId)).rejects.toBe(refused);
+        });
+
+        it('reads no company for an update without a contact', async () => {
+          readBodyMock.mockReturnValue({ comment: 'Leverans till lager B' });
+
+          await (
+            await load('update')
+          )(withId);
+
+          expect(mockGetCompany).not.toHaveBeenCalled();
+        });
+
+        it('refuses a contact that is not an email', async () => {
+          readBodyMock.mockReturnValue({ contactId: 'Anna Andersson' });
+
+          await expect((await load('update'))(withId)).rejects.toThrow();
+          expect(mockUpdateQuoteRequest).not.toHaveBeenCalled();
+        });
+      });
+
+      it("leaves a buyer's contact out, unread", async () => {
+        mockGetCompany.mockResolvedValue({
+          buyers: [companyBuyer('anna@company.example')],
+        });
+        readBodyMock.mockReturnValue({
+          comment: 'Hej',
+          contactId: 'anna@company.example',
+        });
+
+        await (
+          await load('update')
+        )(withId);
+
+        expect(mockUpdateQuoteRequest).toHaveBeenCalledWith(
+          'draft-001',
+          { comment: 'Hej' },
+          withId,
+        );
+        expect(mockGetCompany).not.toHaveBeenCalled();
+      });
     });
 
     describe('POST /api/quotes/[id]/release', () => {
@@ -1797,6 +1936,62 @@ describe('Quote API Routes', () => {
         );
         expect(readBodyMock).not.toHaveBeenCalled();
         expect(result).toEqual({ quote: { ...draft, status: 'requested' } });
+      });
+
+      it("reads no draft for a buyer's send", async () => {
+        mockReleaseQuoteRequest.mockResolvedValue(draft);
+
+        await (
+          await load('release')
+        )(withId);
+
+        expect(mockGetQuote).not.toHaveBeenCalled();
+      });
+
+      describe("a rep's send", () => {
+        beforeEach(() => {
+          stubSessionToken.mockReturnValue(REP_SESSION);
+          mockReleaseQuoteRequest.mockResolvedValue({
+            ...draft,
+            status: 'requested',
+          });
+        });
+        afterEach(() => stubSessionToken.mockReturnValue('auth-token-abc'));
+
+        it('sends a draft that names a contact', async () => {
+          mockGetQuote.mockResolvedValue({
+            ...draft,
+            customer: { id: 'anna@company.example' },
+          });
+
+          await (
+            await load('release')
+          )(withId);
+
+          expect(mockGetQuote).toHaveBeenCalledWith('draft-001', withId);
+          expect(mockReleaseQuoteRequest).toHaveBeenCalledWith(
+            'draft-001',
+            withId,
+          );
+        });
+
+        it.each([
+          ['no customer', undefined],
+          ['a customer with no id', {}],
+        ])(
+          'refuses a draft with %s, without sending it',
+          async (_what, customer) => {
+            mockGetQuote.mockResolvedValue({ ...draft, customer });
+
+            await expect((await load('release'))(withId)).rejects.toMatchObject(
+              {
+                statusCode: 400,
+                code: 'QUOTE_CONTACT_REFUSED',
+              },
+            );
+            expect(mockReleaseQuoteRequest).not.toHaveBeenCalled();
+          },
+        );
       });
     });
   });
