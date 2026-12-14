@@ -141,7 +141,7 @@ const personHeading = computed(() =>
   ),
 );
 const personOf = (quote: QuoteListItem) =>
-  authStore.inCustomerSession ? quote.customerName : quote.ownerName;
+  (authStore.inCustomerSession ? quote.customerName : quote.ownerName) || '—';
 
 const editableDraft = (quote: QuoteListItem) =>
   quote.status === 'request_draft' && canRequestQuotes();
@@ -382,7 +382,7 @@ function formatDate(dateStr: string): string {
                     }}</span></span
                   >
                 </div>
-                <div>{{ personOf(quote) }}</div>
+                <div data-testid="quotation-person">{{ personOf(quote) }}</div>
               </div>
             </NuxtLink>
             <div
@@ -467,7 +467,9 @@ function formatDate(dateStr: string): string {
                 <td data-testid="quotation-created" class="py-3 pr-4">
                   {{ formatDate(quote.createdAt) }}
                 </td>
-                <td class="py-3 pr-4">{{ personOf(quote) }}</td>
+                <td data-testid="quotation-person" class="py-3 pr-4">
+                  {{ personOf(quote) }}
+                </td>
                 <td class="py-3 pr-4 text-right whitespace-nowrap">
                   <span data-testid="quotation-total" class="tabular-nums">{{
                     totalOf(quote)

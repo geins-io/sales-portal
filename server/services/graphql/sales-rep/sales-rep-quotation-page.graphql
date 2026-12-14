@@ -1,0 +1,20 @@
+query SalesRepQuotationPage(
+  $companyId: ID!
+  $filter: QuotationCartsFilter
+  $skip: Int
+  $take: Int
+  $languageId: String
+) {
+  salesRepQuotations(
+    companyId: $companyId
+    filter: $filter
+    skip: $skip
+    take: $take
+    languageId: $languageId
+  ) {
+    count
+    quotationCarts {
+      ...QuotationListRow
+    }
+  }
+}
