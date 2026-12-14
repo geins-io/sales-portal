@@ -79,6 +79,16 @@ describe('customerSessionMayOpen', () => {
     '/se/sv/portal/organisation/persons',
     '/fi/en/portal/organisation/persons/',
     '/se/sv/portal/organisation?tab=1',
+    '/portal/products',
+    '/se/sv/portal/products/',
+    '/se/sv/portal/lists',
+    '/fi/en/portal/lists/',
+    '/se/sv/portal/saved-lists/42',
+    '/se/sv/portal/saved-lists',
+    '/se/sv/portal/favorites',
+    '/se/sv/portal/favorites?sort=name',
+    '/portal/account',
+    '/se/sv/portal/account/',
   ])('closes %s to a rep in a customer session', (path) => {
     expect(customerSessionMayOpen(path)).toBe(false);
   });
@@ -95,6 +105,15 @@ describe('customerSessionMayOpen', () => {
     '/se/sv/portal/organisations',
     '/se/sv/portal/organisation-settings',
     '/se/sv/organisation',
+    '/se/sv/portal/products-archive',
+    '/se/sv/portal/listsx',
+    '/se/sv/portal/favorites-old',
+    '/se/sv/portal/accounts',
+    // The password-reset area at the root is not the customer's account page.
+    '/se/sv/account',
+    '/se/sv/account/reset-password',
+    '/se/sv/portal/orders/1',
+    '/se/sv/portal/quotations/7/request',
   ])('keeps %s open to a rep in a customer session', (path) => {
     expect(customerSessionMayOpen(path)).toBe(true);
   });

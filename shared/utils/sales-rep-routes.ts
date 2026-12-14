@@ -10,11 +10,19 @@ export const SALES_REP_OPEN_PATH = '/sales-rep/open';
 export const CUSTOMER_SESSION_START_PATH = '/portal';
 
 /**
- * The customer's organisation pages, with every page under them. A rep works
- * for the customer but is not part of its organisation. Without the
- * `/{market}/{locale}` prefix.
+ * Portal pages closed to a rep working for a customer, each with every page
+ * under it. A rep is not part of the customer's organisation, keeps no lists
+ * or favourites for it, and the account is the customer's own: the rep's
+ * portal is orders and quotations. Without the `/{market}/{locale}` prefix.
  */
-const CUSTOMER_ORGANISATION_PATH = '/portal/organisation';
+const CUSTOMER_SESSION_CLOSED_PATHS: readonly string[] = [
+  '/portal/organisation',
+  '/portal/products',
+  '/portal/lists',
+  '/portal/saved-lists',
+  '/portal/favorites',
+  '/portal/account',
+];
 
 /**
  * The only pages a rep who buys for no company may open before a customer is
@@ -48,8 +56,7 @@ export function isSalesRepStepPath(path: string): boolean {
 /** False for a page closed to a rep working in a customer session. */
 export function customerSessionMayOpen(path: string): boolean {
   const bare = barePath(path);
-  return (
-    bare !== CUSTOMER_ORGANISATION_PATH &&
-    !bare.startsWith(`${CUSTOMER_ORGANISATION_PATH}/`)
+  return !CUSTOMER_SESSION_CLOSED_PATHS.some(
+    (closed) => bare === closed || bare.startsWith(`${closed}/`),
   );
 }

@@ -3,9 +3,19 @@ import { z } from 'zod';
 import { Input } from '~/components/ui/input';
 import { Label } from '~/components/ui/label';
 import type { AddressInputType } from '#shared/types/commerce';
+import { customerSessionMayOpen } from '#shared/utils/sales-rep-routes';
+import { useAuthStore } from '~/stores/auth';
 
 const { t } = useI18n();
 const { localePath } = useLocaleMarket();
+const authStore = useAuthStore();
+
+const ACCOUNT_PATH = '/portal/account';
+// The company details are the customer's own: a rep working for it has no
+// way to the account page.
+const showAccountLink = computed(
+  () => !authStore.inCustomerSession || customerSessionMayOpen(ACCOUNT_PATH),
+);
 
 type AddressFieldName = Extract<keyof AddressInputType, string>;
 
@@ -297,7 +307,8 @@ defineExpose({ validate });
         {{ props.modelValue.mobile }}
       </p>
       <NuxtLink
-        :to="localePath('/portal/account')"
+        v-if="showAccountLink"
+        :to="localePath(ACCOUNT_PATH)"
         data-testid="address-change-link"
         class="text-primary mt-2 inline-block text-sm underline"
       >
