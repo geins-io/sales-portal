@@ -62,11 +62,15 @@ vi.mock('~/stores/cart', () => ({
 const mockToggle = vi.fn();
 const mockIsFavorite = vi.fn(() => false);
 const mockIsAuthenticated = ref(true);
+const mockInCustomerSession = ref(false);
 
 vi.mock('~/stores/auth', () => ({
   useAuthStore: () => ({
     get isAuthenticated() {
       return mockIsAuthenticated.value;
+    },
+    get inCustomerSession() {
+      return mockInCustomerSession.value;
     },
   }),
 }));
@@ -485,6 +489,55 @@ describe('ProductCard', () => {
       const button = wrapper.find('[data-testid="wishlist-button"]');
       expect(button.attributes('data-favorited')).toBe('false');
     });
+  });
+
+  // A rep working for a customer keeps no lists or favourites, so no card
+  // offers the star or its list dialog. A rep at its own company is a buyer.
+  describe('the star per reader', () => {
+    beforeEach(() => {
+      setFeatures({ wishlist: { enabled: true } });
+    });
+
+    afterEach(() => {
+      setFeatures({});
+      mockInCustomerSession.value = false;
+    });
+
+    const mountCard = (variant: 'grid' | 'list') =>
+      mountComponent(ProductCard, {
+        props: { product: makeProduct(), variant },
+        global: { stubs },
+      });
+
+    it.each(['grid', 'list'] as const)(
+      'offers a buyer the star and its dialog in the %s layout',
+      (variant) => {
+        const wrapper = mountCard(variant);
+
+        expect(wrapper.find('[data-testid="wishlist-button"]').exists()).toBe(
+          true,
+        );
+        expect(
+          wrapper.findComponent({ name: 'AddToListDialog' }).exists(),
+        ).toBe(true);
+      },
+    );
+
+    it.each(['grid', 'list'] as const)(
+      'offers a rep in a customer session neither in the %s layout',
+      (variant) => {
+        mockInCustomerSession.value = true;
+
+        const wrapper = mountCard(variant);
+
+        expect(wrapper.find('[data-testid="wishlist-button"]').exists()).toBe(
+          false,
+        );
+        expect(
+          wrapper.findComponent({ name: 'AddToListDialog' }).exists(),
+        ).toBe(false);
+      },
+    );
   });
 
   describe('feature flags', () => {

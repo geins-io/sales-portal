@@ -202,6 +202,11 @@ const isFavorited = computed(() =>
   product.value ? favoritesStore.isFavorite(product.value.alias) : false,
 );
 
+// A rep working for a customer keeps no lists or favourites.
+const offersLists = computed(
+  () => authStore.isAuthenticated && !authStore.inCustomerSession,
+);
+
 const showListPicker = ref(false);
 
 function openListPicker() {
@@ -782,7 +787,7 @@ useProductSeo({
               <span>{{ $t('product.download_data_sheet') }}</span>
             </button>
             <button
-              v-if="hasFeature('wishlist') && authStore.isAuthenticated"
+              v-if="hasFeature('wishlist') && offersLists"
               type="button"
               class="hover:text-foreground flex items-center gap-2 py-2.5 text-left text-[13px] transition-colors"
               :class="isFavorited ? 'text-foreground' : 'text-muted-foreground'"
@@ -803,7 +808,7 @@ useProductSeo({
               </span>
             </button>
             <button
-              v-if="authStore.isAuthenticated"
+              v-if="offersLists"
               type="button"
               class="text-muted-foreground hover:text-foreground flex items-center gap-2 py-2.5 text-left text-[13px] transition-colors"
               data-testid="pdp-add-to-lists"
@@ -877,7 +882,7 @@ useProductSeo({
       </section>
 
       <AddToListDialog
-        v-if="product"
+        v-if="product && offersLists"
         v-model:open="showListPicker"
         :product-alias="product.alias"
       />

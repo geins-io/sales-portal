@@ -86,6 +86,7 @@ vi.mock('~/stores/cart', () => ({
 }));
 
 const mockIsAuthenticated = ref(true);
+const mockInCustomerSession = ref(false);
 const mockIsFavorite = vi.fn(() => false);
 const mockToggleFavorite = vi.fn();
 
@@ -95,6 +96,9 @@ vi.mock('~/stores/auth', () => ({
   useAuthStore: () => ({
     get isAuthenticated() {
       return mockIsAuthenticated.value;
+    },
+    get inCustomerSession() {
+      return mockInCustomerSession.value;
     },
     openSheet: mockOpenSheet,
   }),
@@ -1904,6 +1908,66 @@ describe('ProductDetails', () => {
 
       expect(button.attributes('data-favorited')).toBe('false');
       expect(button.get('[data-name="star"]').attributes('fill')).toBe('none');
+    });
+  });
+
+  // A rep working for a customer keeps no lists or favourites, so the page
+  // offers nowhere to save to. A rep at its own company is a buyer there.
+  describe('favourite and list controls per reader', () => {
+    let originalFeatures: PublicTenantConfig['features'];
+
+    beforeEach(() => {
+      const { tenant } = useTenant();
+      assert.isDefined(tenant.value);
+      originalFeatures = tenant.value.features;
+      tenant.value.features = {
+        ...originalFeatures,
+        wishlist: { enabled: true },
+      };
+      mockIsAuthenticated.value = true;
+    });
+
+    afterEach(() => {
+      const { tenant } = useTenant();
+      assert.isDefined(tenant.value);
+      tenant.value.features = originalFeatures;
+      mockInCustomerSession.value = false;
+    });
+
+    async function mountForReader() {
+      const product = makeProduct();
+      return mountProductDetails({ product, alias: product.alias });
+    }
+
+    it('offers a buyer the favourite, the lists and their dialog', async () => {
+      const wrapper = await mountForReader();
+
+      expect(wrapper.find('[data-testid="pdp-save-favourite"]').exists()).toBe(
+        true,
+      );
+      expect(wrapper.find('[data-testid="pdp-add-to-lists"]').exists()).toBe(
+        true,
+      );
+      expect(wrapper.findComponent({ name: 'AddToListDialog' }).exists()).toBe(
+        true,
+      );
+    });
+
+    it('offers a rep in a customer session neither, and no dialog', async () => {
+      mockInCustomerSession.value = true;
+
+      const wrapper = await mountForReader();
+
+      expect(wrapper.find('[data-testid="pdp-save-favourite"]').exists()).toBe(
+        false,
+      );
+      expect(wrapper.find('[data-testid="pdp-add-to-lists"]').exists()).toBe(
+        false,
+      );
+      expect(wrapper.findComponent({ name: 'AddToListDialog' }).exists()).toBe(
+        false,
+      );
+      expect(wrapper.find('[data-testid="pdp-print"]').exists()).toBe(true);
     });
   });
 
