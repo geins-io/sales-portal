@@ -192,6 +192,27 @@ test.describe("Sales rep working for a customer's company", () => {
     await expect(page.getByTestId('sales-rep-picker')).toBeVisible();
   });
 
+  test('a rep working for a company is offered no list or favourite', async ({
+    page,
+  }) => {
+    await login(page, repCredentials.H);
+    await settledOn(page, PICKER);
+    const [company] = await companiesOf(page);
+    await workFor(page, company!);
+
+    // The page redirects to its canonical URL, under its category.
+    await page.goto(`/se/sv/p/${PRICED}`);
+    await settledOn(page, `/${PRICED}`);
+    await expect(page.getByTestId('pdp-print')).toBeVisible();
+    await expect(page.getByTestId('pdp-add-to-lists')).toHaveCount(0);
+    await expect(page.getByTestId('pdp-save-favourite')).toHaveCount(0);
+
+    await page.goto('/se/sv/products');
+    await settledOn(page, '/se/sv/products');
+    await expect(page.getByTestId('product-card').first()).toBeVisible();
+    await expect(page.getByTestId('wishlist-button')).toHaveCount(0);
+  });
+
   test("a rep working for a company is kept out of the company's organisation pages", async ({
     page,
   }) => {
