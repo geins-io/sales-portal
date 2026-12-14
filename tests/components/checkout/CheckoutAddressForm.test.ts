@@ -1,6 +1,8 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
+import { createPinia, setActivePinia } from 'pinia';
 import { mountComponent } from '../../utils/component';
 import CheckoutAddressForm from '../../../app/components/checkout/CheckoutAddressForm.vue';
+import { useAuthStore } from '../../../app/stores/auth';
 
 const stubs = {
   Label: { template: '<label><slot /></label>', props: ['for'] },
@@ -69,6 +71,10 @@ const FULL_ADDRESS = {
 };
 
 describe('CheckoutAddressForm', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+  });
+
   it('renders all address fields', () => {
     const wrapper = mountForm();
     for (const field of ALL_FIELDS) {
@@ -259,6 +265,25 @@ describe('CheckoutAddressForm', () => {
       const link = wrapper.find('[data-testid="address-change-link"]');
       // localePath mock prepends /se/en
       expect(link.attributes('href')).toBe('/se/en/portal/account');
+    });
+
+    it('when readonly=true, a rep working for a customer gets no link to the account page', () => {
+      useAuthStore().salesRep = {
+        id: '2',
+        name: 'Test Rep',
+        email: 'rep@example.com',
+        organization: { id: '2', name: 'Test Agent AB', type: 'AGENT' },
+        buysForOwnCompany: false,
+        sessionCompany: { id: '3', name: 'Example AB', customerNumber: null },
+      };
+      const wrapper = mountForm({
+        readonly: true,
+        modelValue: FULL_ADDRESS,
+      });
+      expect(wrapper.find('[data-testid="address-change-link"]').exists()).toBe(
+        false,
+      );
+      expect(wrapper.text()).toContain('Acme Corp');
     });
 
     it('when readonly=true with partial address data, gracefully handles missing fields', () => {

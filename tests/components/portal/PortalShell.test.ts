@@ -231,25 +231,61 @@ describe('PortalShell', () => {
         global: { stubs },
       });
 
-    it('sees no organisation tab while working for a customer', () => {
-      mockCanAccess.mockReturnValue(true);
+    const workForCustomer = () => {
       useAuthStore().salesRep = {
         ...REP,
         sessionCompany: { id: '3', name: 'Example AB', customerNumber: null },
       };
+    };
+    const tabLabels = (wrapper: ReturnType<typeof mountShell>) =>
+      wrapper.findAll('[data-testid="portal-tabs"] a').map((a) => a.text());
 
-      const text = mountShell().text();
+    it('has only the Orders and Quotations tabs while working for a customer', () => {
+      mockCanAccess.mockReturnValue(true);
+      workForCustomer();
 
-      expect(text).not.toContain('portal.tabs.organisation');
-      expect(text).toContain('portal.tabs.overview');
-      expect(text).toContain('portal.tabs.orders');
-      expect(text).toContain('portal.tabs.products');
+      expect(tabLabels(mountShell())).toEqual([
+        'portal.tabs.orders',
+        'portal.tabs.quotations',
+      ]);
     });
 
-    it('keeps the organisation tab when buying for its own company', () => {
+    it('still follows the features for its two tabs', () => {
+      mockCanAccess.mockImplementation((feature) => feature !== 'quotes');
+      workForCustomer();
+
+      expect(tabLabels(mountShell())).toEqual(['portal.tabs.orders']);
+    });
+
+    it('has no favourites or account link while working for a customer', () => {
+      enableWishlistFeature();
+      workForCustomer();
+
+      const wrapper = mountShell();
+      const welcome = wrapper.find('[data-testid="portal-welcome"]');
+
+      expect(welcome.text()).not.toContain('portal.quick_links.favorites');
+      expect(welcome.text()).not.toContain('portal.quick_links.account');
+      expect(welcome.text()).toContain('portal.quick_links.logout');
+    });
+
+    it('keeps every tab and quick link when buying for its own company', () => {
+      mockCanAccess.mockReturnValue(true);
+      enableWishlistFeature();
       useAuthStore().salesRep = { ...REP, buysForOwnCompany: true };
 
-      expect(mountShell().text()).toContain('portal.tabs.organisation');
+      const wrapper = mountShell();
+
+      expect(tabLabels(wrapper)).toEqual([
+        'portal.tabs.overview',
+        'portal.tabs.orders',
+        'portal.tabs.quotations',
+        'portal.tabs.products',
+        'portal.tabs.lists',
+        'portal.tabs.organisation',
+      ]);
+      expect(wrapper.text()).toContain('portal.quick_links.favorites');
+      expect(wrapper.text()).toContain('portal.quick_links.account');
     });
   });
 

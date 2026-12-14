@@ -11,15 +11,15 @@ import { loadedOn, openCompany, openOwnCompany } from './sales-rep';
 import { PAGE_TIMEOUT } from './portal-shared';
 
 /**
- * Saved lists belong to who the page is for: a buyer, or a rep for one
- * company. In one browser, a rep who also buys (`I`) sees its own company's
- * lists only there, a customer's only in that customer's session, and the
- * next buyer to sign in sees neither.
+ * Saved lists belong to who the page is for. In one browser, a rep who also
+ * buys (`I`) keeps its own company's lists there, has no lists page while it
+ * works for a customer, and the next buyer to sign in does not see them.
  */
 
 const LISTS = '/se/sv/portal/lists';
 const PICKER = '/se/sv/sales-rep/choose-customer';
 const START = '/se/sv/';
+const PORTAL = '/se/sv/portal';
 const CUSTOMER = 'Example Industri AB';
 
 // One fresh browser: the lists live in its storage.
@@ -86,7 +86,6 @@ test.describe('Saved lists in one browser, per identity', () => {
     test.slow();
     const stamp = Date.now();
     const ownList = `Own company ${stamp}`;
-    const customerList = `Customer ${stamp}`;
 
     await login(page, repCredentials.I);
     await loadedOn(page, PICKER);
@@ -94,28 +93,24 @@ test.describe('Saved lists in one browser, per identity', () => {
     await createList(page, ownList);
     expect(named(await listNames(page), ownList)).toBe(true);
 
-    // The same person for a customer is another identity.
+    // Working for a customer, the rep keeps no lists: the page is closed.
     const panel = await openSwitchPanel(page, isMobile);
     await openCompany(
       page,
       panel.locator('button[data-company-id]', { hasText: CUSTOMER }).first(),
     );
-    expect(named(await listNames(page), ownList)).toBe(false);
-    await createList(page, customerList);
+    await page.goto(LISTS);
+    await loadedOn(page, PORTAL);
 
-    // Back at the own company: its own list, not the customer's.
+    // Back at the own company, its list is still there.
     await page.getByTestId('sales-rep-switch').click();
     await openOwnCompany(page, page.getByTestId('sales-rep-switch-panel'));
-    const atOwn = await listNames(page);
-    expect(named(atOwn, ownList)).toBe(true);
-    expect(named(atOwn, customerList)).toBe(false);
+    expect(named(await listNames(page), ownList)).toBe(true);
 
-    // The next buyer in this browser sees neither.
+    // The next buyer in this browser does not see it.
     await signOut(page, isMobile);
     await login(page);
-    const buyers = await listNames(page);
-    expect(named(buyers, ownList)).toBe(false);
-    expect(named(buyers, customerList)).toBe(false);
+    expect(named(await listNames(page), ownList)).toBe(false);
   });
 });
 

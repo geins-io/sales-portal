@@ -14,7 +14,10 @@ import {
 import type { GeinsUserType } from '@geins/types';
 import type { ContentAreaType } from '#shared/types/cms';
 import { CMS_SLOTS } from '#shared/types/cms-slots';
-import { customerSessionMayOpen } from '#shared/utils/sales-rep-routes';
+import {
+  CUSTOMER_SESSION_START_PATH,
+  customerSessionMayOpen,
+} from '#shared/utils/sales-rep-routes';
 import { useAuthStore } from '~/stores/auth';
 import { useFavoritesStore } from '~/stores/favorites';
 
@@ -113,12 +116,19 @@ const tabs: PortalTab[] = [
   },
 ];
 
-// A rep working for a customer sees no tab to a page closed to it.
+// A rep working for a customer sees no link to a page closed to it.
+function mayOpen(path: string): boolean {
+  return !authStore.inCustomerSession || customerSessionMayOpen(path);
+}
+
+// The start page stays open to the rep, as where a closed page lands, but has
+// no tab: the rep's tabs are Orders and Quotations.
 const visibleTabs = computed(() =>
   tabs.filter(
     (tab) =>
       (!tab.feature || canAccess(tab.feature)) &&
-      (!authStore.inCustomerSession || customerSessionMayOpen(tab.to)),
+      mayOpen(tab.to) &&
+      !(authStore.inCustomerSession && tab.to === CUSTOMER_SESSION_START_PATH),
   ),
 );
 
@@ -175,7 +185,7 @@ function isActiveTab(tab: PortalTab): boolean {
           class="border-border flex flex-col items-start gap-3 text-sm sm:border-l sm:pl-6"
         >
           <NuxtLink
-            v-if="hasFeature('wishlist')"
+            v-if="hasFeature('wishlist') && mayOpen('/portal/favorites')"
             :to="localePath('/portal/favorites')"
             class="text-primary hover:text-primary/80 flex items-center gap-2"
           >
@@ -191,6 +201,7 @@ function isActiveTab(tab: PortalTab): boolean {
             </span>
           </NuxtLink>
           <NuxtLink
+            v-if="mayOpen('/portal/account')"
             :to="localePath('/portal/account')"
             class="text-primary hover:text-primary/80 flex items-center gap-2"
           >
