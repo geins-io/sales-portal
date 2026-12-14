@@ -25,10 +25,12 @@ function companyOrdersSelection(file: string): string {
 // Each reader asks Geins for exactly what it shows: a field here that no
 // reader uses fails the test.
 describe('the purchased-product documents', () => {
-  it('the product page reads the order and the product id of each line', () => {
+  it('the product page reads the order, its rep and the product id of each line', () => {
     expect(
       companyOrdersSelection('orders/latest-order-for-product.graphql'),
-    ).toBe('id publicId createdAt cart { items { product { productId } } }');
+    ).toBe(
+      'id publicId createdAt sales { repId } cart { items { product { productId } } }',
+    );
   });
 
   it('the start page reads what its cards, count and most-bought name need', () => {

@@ -1468,11 +1468,115 @@ describe('getLatestOrderForProduct', () => {
     ).toBeNull();
   });
 
+  /** An order of product 42 with the rep attribution Geins records on it. */
+  const byRep = (
+    id: number,
+    createdAt: string,
+    sales: { repId?: number | string | null } | null,
+  ) => ({ ...order(id, createdAt, [42]), sales });
+
   it('answers null when the company has no orders', async () => {
     mockGraphqlQuery.mockResolvedValueOnce({ getCompanyOrders: null });
 
     expect(
       await purchasedProducts.getLatestOrderForProduct(mockEvent, 42),
     ).toBeNull();
+  });
+
+  describe('for a rep', () => {
+    // Claim sets as measured on real Geins tokens. Geins answers `repId` as a
+    // number and leaves `sales` null on a buyer's order.
+    const jwt = (claims: Record<string, unknown>) => {
+      const part = (value: object) =>
+        Buffer.from(JSON.stringify(value)).toString('base64url');
+      return `${part({ alg: 'HS256' })}.${part(claims)}.signature`;
+    };
+    const IN_SESSION = jwt({
+      SalesRepId: '2',
+      MemberId: '3',
+      SalesRepSession: 'True',
+    });
+    const AT_OWN_COMPANY = jwt({ SalesRepId: '2', MemberId: '4' });
+
+    const signedInWith = async (userToken: string) => {
+      const sdk = await import('../../../server/services/_sdk');
+      vi.mocked(sdk.buildRequestContext).mockReturnValueOnce({ userToken });
+    };
+    it('in a customer session, answers the newest of their own orders, not a newer one by a buyer or another rep', async () => {
+      await signedInWith(IN_SESSION);
+      withOrders([
+        byRep(1, '2026-01-01T00:00:00Z', { repId: 2 }),
+        byRep(2, '2026-02-01T00:00:00Z', { repId: 2 }),
+        byRep(3, '2026-03-01T00:00:00Z', null),
+        byRep(4, '2026-04-01T00:00:00Z', { repId: 5 }),
+        byRep(5, '2026-05-01T00:00:00Z', { repId: null }),
+        byRep(6, '2026-06-01T00:00:00Z', { repId: 20 }),
+      ]);
+
+      const latest = await purchasedProducts.getLatestOrderForProduct(
+        mockEvent,
+        42,
+      );
+
+      expect(latest?.id).toBe('2');
+      expect(mockGraphqlQuery).toHaveBeenCalledWith(
+        expect.objectContaining({ userToken: IN_SESSION }),
+      );
+    });
+
+    it('in a customer session, answers null for a product only the buyers ordered', async () => {
+      await signedInWith(IN_SESSION);
+      withOrders([
+        byRep(1, '2026-01-01T00:00:00Z', null),
+        { ...order(2, '2026-02-01T00:00:00Z', [42]) },
+        { ...order(3, '2026-03-01T00:00:00Z', [7]), sales: { repId: 2 } },
+      ]);
+
+      expect(
+        await purchasedProducts.getLatestOrderForProduct(mockEvent, 42),
+      ).toBeNull();
+    });
+
+    it('in a customer session, reads their id the same as a number or a string', async () => {
+      await signedInWith(IN_SESSION);
+      withOrders([byRep(7, '2026-01-01T00:00:00Z', { repId: '2' })]);
+
+      const latest = await purchasedProducts.getLatestOrderForProduct(
+        mockEvent,
+        42,
+      );
+
+      expect(latest?.id).toBe('7');
+    });
+
+    it('at their own company, where they are a buyer, answers the newest of all its orders', async () => {
+      await signedInWith(AT_OWN_COMPANY);
+      withOrders([
+        byRep(1, '2026-01-01T00:00:00Z', { repId: 2 }),
+        byRep(2, '2026-02-01T00:00:00Z', null),
+        byRep(3, '2026-03-01T00:00:00Z', { repId: 5 }),
+      ]);
+
+      const latest = await purchasedProducts.getLatestOrderForProduct(
+        mockEvent,
+        42,
+      );
+
+      expect(latest?.id).toBe('3');
+    });
+  });
+
+  it('for a buyer, answers the newest order whoever placed it', async () => {
+    withOrders([
+      byRep(1, '2026-01-01T00:00:00Z', null),
+      byRep(2, '2026-02-01T00:00:00Z', { repId: 2 }),
+    ]);
+
+    const latest = await purchasedProducts.getLatestOrderForProduct(
+      mockEvent,
+      42,
+    );
+
+    expect(latest?.id).toBe('2');
   });
 });

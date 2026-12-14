@@ -4,7 +4,8 @@ import { useAuthStore } from '~/stores/auth';
 
 /**
  * The company's newest order holding a product, for the product page's
- * "latest ordered" row. Not fetched for a visitor who is not signed in.
+ * "latest ordered" row; for a rep in a customer session, their own newest.
+ * Not fetched for a visitor who is not signed in.
  */
 export function useLatestOrderForProduct(
   productId: MaybeRefOrGetter<number | null | undefined>,

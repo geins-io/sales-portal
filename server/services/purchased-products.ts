@@ -16,6 +16,7 @@ import { unwrapGraphQL } from './graphql/unwrap';
 import { getCompany } from './company';
 import { configurableCheck } from './configurator';
 import { getCatalogueProducts, type CatalogueProduct } from './products';
+import { salesRepClaimsOf } from '../utils/sales-rep';
 
 interface RawOrder {
   id?: number | string | null;
@@ -26,6 +27,8 @@ interface RawOrder {
     firstName?: string | null;
     lastName?: string | null;
   } | null;
+  /** The rep the order is attributed to; null on a buyer's own order. */
+  sales?: { repId?: number | string | null } | null;
   cart?: {
     items?: RawOrderItem[] | null;
   } | null;
@@ -309,19 +312,26 @@ export async function getPurchasedProductsOverview(
 
 /**
  * The company's newest order holding the product under any sku or article
- * number, or null when the company never ordered it.
+ * number, or null when the company never ordered it. A rep in a customer
+ * session gets only the orders attributed to them; at their own company a
+ * rep is a buyer and gets all of them.
  */
 export async function getLatestOrderForProduct(
   event: H3Event,
   productId: number,
 ): Promise<LatestProductOrder | null> {
+  const userToken = buildRequestContext(event)?.userToken;
   const orders = await readCompanyOrders(
     event,
     'orders/latest-order-for-product.graphql',
-    buildRequestContext(event)?.userToken,
+    userToken,
   );
+  const claims = salesRepClaimsOf(userToken);
+  // Geins answers `repId` as a number; the claim is a string.
+  const repId = claims?.sessionCompanyId ? claims.salesRepId : null;
   let latest: { order: RawOrder; time: number } | null = null;
   for (const order of orders) {
+    if (repId !== null && String(order.sales?.repId) !== repId) continue;
     const holdsProduct = order.cart?.items?.some(
       (line) => line.product?.productId === productId,
     );

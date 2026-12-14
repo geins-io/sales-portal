@@ -5,11 +5,13 @@ import { setPrivateCache } from '../../../../utils/private-cache';
 
 /**
  * The company's newest order holding the product, or `{ order: null }` when
- * it never ordered it. Geins filters orders by no product, so the whole order
- * history is read, holding nothing but each line's product id.
+ * it never ordered it. A rep in a customer session gets their own orders
+ * only. Geins filters orders by no product, so the whole order history is
+ * read, holding nothing but each line's product id.
  *
- * Private and short-lived: the answer is per buyer and changes the moment
- * they order, and five minutes still shows a quick reorder on the next visit.
+ * Private and short-lived: the answer is per buyer or rep and changes the
+ * moment they order, and five minutes still shows a quick reorder on the
+ * next visit.
  */
 export default defineEventHandler(async (event) => {
   await requireAuth(event);
