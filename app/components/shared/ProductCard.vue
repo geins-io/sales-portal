@@ -103,6 +103,11 @@ const isFavorited = computed(() => {
   return favoritesStore.isFavorite(productAlias.value);
 });
 
+// A rep working for a customer keeps no lists or favourites.
+const offersLists = computed(
+  () => authStore.isAuthenticated && !authStore.inCustomerSession,
+);
+
 const showListPicker = ref(false);
 
 function openListPicker() {
@@ -276,9 +281,7 @@ async function addToCart() {
         </p>
         <span v-else />
         <Button
-          v-if="
-            productAlias && hasFeature('wishlist') && authStore.isAuthenticated
-          "
+          v-if="productAlias && offersLists && hasFeature('wishlist')"
           variant="ghost"
           size="icon-sm"
           data-testid="wishlist-button"
@@ -411,7 +414,7 @@ async function addToCart() {
       </template>
     </div>
     <AddToListDialog
-      v-if="productAlias"
+      v-if="productAlias && offersLists"
       v-model:open="showListPicker"
       :product-alias="productAlias"
     />
@@ -572,11 +575,7 @@ async function addToCart() {
             </Button>
           </template>
           <Button
-            v-if="
-              productAlias &&
-              hasFeature('wishlist') &&
-              authStore.isAuthenticated
-            "
+            v-if="productAlias && offersLists && hasFeature('wishlist')"
             variant="ghost"
             size="icon-sm"
             data-testid="wishlist-button"
@@ -596,7 +595,7 @@ async function addToCart() {
     </div>
 
     <AddToListDialog
-      v-if="productAlias"
+      v-if="productAlias && offersLists"
       v-model:open="showListPicker"
       :product-alias="productAlias"
     />
