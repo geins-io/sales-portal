@@ -57,6 +57,13 @@ if (!sendable.value) {
   await navigateTo(quotationPath.value, { replace: true });
 }
 
+// The rep and the customer, only while the rep works in a customer's session.
+const repSession = computed(() => {
+  const rep = authStore.salesRep;
+  const customer = rep?.sessionCompany;
+  return rep && customer ? { rep, customer } : null;
+});
+
 const company = ref<Company | null>(null);
 if (sendable.value) {
   const { data: companyData } = await useFetch<{ company: Company }>(
@@ -101,10 +108,57 @@ const dateInPast = computed(
 );
 const sending = computed(() => store.isActionLoading);
 
+// A rep's request names a contact, an active buyer of the customer, who gets
+// the answer. Setting one reprices the lines for that buyer.
+const activeBuyers = computed(() =>
+  (company.value?.buyers ?? []).filter((b) => b.active),
+);
+const savedContactId = computed(() => {
+  const id = quote.value?.customer?.id?.toLowerCase();
+  if (!repSession.value || !id) return '';
+  return activeBuyers.value.find((b) => b.id.toLowerCase() === id)?.id ?? '';
+});
+const savingContact = ref(false);
+const contactFailed = ref(false);
+const missingContact = computed(
+  () => !!repSession.value && !savedContactId.value,
+);
+const contactError = computed(() => {
+  if (contactFailed.value) return t('sales_rep.quote_request.contact_failed');
+  return submitted.value && missingContact.value
+    ? t('sales_rep.quote_request.contact_required')
+    : '';
+});
+const canSend = computed(
+  () =>
+    hasLines.value &&
+    !savingContact.value &&
+    !(repSession.value && !activeBuyers.value.length),
+);
+
+async function setContact(contactId: string) {
+  const id = quote.value?.id;
+  if (!id || !contactId || contactId === savedContactId.value) return;
+  savingContact.value = true;
+  contactFailed.value = false;
+  const updated = await store.setQuoteRequestContact(id, contactId);
+  savingContact.value = false;
+  if (updated) data.value = { quote: updated };
+  else contactFailed.value = true;
+}
+
 async function send() {
   submitted.value = true;
   const id = quote.value?.id;
-  if (!id || dateInPast.value || !hasLines.value || sending.value) return;
+  if (
+    !id ||
+    dateInPast.value ||
+    !canSend.value ||
+    missingContact.value ||
+    sending.value
+  ) {
+    return;
+  }
   const sent = await store.sendQuoteRequest(id, {
     desiredDeliveryDate: form.desiredDeliveryDate || undefined,
     customerOrderNumber: form.reference.trim() || undefined,
@@ -127,6 +181,29 @@ async function send() {
   >
     <template #notices>
       <CheckoutNotice
+        v-if="repSession"
+        data-testid="quote-request-banner"
+        :icon="FileText"
+        :title="
+          t('sales_rep.quote_request.notice', {
+            name: repSession.customer.name,
+          })
+        "
+        :body="t('sales_rep.quote_request.notice_body')"
+      >
+        <template v-if="repSession.customer.customerNumber" #title-aside>
+          <span class="text-foreground/58 font-normal">
+            ·
+            {{
+              t('sales_rep.customer_number', {
+                number: repSession.customer.customerNumber,
+              })
+            }}
+          </span>
+        </template>
+      </CheckoutNotice>
+      <CheckoutNotice
+        v-else
         data-testid="quote-request-banner"
         :icon="FileText"
         :title="t('portal.quotations.request.banner_title')"
@@ -152,12 +229,24 @@ async function send() {
       <template v-if="company">
         <CheckoutCompanyInfo
           :company="company"
-          :buyer-email="authStore.user?.username ?? undefined"
+          :buyer-email="
+            repSession ? undefined : (authStore.user?.username ?? undefined)
+          "
           :customer-order-number="form.reference"
           :reference-max-length="REFERENCE_MAX_LENGTH"
           :reference-help="t('portal.quotations.request.reference_help')"
           :disabled="sending"
           @update:customer-order-number="form.reference = $event"
+        />
+        <CheckoutSalesRepOrderer
+          v-if="repSession"
+          kind="request"
+          :contact-id="savedContactId"
+          :rep="repSession.rep"
+          :buyers="company.buyers ?? []"
+          :disabled="sending || savingContact"
+          :error="contactError"
+          @update:contact-id="setContact"
         />
         <div class="space-y-2">
           <CheckoutDeliveryInfo
@@ -224,12 +313,18 @@ async function send() {
         :to-pay-inc-vat="amounts.totalIncVat"
         :to-pay-label="t('common.total_inc_vat')"
         :shipping-note="t('portal.quotations.request.shipping_note')"
-        :can-place-order="hasLines"
+        :can-place-order="canSend"
         :is-placing-order="sending"
         :terms-accepted="true"
         :require-terms="false"
         :title="t('portal.quotations.request.summary_title')"
-        :action-label="t('portal.quotations.request.send')"
+        :action-label="
+          repSession
+            ? t('sales_rep.quote_request.send_for', {
+                name: repSession.customer.name,
+              })
+            : t('portal.quotations.request.send')
+        "
         :action-pending-label="t('portal.quotations.request.sending')"
         @place-order="send"
       >

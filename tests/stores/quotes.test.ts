@@ -580,6 +580,41 @@ describe('useQuotesStore', () => {
     });
   });
 
+  describe('setQuoteRequestContact', () => {
+    it("writes the rep's contact and answers the draft Geins repriced", async () => {
+      const repriced = { ...mockQuote, status: 'request_draft' as const };
+      mockFetchImpl.mockResolvedValueOnce({ quote: repriced });
+
+      const store = useQuotesStore();
+      const quote = await store.setQuoteRequestContact(
+        'q-001',
+        'anna@acme.example',
+      );
+
+      expect(mockFetchImpl.mock.calls).toEqual([
+        [
+          '/api/quotes/q-001/request',
+          { method: 'PATCH', body: { contactId: 'anna@acme.example' } },
+        ],
+      ]);
+      expect(quote).toEqual(repriced);
+    });
+
+    it("answers null on a refusal, leaving the send's error alone", async () => {
+      mockFetchImpl.mockRejectedValueOnce(new Error('400'));
+
+      const store = useQuotesStore();
+      store.error = null;
+      const quote = await store.setQuoteRequestContact(
+        'q-001',
+        'anna@acme.example',
+      );
+
+      expect(quote).toBeNull();
+      expect(store.error).toBeNull();
+    });
+  });
+
   describe('sendQuoteRequest', () => {
     const draft = { ...mockQuote, status: 'request_draft' as const };
     const requested = { ...mockQuote, status: 'requested' as const };

@@ -40,6 +40,8 @@ export enum ErrorCode {
   CONFIGURATION_NOT_REOPENABLE = 'CONFIGURATION_NOT_REOPENABLE',
   /** A line meant for a request draft is not on it: refused, or left out. */
   QUOTE_ADD_FAILED = 'QUOTE_ADD_FAILED',
+  /** A rep's contact person is missing, or not an active buyer of the company. */
+  QUOTE_CONTACT_REFUSED = 'QUOTE_CONTACT_REFUSED',
   /** The cart named is another company's. */
   CART_NOT_OWN = 'CART_NOT_OWN',
   /** The cart is read only with the buyer signed in. */
@@ -94,6 +96,7 @@ const ERROR_STATUS_CODES: Record<ErrorCode, number> = {
   // 422 as before it had a code: a cart-line edit reads the status alone.
   [ErrorCode.CONFIGURATION_NOT_REOPENABLE]: 422,
   [ErrorCode.QUOTE_ADD_FAILED]: 409,
+  [ErrorCode.QUOTE_CONTACT_REFUSED]: 400,
   [ErrorCode.CART_NOT_OWN]: 403,
   // Not UNAUTHORIZED: the client keeps the cart id for this code alone.
   [ErrorCode.CART_LOGIN_REQUIRED]: 401,
@@ -138,6 +141,7 @@ const ERROR_MESSAGES: Record<ErrorCode, string> = {
   [ErrorCode.CONFIGURATION_NOT_REOPENABLE]:
     'The configuration cannot be reopened',
   [ErrorCode.QUOTE_ADD_FAILED]: 'The line was not added to the draft',
+  [ErrorCode.QUOTE_CONTACT_REFUSED]: 'The contact person is not accepted',
   [ErrorCode.CART_NOT_OWN]: 'Cart belongs to another company',
   [ErrorCode.CART_LOGIN_REQUIRED]: 'Sign in to read this cart',
   [ErrorCode.CONFIGURATOR_NOT_AVAILABLE]: 'The configurator is not available',

@@ -1,10 +1,8 @@
 import type { CreateOrderOptions, CustomerType } from '@geins/types';
 import type { H3Event } from 'h3';
-import type { CompanyBuyer } from '#shared/types/company';
 import { checkoutAddressFields } from '#shared/utils/checkout-address';
 import { PlaceOrderSchema } from '../../schemas/api-input';
 import { getCart } from '../../services/cart';
-import { getCompany } from '../../services/company';
 import { createOrder } from '../../services/checkout';
 import { sessionForFeature } from '../../utils/feature-access';
 import { createOrderRateLimiter, getClientIp } from '../../utils/rate-limiter';
@@ -12,6 +10,7 @@ import { assertCommerceMode } from '../../utils/catalog-mode';
 import { orderRefusalCode } from '../../utils/order-refusal';
 import { forgetCart } from '../../utils/cart-owner';
 import { salesRepClaimsOf } from '../../utils/sales-rep';
+import { requireActiveBuyer } from '../../utils/active-buyer';
 
 /**
  * Reject an order for a cart the platform reports as having no lines.
@@ -38,34 +37,6 @@ async function rejectEmptyCart(cartId: string, event: H3Event): Promise<void> {
   }
 }
 
-/**
- * Refuse a contact who is not an active buyer of the session's company: the
- * contact decides whose order it becomes. A failed company read refuses the
- * order too, rather than place it with the confirmation going elsewhere.
- */
-async function requireActiveBuyer(
-  contactId: string,
-  event: H3Event,
-): Promise<void> {
-  let buyers: CompanyBuyer[] | null | undefined;
-  try {
-    buyers = (await getCompany(event))?.buyers;
-  } catch (error) {
-    logger.warn('Company read before a contact order failed', {
-      error: error instanceof Error ? error.message : String(error),
-    });
-    throw createAppError(ErrorCode.ORDER_FAILED);
-  }
-  if (!buyers) throw createAppError(ErrorCode.ORDER_FAILED);
-  const wanted = contactId.toLowerCase();
-  if (!buyers.some((b) => b.active && b.id.toLowerCase() === wanted)) {
-    throw createAppError(
-      ErrorCode.BAD_REQUEST,
-      'contactId is not an active buyer of the company',
-    );
-  }
-}
-
 export default defineEventHandler(async (event) => {
   assertCommerceMode(event);
 
@@ -87,7 +58,11 @@ export default defineEventHandler(async (event) => {
     async () => {
       await Promise.all([
         rejectEmptyCart(body.cartId, event),
-        contactId && requireActiveBuyer(contactId, event),
+        contactId &&
+          requireActiveBuyer(contactId, event, {
+            refused: ErrorCode.BAD_REQUEST,
+            unreadable: ErrorCode.ORDER_FAILED,
+          }),
       ]);
 
       // @geins/types doesn't yet expose billingAddressId / shippingAddressId

@@ -1338,6 +1338,18 @@
       "contact_none": "Kein Ansprechpartner",
       "contact_hint": "Die Bestellbestätigung geht an den Ansprechpartner, mit einer Kopie an Sie ({email}). Ohne Ansprechpartner geht sie nur an Sie."
     },
+    "quote_request": {
+      "notice": "Sie senden eine Angebotsanfrage für {name}",
+      "notice_body": "Es wird keine Bestellung aufgegeben. Dies ist eine Anfrage zu Preis und Konditionen, die der Händler prüft.",
+      "sender_title": "Absender",
+      "sent_by": "Gesendet von",
+      "contact_placeholder": "Ansprechpartner wählen",
+      "contact_hint": "Die Antwort auf das Angebot geht an den Ansprechpartner, mit einer Kopie an Sie ({email}).",
+      "contact_required": "Wählen Sie einen Ansprechpartner beim Kunden.",
+      "contact_failed": "Der Ansprechpartner konnte nicht gespeichert werden. Versuchen Sie es erneut.",
+      "no_buyers": "{name} hat keinen aktiven Käufer, der als Ansprechpartner angegeben werden kann. Die Anfrage kann erst gesendet werden, wenn der Händler einen hinzugefügt hat.",
+      "send_for": "Anfrage für {name} senden"
+    },
     "confirmation": {
       "placed_by": "Aufgegeben von {rep}, {organisation}, für {customer}.",
       "sent_to_contact": "Die Bestellbestätigung wurde an {name} gesendet, mit einer Kopie an Sie.",

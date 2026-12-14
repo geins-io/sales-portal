@@ -1338,6 +1338,18 @@
       "contact_none": "Ei yhteyshenkilöä",
       "contact_hint": "Tilausvahvistus lähetetään yhteyshenkilölle ja kopio sinulle ({email}). Ilman yhteyshenkilöä se lähetetään vain sinulle."
     },
+    "quote_request": {
+      "notice": "Olet lähettämässä tarjouspyyntöä yritykselle {name}",
+      "notice_body": "Tilausta ei tehdä. Tämä on hinta- ja ehtopyyntö, jonka kauppias käy läpi.",
+      "sender_title": "Lähettäjä",
+      "sent_by": "Lähettäjänä",
+      "contact_placeholder": "Valitse yhteyshenkilö",
+      "contact_hint": "Vastaus tarjoukseen lähetetään yhteyshenkilölle ja kopio sinulle ({email}).",
+      "contact_required": "Valitse asiakkaan yhteyshenkilö.",
+      "contact_failed": "Yhteyshenkilöä ei voitu tallentaa. Yritä uudelleen.",
+      "no_buyers": "Yrityksellä {name} ei ole aktiivista ostajaa, jonka voisi valita yhteyshenkilöksi. Pyyntöä ei voi lähettää ennen kuin kauppias on lisännyt sellaisen.",
+      "send_for": "Lähetä pyyntö yritykselle {name}"
+    },
     "confirmation": {
       "placed_by": "Tilauksen teki {rep}, {organisation}, yritykselle {customer}.",
       "sent_to_contact": "Tilausvahvistus on lähetetty henkilölle {name} ja kopio sinulle.",

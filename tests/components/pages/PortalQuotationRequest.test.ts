@@ -7,7 +7,9 @@ import type {
   QuoteRequestDetails,
   QuoteStatus,
 } from '../../../shared/types/quote';
-import type { Company } from '../../../shared/types/company';
+import type { Company, CompanyBuyer } from '../../../shared/types/company';
+import type { SalesRepProfile } from '../../../shared/types/sales-rep';
+import { useAuthStore } from '../../../app/stores/auth';
 import { makeConfiguredQuoteLine, makeQuote } from '../../fixtures/quote';
 import { mockShowIncVat } from '../../setup-components';
 
@@ -31,6 +33,7 @@ const {
   mockIsActionLoading,
   mockStoreError,
   mockCanRequestQuotes,
+  mockSetQuoteRequestContact,
 } = vi.hoisted(() => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { ref } = require('vue') as typeof import('vue');
@@ -47,6 +50,10 @@ const {
     mockIsActionLoading: ref(false),
     mockStoreError: ref<string | null>(null),
     mockCanRequestQuotes: ref(true),
+    mockSetQuoteRequestContact: vi.fn(
+      (_id: string, _contactId: string): Promise<Quote | null> =>
+        Promise.resolve(null),
+    ),
   };
 });
 
@@ -109,9 +116,15 @@ vi.mock('../../../app/stores/quotes', () => ({
     },
     sendQuoteRequest: (id: string, details: QuoteRequestDetails) =>
       mockSendQuoteRequest(id, details),
+    setQuoteRequestContact: (id: string, contactId: string) =>
+      mockSetQuoteRequestContact(id, contactId),
   }),
 }));
 
+const { default: CheckoutSalesRepOrderer } =
+  await import('../../../app/components/checkout/CheckoutSalesRepOrderer.vue');
+const { default: CheckoutCompanyInfo } =
+  await import('../../../app/components/checkout/CheckoutCompanyInfo.vue');
 const { default: PortalQuotationRequest } =
   await import('../../../app/pages/portal/quotations/[id]/request.vue');
 
@@ -212,6 +225,10 @@ describe('PortalQuotationRequest', () => {
     mockSendQuoteRequest.mockResolvedValue(null);
     mockShowIncVat.value = false;
     mockCanRequestQuotes.value = true;
+    mockSetQuoteRequestContact.mockReset();
+    mockSetQuoteRequestContact.mockResolvedValue(null);
+    useAuthStore().salesRep = null;
+    useAuthStore().user = null;
   });
 
   it('reads the quotation and the company with dedupe: defer', async () => {
@@ -705,6 +722,232 @@ describe('PortalQuotationRequest', () => {
       expect(wrapper.find('[data-testid="quote-request-error"]').exists()).toBe(
         false,
       );
+    });
+  });
+
+  describe('a rep in a customer session', () => {
+    const REP: SalesRepProfile = {
+      id: '2',
+      name: 'Rita Rep',
+      email: 'rita@agent.example',
+      organization: { id: '2', name: 'Test Agent AB', type: 'AGENT' },
+      buysForOwnCompany: false,
+      sessionCompany: { id: '2', name: 'Acme AB', customerNumber: '888888' },
+    };
+    const buyer = (overrides: Partial<CompanyBuyer> = {}): CompanyBuyer => ({
+      id: 'anna@acme.example',
+      internalId: '1',
+      firstName: 'Anna',
+      lastName: 'Andersson',
+      phone: null,
+      companyId: 'company-001',
+      active: true,
+      restrictToDedicatedPriceLists: false,
+      ...overrides,
+    });
+
+    beforeEach(() => {
+      useAuthStore().salesRep = REP;
+      useAuthStore().user = { username: 'rita@agent.example' };
+      mockCompanyData.value = {
+        company: { ...makeCompany(), buyers: [buyer()] },
+      };
+    });
+
+    const orderer = (wrapper: Wrapper) =>
+      wrapper.findComponent(CheckoutSalesRepOrderer);
+    const contactError = (wrapper: Wrapper) =>
+      wrapper.find('[data-testid="checkout-sales-rep-contact-error"]');
+    async function pickContact(wrapper: Wrapper, id: string) {
+      orderer(wrapper).vm.$emit('update:contactId', id);
+      await flushPromises();
+    }
+
+    it('names the customer and its number in the bar, reviewed by the merchant', async () => {
+      const wrapper = await mountWith(draft());
+
+      const banner = wrapper.find('[data-testid="quote-request-banner"]');
+      expect(banner.text()).toContain('sales_rep.quote_request.notice Acme AB');
+      expect(banner.text()).toContain('sales_rep.customer_number 888888');
+      expect(banner.text()).toContain('sales_rep.quote_request.notice_body');
+      expect(banner.text()).not.toContain('portal.quotations.request.banner');
+    });
+
+    it('leaves the customer number out of the bar when the company has none', async () => {
+      useAuthStore().salesRep = {
+        ...REP,
+        sessionCompany: { ...REP.sessionCompany!, customerNumber: null },
+      };
+
+      const wrapper = await mountWith(draft());
+
+      expect(
+        wrapper.find('[data-testid="quote-request-banner"]').text(),
+      ).not.toContain('sales_rep.customer_number');
+    });
+
+    it("shows the rep as sender, among the company's buyers", async () => {
+      const wrapper = await mountWith(draft());
+
+      expect(orderer(wrapper).props()).toMatchObject({
+        kind: 'request',
+        rep: REP,
+        buyers: [buyer()],
+        contactId: '',
+      });
+    });
+
+    it('leaves the rep out of the company card as its buyer', async () => {
+      const wrapper = await mountWith(draft());
+
+      expect(
+        wrapper.findComponent(CheckoutCompanyInfo).props('buyerEmail'),
+      ).toBeUndefined();
+    });
+
+    it('sends for the customer by name', async () => {
+      const wrapper = await mountWith(draft());
+
+      expect(sendButton(wrapper).text()).toContain(
+        'sales_rep.quote_request.send_for Acme AB',
+      );
+    });
+
+    it('does not send without a contact, and asks for one', async () => {
+      const wrapper = await mountWith(draft());
+      expect(contactError(wrapper).exists()).toBe(false);
+
+      await send(wrapper);
+
+      expect(mockSendQuoteRequest).not.toHaveBeenCalled();
+      expect(contactError(wrapper).text()).toBe(
+        'sales_rep.quote_request.contact_required',
+      );
+    });
+
+    it('saves the contact at once and shows the prices it brings', async () => {
+      mockSetQuoteRequestContact.mockResolvedValue(
+        draft({
+          subtotalExVatFormatted: '100,00 kr',
+          customer: { id: 'anna@acme.example' },
+        }),
+      );
+      const wrapper = await mountWith(draft());
+
+      await pickContact(wrapper, 'anna@acme.example');
+
+      expect(mockSetQuoteRequestContact).toHaveBeenCalledWith(
+        'q-001',
+        'anna@acme.example',
+      );
+      expect(
+        wrapper.find('[data-testid="checkout-summary-subtotal"]').text(),
+      ).toBe('100,00 kr');
+      expect(orderer(wrapper).props('contactId')).toBe('anna@acme.example');
+    });
+
+    it('sends once the contact is saved', async () => {
+      mockSetQuoteRequestContact.mockResolvedValue(
+        draft({ customer: { id: 'anna@acme.example' } }),
+      );
+      mockSendQuoteRequest.mockResolvedValue(draft({ status: 'requested' }));
+      const wrapper = await mountWith(draft());
+
+      await pickContact(wrapper, 'anna@acme.example');
+      await send(wrapper);
+
+      expect(mockSendQuoteRequest).toHaveBeenCalledWith(
+        'q-001',
+        expect.not.objectContaining({ contactId: expect.anything() }),
+      );
+      expect(mockNavigateTo).toHaveBeenCalledWith(`${VIEW_PATH}/sent`);
+      expect(contactError(wrapper).exists()).toBe(false);
+    });
+
+    it('takes the contact a draft already names, whatever its case', async () => {
+      mockSendQuoteRequest.mockResolvedValue(draft({ status: 'requested' }));
+      const wrapper = await mountWith(
+        draft({ customer: { id: 'ANNA@acme.example' } }),
+      );
+
+      expect(orderer(wrapper).props('contactId')).toBe('anna@acme.example');
+      await send(wrapper);
+      expect(mockSendQuoteRequest).toHaveBeenCalled();
+    });
+
+    it('does not save the contact already saved', async () => {
+      const wrapper = await mountWith(
+        draft({ customer: { id: 'anna@acme.example' } }),
+      );
+
+      await pickContact(wrapper, 'anna@acme.example');
+
+      expect(mockSetQuoteRequestContact).not.toHaveBeenCalled();
+    });
+
+    it('keeps the saved contact, says so and does not send, when saving one fails', async () => {
+      const wrapper = await mountWith(draft());
+
+      await pickContact(wrapper, 'anna@acme.example');
+
+      expect(orderer(wrapper).props('contactId')).toBe('');
+      expect(contactError(wrapper).text()).toBe(
+        'sales_rep.quote_request.contact_failed',
+      );
+      await send(wrapper);
+      expect(mockSendQuoteRequest).not.toHaveBeenCalled();
+    });
+
+    it('locks the contact and the button while the contact is saved', async () => {
+      let answer: (quote: Quote | null) => void = () => {};
+      mockSetQuoteRequestContact.mockReturnValue(
+        new Promise((resolve) => (answer = resolve)),
+      );
+      const wrapper = await mountWith(draft());
+
+      await pickContact(wrapper, 'anna@acme.example');
+
+      expect(orderer(wrapper).props('disabled')).toBe(true);
+      expect(sendButton(wrapper).attributes('disabled')).toBeDefined();
+
+      answer(draft({ customer: { id: 'anna@acme.example' } }));
+      await flushPromises();
+      expect(orderer(wrapper).props('disabled')).toBe(false);
+      expect(sendButton(wrapper).attributes('disabled')).toBeUndefined();
+    });
+
+    it('cannot send for a company with no active buyer', async () => {
+      mockCompanyData.value = {
+        company: { ...makeCompany(), buyers: [buyer({ active: false })] },
+      };
+
+      const wrapper = await mountWith(draft());
+
+      expect(
+        wrapper.find('[data-testid="checkout-sales-rep-no-buyers"]').exists(),
+      ).toBe(true);
+      expect(sendButton(wrapper).attributes('disabled')).toBeDefined();
+    });
+  });
+
+  describe('a buyer', () => {
+    it('sees no sender card and the buyer texts', async () => {
+      useAuthStore().user = { username: 'billing@acme.com' };
+
+      const wrapper = await mountWith(draft());
+
+      expect(wrapper.findComponent(CheckoutSalesRepOrderer).exists()).toBe(
+        false,
+      );
+      expect(
+        wrapper.find('[data-testid="quote-request-banner"]').text(),
+      ).toContain('portal.quotations.request.banner_body');
+      expect(sendButton(wrapper).text()).toContain(
+        'portal.quotations.request.send',
+      );
+      expect(
+        wrapper.findComponent(CheckoutCompanyInfo).props('buyerEmail'),
+      ).toBe('billing@acme.com');
     });
   });
 });

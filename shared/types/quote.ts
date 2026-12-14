@@ -283,6 +283,8 @@ export interface QuoteRequestLine {
 export interface QuoteRequestUpdate extends QuoteRequestDetails {
   name?: string;
   items?: QuoteRequestLine[];
+  /** The contact person a rep names: an active buyer's email. */
+  contactId?: string;
 }
 
 // ---------------------------------------------------------------------------
