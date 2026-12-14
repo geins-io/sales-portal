@@ -60,7 +60,7 @@ onBeforeUnmount(() => setHeaderTop(null));
     <div class="flex min-w-0 items-center gap-2">
       <Building2 class="size-4 shrink-0" aria-hidden="true" />
       <p class="min-w-0 truncate text-sm">
-        {{ t('sales_rep.banner.working_for') }}
+        {{ t('sales_rep.banner.current_company') }}
         <strong class="font-semibold">{{ company.name }}</strong>
         <span v-if="company.customerNumber" class="text-white/80">
           ·

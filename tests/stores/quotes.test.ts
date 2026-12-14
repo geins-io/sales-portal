@@ -28,7 +28,7 @@ const { useQuotesStore, DRAFT_WRITE_TIMEOUT_MS } =
 const mockQuoteListItem3 = makeQuoteListItem({
   id: 'q-003',
   quoteNumber: 'Q-003',
-  contactName: 'Alice Brown',
+  customerName: 'Alice Brown',
   status: 'pending',
   total: 500,
   totalFormatted: '500 SEK',

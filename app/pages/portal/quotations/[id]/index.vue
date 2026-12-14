@@ -415,7 +415,9 @@ const metaRows = computed<MetaRow[]>(() => {
     label: t('portal.quotations.created_at'),
     lines: q.createdAt ? [formatDate(q.createdAt)] : [],
   });
-  const infoKey = quoteStatusInfoKey(q, canPlaceOrders.value);
+  const infoKey = quoteStatusInfoKey(q, canPlaceOrders.value, {
+    rep: authStore.inCustomerSession,
+  });
   add({
     key: 'status',
     testId: 'quote-meta-status',
@@ -499,7 +501,7 @@ const metaRows = computed<MetaRow[]>(() => {
     key: 'contact',
     testId: 'sale-contact',
     icon: User,
-    label: t('portal.quotations.sale_contact'),
+    label: t('portal.quotations.our_reference'),
     lines: q.seller ? [q.seller.name, q.seller.phone ?? ''] : [],
   });
   return rows;

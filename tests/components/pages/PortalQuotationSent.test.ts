@@ -76,7 +76,14 @@ const VIEW_PATH = '/se/en/portal/quotations/q-001';
 
 const QuoteConfirmationStub = {
   name: 'QuoteConfirmation',
-  props: ['kind', 'number', 'quoteNumber', 'quotationPath'],
+  props: [
+    'kind',
+    'number',
+    'quoteNumber',
+    'quotationPath',
+    'customer',
+    'contact',
+  ],
   template: '<div data-testid="quote-thanks"><slot /></div>',
 };
 const stub = (name: string, props: string[]) => ({
@@ -229,7 +236,32 @@ describe('PortalQuotationSent', () => {
         number: '2610-2-0007-00',
         quoteNumber: undefined,
         quotationPath: VIEW_PATH,
+        customer: undefined,
+        contact: '',
       });
+    });
+
+    it("names the quotation's company and its contact person to the card", async () => {
+      const { wrapper } = await mountWith(
+        sent({
+          company: { name: 'Acme Industri AB' },
+          customer: { firstName: 'Kim', lastName: 'Kontakt' },
+        }),
+      );
+
+      expect(
+        wrapper.findComponent(QuoteConfirmationStub).props(),
+      ).toMatchObject({ customer: 'Acme Industri AB', contact: 'Kim Kontakt' });
+    });
+
+    it('names the one name the contact has, without a stray space', async () => {
+      const { wrapper } = await mountWith(
+        sent({ customer: { firstName: 'Kim' } }),
+      );
+
+      expect(
+        wrapper.findComponent(QuoteConfirmationStub).props('contact'),
+      ).toBe('Kim');
     });
 
     type Row = { key: string; label: string; value?: string };

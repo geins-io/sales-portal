@@ -177,7 +177,7 @@ vi.stubGlobal('useFetch', (url: string, opts?: FetchOptions) =>
 let mockPendingQuotes: Array<{
   id: string;
   quoteNumber: string;
-  contactName: string;
+  customerName: string;
   status: string;
   totalFormatted: string;
   totalExVatFormatted?: string;
@@ -351,7 +351,7 @@ describe('Portal Overview page', () => {
       {
         id: 'q1',
         quoteNumber: 'Q-1001',
-        contactName: 'Jane Doe',
+        customerName: 'Jane Doe',
         status: 'pending',
         totalFormatted: '$500.00',
         createdAt: '2026-03-01T00:00:00Z',
@@ -372,7 +372,7 @@ describe('Portal Overview page', () => {
       {
         id: 'q1',
         quoteNumber: 'Q-1001',
-        contactName: 'Jane Doe',
+        customerName: 'Jane Doe',
         status: 'pending',
         totalFormatted: '$500.00',
         createdAt: '2026-03-01T00:00:00Z',
@@ -380,7 +380,7 @@ describe('Portal Overview page', () => {
       {
         id: 'q2',
         quoteNumber: 'Q-1002',
-        contactName: 'John Smith',
+        customerName: 'John Smith',
         status: 'pending',
         totalFormatted: '$200.00',
         createdAt: '2026-03-02T00:00:00Z',
@@ -401,7 +401,7 @@ describe('Portal Overview page', () => {
       {
         id: 'q1',
         quoteNumber: 'Q-1001',
-        contactName: 'Jane Doe',
+        customerName: 'Jane Doe',
         status: 'pending',
         totalFormatted: '$500.00',
         createdAt: '2026-03-01T00:00:00Z',
@@ -422,7 +422,7 @@ describe('Portal Overview page', () => {
       {
         id: 'q1',
         quoteNumber: '',
-        contactName: 'Jane Doe',
+        customerName: 'Jane Doe',
         status: 'pending',
         totalFormatted: '$500.00',
         createdAt: '2026-03-01T00:00:00Z',
@@ -451,7 +451,7 @@ describe('Portal Overview page', () => {
               {
                 id: 'q1',
                 quoteNumber: 'Q-1001',
-                contactName: 'Jane Doe',
+                customerName: 'Jane Doe',
                 status: 'pending',
                 totalFormatted: 'SEK 1,000',
                 createdAt: '2026-01-15T10:00:00Z',
@@ -837,7 +837,7 @@ describe('Portal Overview page', () => {
         {
           id: 'q1',
           quoteNumber: 'Q-1001',
-          contactName: 'Jane Doe',
+          customerName: 'Jane Doe',
           status: 'pending',
           totalFormatted: '625,00 kr',
           totalExVatFormatted: '500,00 kr',
@@ -965,7 +965,7 @@ describe('Portal Overview page', () => {
         {
           id: 'q1',
           quoteNumber: 'Q-1001',
-          contactName: 'Jane Doe',
+          customerName: 'Jane Doe',
           status: 'pending',
           totalFormatted: 'SEK 1,000',
           createdAt: '2026-01-15T10:00:00Z',

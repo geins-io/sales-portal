@@ -568,14 +568,13 @@ function mapQuotationCartToListItem(
   const q = cart.quotation ?? {};
   const total = cart.summary?.total;
   const amount = quoteAmount(q.currency, locale);
-  const contactFirstName = q.customer?.firstName ?? q.owner?.firstName ?? '';
-  const contactLastName = q.customer?.lastName ?? q.owner?.lastName ?? '';
 
   return {
     id: cart.id,
     quoteNumber: shownNumber(q, choice),
     name: q.name ?? undefined,
-    contactName: `${contactFirstName} ${contactLastName}`.trim(),
+    ownerName: fullName(q.owner ?? {}),
+    customerName: fullName(q.customer ?? {}),
     status: mapStatus(q.status),
     total: total?.sellingPriceIncVat ?? 0,
     totalFormatted: amount(

@@ -203,7 +203,10 @@ export interface QuoteListItem {
   id: string;
   quoteNumber: string;
   name?: string;
-  contactName: string;
+  /** The seller who owns it; never the customer. */
+  ownerName: string;
+  /** The customer's contact person; never the owner. */
+  customerName: string;
   status: QuoteStatus;
   total: number;
   totalFormatted: string;

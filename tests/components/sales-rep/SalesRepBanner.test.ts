@@ -91,7 +91,7 @@ describe('SalesRepBanner', () => {
     it('names the company, its customer number, the rep and the organisation', () => {
       const wrapper = mountBanner();
 
-      expect(bar(wrapper).text()).toContain('sales_rep.banner.working_for');
+      expect(bar(wrapper).text()).toContain('sales_rep.banner.current_company');
       expect(bar(wrapper).find('strong').text()).toBe('Example Industri AB');
       expect(bar(wrapper).text()).toContain('sales_rep.customer_number 777777');
       expect(bar(wrapper).text()).toContain('Test Rep, Test Agent AB');

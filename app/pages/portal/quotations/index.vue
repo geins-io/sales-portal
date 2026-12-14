@@ -19,6 +19,7 @@ import {
 import { quoteKindLabelKey } from '~/utils/quote-view';
 import { searchDateFormat, searchDateRange } from '~/utils/quote-search-date';
 import { useQuotesStore } from '~/stores/quotes';
+import { useAuthStore } from '~/stores/auth';
 import {
   QUOTE_LIST_FILTERS,
   QUOTE_LIST_PAGE_SIZE,
@@ -130,6 +131,18 @@ const writeError = ref<string | null>(null);
 
 const { canRequestQuotes } = useFeatureAccess();
 /** A draft the buyer may work on; without quote requests it is only viewed. */
+// A buyer sees our reference, the seller who owns it; a rep, the customer.
+const authStore = useAuthStore();
+const personHeading = computed(() =>
+  t(
+    authStore.inCustomerSession
+      ? 'portal.quotations.customer'
+      : 'portal.quotations.our_reference',
+  ),
+);
+const personOf = (quote: QuoteListItem) =>
+  authStore.inCustomerSession ? quote.customerName : quote.ownerName;
+
 const editableDraft = (quote: QuoteListItem) =>
   quote.status === 'request_draft' && canRequestQuotes();
 
@@ -369,7 +382,7 @@ function formatDate(dateStr: string): string {
                     }}</span></span
                   >
                 </div>
-                <div>{{ quote.contactName }}</div>
+                <div>{{ personOf(quote) }}</div>
               </div>
             </NuxtLink>
             <div
@@ -417,7 +430,7 @@ function formatDate(dateStr: string): string {
                   {{ t('portal.quotations.created') }}
                 </th>
                 <th class="py-3 pr-4 font-medium">
-                  {{ t('portal.quotations.contact') }}
+                  {{ personHeading }}
                 </th>
                 <th class="py-3 pr-4 text-right font-medium">
                   {{ t('portal.quotations.total') }}
@@ -454,7 +467,7 @@ function formatDate(dateStr: string): string {
                 <td data-testid="quotation-created" class="py-3 pr-4">
                   {{ formatDate(quote.createdAt) }}
                 </td>
-                <td class="py-3 pr-4">{{ quote.contactName }}</td>
+                <td class="py-3 pr-4">{{ personOf(quote) }}</td>
                 <td class="py-3 pr-4 text-right whitespace-nowrap">
                   <span data-testid="quotation-total" class="tabular-nums">{{
                     totalOf(quote)

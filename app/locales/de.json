@@ -953,7 +953,8 @@
       "quote_number": "Angebotsnr.",
       "name_number": "Name / Nr.",
       "created": "Erstellt",
-      "contact": "Kontakt",
+      "our_reference": "Unsere Referenz",
+      "customer": "Kunde",
       "status": "Status",
       "total": "Summe",
       "estimate_short": "geschätzt",
@@ -988,7 +989,6 @@
       "view_quotation": "Angebot anzeigen",
       "expires_at": "Gültig bis",
       "payment_terms": "Zahlungsbedingungen",
-      "sale_contact": "Ihr Ansprechpartner",
       "customer_info": "Kundeninformationen",
       "invoice_address": "Rechnungsadresse",
       "delivery_address": "Lieferadresse",
@@ -1029,8 +1029,9 @@
       "comment": "Ihre Nachricht",
       "customer_and_addresses": "Kunde und Adressen",
       "delivery_short": "Lieferung: {address}",
-      "status_info_requested": "Ihre Anfrage ist gesendet und gesperrt. Ihr Verkäufer meldet sich mit einem Angebot.",
+      "status_info_requested": "Ihre Anfrage ist gesendet und gesperrt.",
       "status_info_pending": "Ihr Verkäufer hat das Angebot gesendet. Prüfen Sie es und antworten Sie hier.",
+      "status_info_pending_rep": "Der Händler hat das Angebot gesendet. Der Kunde prüft und beantwortet es.",
       "status_info_accepted_plain": "Sie haben das Angebot angenommen. Ihr Verkäufer sieht, dass es angenommen ist.",
       "status_info_accepted_plain_order": "Sie haben das Angebot angenommen. Sie können die Bestellung aufgeben.",
       "status_info_accepted_confirm": "Sie haben das Angebot angenommen. Es wartet auf die Bestätigung Ihres Verkäufers.",
@@ -1311,12 +1312,12 @@
       "opening": "Das Kundenunternehmen wird geöffnet …"
     },
     "banner": {
-      "working_for": "Sie bestellen für",
+      "current_company": "Aktuelles Unternehmen:",
       "switch": "Unternehmen wechseln"
     },
     "panel": {
       "title": "Unternehmen wechseln",
-      "description": "Sie bestellen gerade für {name}. Wählen Sie ein anderes Kundenunternehmen.",
+      "description": "Aktuelles Unternehmen: {name}. Wählen Sie ein anderes Kundenunternehmen.",
       "description_own": "Sie arbeiten bei {name}. Wählen Sie ein Kundenunternehmen, wenn Sie stattdessen für einen Kunden arbeiten möchten."
     },
     "inactive": {
@@ -1355,6 +1356,10 @@
       "sent_to_contact": "Die Bestellbestätigung wurde an {name} gesendet, mit einer Kopie an Sie.",
       "sent_to_you": "Die Bestellbestätigung wurde an Sie gesendet.",
       "continue_for": "Weiter für {customer}"
+    },
+    "request_sent": {
+      "sent_by": "Gesendet von {rep}, {organisation}, für {customer}.",
+      "reply_to": "Die Antwort geht an {name}, mit einer Kopie an Sie."
     }
   },
   "identity_change": {

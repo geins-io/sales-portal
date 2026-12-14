@@ -953,7 +953,8 @@
       "quote_number": "Tilbudsnr.",
       "name_number": "Navn / nr.",
       "created": "Oprettet",
-      "contact": "Kontakt",
+      "our_reference": "Vores reference",
+      "customer": "Kunde",
       "status": "Status",
       "total": "Sum",
       "estimate_short": "anslået",
@@ -988,7 +989,6 @@
       "view_quotation": "Vis tilbuddet",
       "expires_at": "Gyldig til",
       "payment_terms": "Betalingsbetingelser",
-      "sale_contact": "Vores kontaktperson",
       "customer_info": "Kundeoplysninger",
       "invoice_address": "Faktureringsadresse",
       "delivery_address": "Leveringsadresse",
@@ -1029,8 +1029,9 @@
       "comment": "Din besked",
       "customer_and_addresses": "Kunde og adresser",
       "delivery_short": "Levering: {address}",
-      "status_info_requested": "Forespørgslen er sendt og låst. Din sælger vender tilbage med et tilbud.",
+      "status_info_requested": "Forespørgslen er sendt og låst.",
       "status_info_pending": "Din sælger har sendt tilbuddet. Gennemgå det, og svar her.",
+      "status_info_pending_rep": "Forhandleren har sendt tilbuddet. Kunden gennemgår og besvarer det.",
       "status_info_accepted_plain": "Du har accepteret tilbuddet. Din sælger kan se, at det er accepteret.",
       "status_info_accepted_plain_order": "Du har accepteret tilbuddet. Du kan afgive ordren.",
       "status_info_accepted_confirm": "Du har accepteret tilbuddet. Det venter på bekræftelse fra din sælger.",
@@ -1311,12 +1312,12 @@
       "opening": "Åbner kundevirksomheden …"
     },
     "banner": {
-      "working_for": "Du afgiver ordrer for",
+      "current_company": "Nuværende virksomhed:",
       "switch": "Skift virksomhed"
     },
     "panel": {
       "title": "Skift virksomhed",
-      "description": "Du afgiver ordrer for {name} nu. Vælg en anden kundevirksomhed.",
+      "description": "Nuværende virksomhed: {name}. Vælg en anden kundevirksomhed.",
       "description_own": "Du arbejder hos {name}. Vælg en kundevirksomhed, hvis du vil arbejde med en kunde i stedet."
     },
     "inactive": {
@@ -1355,6 +1356,10 @@
       "sent_to_contact": "Ordrebekræftelsen er sendt til {name} med kopi til dig.",
       "sent_to_you": "Ordrebekræftelsen er sendt til dig.",
       "continue_for": "Fortsæt for {customer}"
+    },
+    "request_sent": {
+      "sent_by": "Sendt af {rep}, {organisation}, for {customer}.",
+      "reply_to": "Svaret går til {name} med kopi til dig."
     }
   },
   "identity_change": {

@@ -15,7 +15,7 @@ export interface SalesRepProfile {
   organization: {
     id: string;
     name: string;
-    /** `AGENT` or `DISTRIBUTOR` as measured. */
+    /** `INTERNAL` or `EXTERNAL` as measured. */
     type: string;
   };
   /** Also a buyer at its own company; read from its own login, in a customer session too. */

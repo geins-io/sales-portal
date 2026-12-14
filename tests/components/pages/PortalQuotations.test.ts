@@ -5,6 +5,22 @@ import { mountComponent } from '../../utils/component';
 import type { QuoteListItem } from '../../../shared/types/quote';
 import { makeQuoteListItem as makeQuote } from '../../fixtures/quote';
 import { mockShowIncVat, mockTenantTimezone } from '../../setup-components';
+import type { SalesRepProfile } from '../../../shared/types/sales-rep';
+import { useAuthStore } from '../../../app/stores/auth';
+
+const COMPANY = { id: '3', name: 'Example Industri AB', customerNumber: null };
+
+function rep(overrides: Partial<SalesRepProfile> = {}): SalesRepProfile {
+  return {
+    id: '2',
+    name: 'Test Rep',
+    email: 'rep@example.com',
+    organization: { id: '2', name: 'Test Agent AB', type: 'EXTERNAL' },
+    buysForOwnCompany: false,
+    sessionCompany: COMPANY,
+    ...overrides,
+  };
+}
 
 // Two reads: the page of rows, and the tab counts beside it.
 const mockData = ref<{
@@ -592,17 +608,65 @@ describe('PortalQuotations page', () => {
       });
     });
 
-    it('displays contact name in each row', () => {
-      mockData.value = {
-        quotes: [makeQuote({ contactName: 'John Smith' })],
-        total: 1,
-      };
-      const wrapper = mountComponent(PortalQuotations, {
-        global: { stubs: defaultStubs },
+    describe('the person column', () => {
+      const header = (wrapper: Wrapper) =>
+        wrapper
+          .find('table')
+          .findAll('th')
+          .map((th) => th.text());
+      const row = (wrapper: Wrapper) =>
+        wrapper.find('table').find('[data-testid="quotation-row"]').text();
+      const card = (wrapper: Wrapper) =>
+        wrapper.find('[data-testid="quotation-card"]').text();
+
+      beforeEach(() => {
+        mockData.value = {
+          quotes: [
+            makeQuote({ ownerName: 'Sam Seller', customerName: 'Jane Doe' }),
+          ],
+          total: 1,
+        };
       });
-      expect(
-        wrapper.find('table').find('[data-testid="quotation-row"]').text(),
-      ).toContain('John Smith');
+
+      afterEach(() => {
+        useAuthStore().salesRep = null;
+      });
+
+      it("shows a buyer our reference: the quotation's owner", () => {
+        const wrapper = mountPage();
+
+        expect(header(wrapper)).toContain('portal.quotations.our_reference');
+        expect(header(wrapper)).not.toContain('portal.quotations.customer');
+        expect(row(wrapper)).toContain('Sam Seller');
+        expect(row(wrapper)).not.toContain('Jane Doe');
+        expect(card(wrapper)).toContain('Sam Seller');
+        expect(card(wrapper)).not.toContain('Jane Doe');
+      });
+
+      it("shows a rep the customer: the quotation's contact person", () => {
+        useAuthStore().salesRep = rep({ sessionCompany: COMPANY });
+        const wrapper = mountPage();
+
+        expect(header(wrapper)).toContain('portal.quotations.customer');
+        expect(header(wrapper)).not.toContain(
+          'portal.quotations.our_reference',
+        );
+        expect(row(wrapper)).toContain('Jane Doe');
+        expect(row(wrapper)).not.toContain('Sam Seller');
+        expect(card(wrapper)).toContain('Jane Doe');
+        expect(card(wrapper)).not.toContain('Sam Seller');
+      });
+
+      it('shows a rep at its own company, who buys there, as a buyer', () => {
+        useAuthStore().salesRep = rep({
+          buysForOwnCompany: true,
+          sessionCompany: null,
+        });
+        const wrapper = mountPage();
+
+        expect(header(wrapper)).toContain('portal.quotations.our_reference');
+        expect(row(wrapper)).toContain('Sam Seller');
+      });
     });
 
     it('formats the created date using the current i18n locale (not hardcoded sv-SE)', () => {

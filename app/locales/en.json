@@ -953,7 +953,8 @@
       "quote_number": "Quote Nr",
       "name_number": "Name / no.",
       "created": "Created",
-      "contact": "Contact",
+      "our_reference": "Our reference",
+      "customer": "Customer",
       "status": "Status",
       "total": "Sum",
       "estimate_short": "estimated",
@@ -988,7 +989,6 @@
       "view_quotation": "View quotation",
       "expires_at": "Valid until",
       "payment_terms": "Payment Terms",
-      "sale_contact": "Our Contact",
       "customer_info": "Customer information",
       "invoice_address": "Invoice Address",
       "delivery_address": "Delivery Address",
@@ -1029,8 +1029,9 @@
       "comment": "Your message",
       "customer_and_addresses": "Customer and addresses",
       "delivery_short": "Delivery: {address}",
-      "status_info_requested": "Your request is submitted and locked. Your seller will get back to you with a quotation.",
+      "status_info_requested": "Your request is submitted and locked.",
       "status_info_pending": "Your seller has sent the quotation. Review it and respond here.",
+      "status_info_pending_rep": "The merchant has sent the quotation. The customer reviews and responds to it.",
       "status_info_accepted_plain": "You have accepted the quotation. Your seller can see that it is accepted.",
       "status_info_accepted_plain_order": "You have accepted the quotation. You can place the order.",
       "status_info_accepted_confirm": "You have accepted the quotation. It is waiting for confirmation from your seller.",
@@ -1311,12 +1312,12 @@
       "opening": "Opening the customer company …"
     },
     "banner": {
-      "working_for": "You are placing orders for",
+      "current_company": "Current company:",
       "switch": "Switch company"
     },
     "panel": {
       "title": "Switch company",
-      "description": "You are placing orders for {name}. Choose another customer company.",
+      "description": "Current company: {name}. Choose another customer company.",
       "description_own": "You are working at {name}. Choose a customer company to work with a customer instead."
     },
     "inactive": {
@@ -1355,6 +1356,10 @@
       "sent_to_contact": "The order confirmation has been sent to {name}, with a copy to you.",
       "sent_to_you": "The order confirmation has been sent to you.",
       "continue_for": "Continue for {customer}"
+    },
+    "request_sent": {
+      "sent_by": "Sent by {rep}, {organisation}, for {customer}.",
+      "reply_to": "The reply goes to {name}, with a copy to you."
     }
   },
   "identity_change": {

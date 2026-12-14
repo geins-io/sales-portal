@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { CircleCheck } from 'lucide-vue-next';
+import SalesRepContinueActions from '~/components/sales-rep/SalesRepContinueActions.vue';
+import { useAuthStore } from '~/stores/auth';
 
 /**
  * The top card of the thank-you pages in the quotation flow, in the order
@@ -16,6 +18,10 @@ const props = defineProps<{
   quoteNumber?: string;
   /** The quotation's own page in the portal. */
   quotationPath: string;
+  /** The quotation's company, named on a rep's request. */
+  customer?: string;
+  /** The quotation's contact person, who gets the answer to a rep's request. */
+  contact?: string;
 }>();
 
 const { t } = useI18n();
@@ -29,6 +35,20 @@ const BODY = {
   placed: 'placed_body',
 } as const;
 const body = computed(() => BODY[props.kind]);
+
+/** A rep's request in a customer session: who sent it for whom. */
+const authStore = useAuthStore();
+const repRequest = computed(() => {
+  const rep = authStore.salesRep;
+  const session = rep?.sessionCompany;
+  if (!isRequest.value || !rep || !session) return null;
+  return {
+    rep: rep.name,
+    organisation: rep.organization.name,
+    customer: props.customer || session.name,
+    session: session.name,
+  };
+});
 </script>
 
 <template>
@@ -43,6 +63,22 @@ const body = computed(() => BODY[props.kind]);
         </h1>
         <p class="text-muted-foreground max-w-md text-sm">
           {{ t(key(body)) }}
+        </p>
+        <p
+          v-if="repRequest"
+          class="text-foreground max-w-md text-sm"
+          data-testid="quote-thanks-sent-by"
+        >
+          {{
+            t('sales_rep.request_sent.sent_by', {
+              rep: repRequest.rep,
+              organisation: repRequest.organisation,
+              customer: repRequest.customer,
+            })
+          }}
+          <template v-if="contact">
+            {{ t('sales_rep.request_sent.reply_to', { name: contact }) }}
+          </template>
         </p>
         <div
           v-if="number"
@@ -66,7 +102,7 @@ const body = computed(() => BODY[props.kind]);
       </header>
 
       <ol
-        v-if="isRequest"
+        v-if="isRequest && !repRequest"
         class="text-muted-foreground mx-auto mt-8 max-w-md list-decimal space-y-1.5 pl-5 text-sm"
         data-testid="quote-thanks-next"
       >
@@ -83,7 +119,12 @@ const body = computed(() => BODY[props.kind]);
         >
           {{ t(key(isRequest ? 'view_request' : 'view_quotation')) }}
         </NuxtLink>
+        <SalesRepContinueActions
+          v-if="repRequest"
+          :customer="repRequest.session"
+        />
         <NuxtLink
+          v-else
           :to="localePath('/products')"
           class="text-primary inline-block text-sm font-medium hover:underline"
           data-testid="quote-thanks-continue"

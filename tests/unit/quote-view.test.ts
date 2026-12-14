@@ -548,6 +548,31 @@ describe('quoteStatusInfoKey', () => {
     },
   );
 
+  it('tells a rep that the customer reviews and answers a sent quotation', () => {
+    for (const canPlaceOrders of [true, false]) {
+      expect(
+        quoteStatusInfoKey(makeQuote({ status: 'pending' }), canPlaceOrders, {
+          rep: true,
+        }),
+      ).toBe('portal.quotations.status_info_pending_rep');
+    }
+  });
+
+  it.each<[QuoteStatus, object]>([
+    ['requested', {}],
+    ['accepted', {}],
+    ['confirmed', { requiresConfirmation: true }],
+    ['rejected', {}],
+    ['revised', {}],
+  ])('gives a rep the same text as a buyer on %s', (status, o) => {
+    const quote = makeQuote({ status, ...o });
+    for (const canPlaceOrders of [true, false]) {
+      expect(quoteStatusInfoKey(quote, canPlaceOrders, { rep: true })).toBe(
+        quoteStatusInfoKey(quote, canPlaceOrders),
+      );
+    }
+  });
+
   it.each<QuoteStatus>(['request_draft', 'unknown'])(
     'has no text for %s',
     (status) => {

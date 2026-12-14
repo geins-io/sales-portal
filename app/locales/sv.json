@@ -953,7 +953,8 @@
       "quote_number": "Offertnr",
       "name_number": "Namn / nr",
       "created": "Skapad",
-      "contact": "Kontakt",
+      "our_reference": "Vår referens",
+      "customer": "Kund",
       "status": "Status",
       "total": "Summa",
       "estimate_short": "uppskattad",
@@ -988,7 +989,6 @@
       "view_quotation": "Visa offerten",
       "expires_at": "Giltig till",
       "payment_terms": "Betalningsvillkor",
-      "sale_contact": "Vår kontakt",
       "customer_info": "Kundinformation",
       "invoice_address": "Fakturaadress",
       "delivery_address": "Leveransadress",
@@ -1029,8 +1029,9 @@
       "comment": "Ditt meddelande",
       "customer_and_addresses": "Kund och adresser",
       "delivery_short": "Leverans: {address}",
-      "status_info_requested": "Förfrågan är skickad och låst. Din säljare återkommer med en offert.",
+      "status_info_requested": "Förfrågan är skickad och låst.",
       "status_info_pending": "Din säljare har skickat offerten. Granska den och svara här.",
+      "status_info_pending_rep": "Handlaren har skickat offerten. Kunden granskar och svarar på den.",
       "status_info_accepted_plain": "Du har accepterat offerten. Din säljare ser att den är accepterad.",
       "status_info_accepted_plain_order": "Du har accepterat offerten. Du kan lägga ordern.",
       "status_info_accepted_confirm": "Du har accepterat offerten. Den väntar på bekräftelse från din säljare.",
@@ -1311,12 +1312,12 @@
       "opening": "Öppnar kundföretaget …"
     },
     "banner": {
-      "working_for": "Du lägger order åt",
+      "current_company": "Nuvarande företag:",
       "switch": "Byt företag"
     },
     "panel": {
       "title": "Byt företag",
-      "description": "Du lägger order åt {name} nu. Välj ett annat kundföretag.",
+      "description": "Nuvarande företag: {name}. Välj ett annat kundföretag.",
       "description_own": "Du arbetar hos {name}. Välj ett kundföretag om du vill arbeta med en kund i stället."
     },
     "inactive": {
@@ -1355,6 +1356,10 @@
       "sent_to_contact": "Orderbekräftelsen har skickats till {name}, med kopia till dig.",
       "sent_to_you": "Orderbekräftelsen har skickats till dig.",
       "continue_for": "Fortsätt för {customer}"
+    },
+    "request_sent": {
+      "sent_by": "Skickad av {rep}, {organisation}, för {customer}.",
+      "reply_to": "Svaret går till {name}, med kopia till dig."
     }
   },
   "identity_change": {

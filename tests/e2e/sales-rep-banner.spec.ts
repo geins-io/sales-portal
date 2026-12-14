@@ -66,7 +66,7 @@ async function expectBarFor(
 ): Promise<void> {
   const bar = page.getByTestId('sales-rep-banner');
   await expect(bar).toBeVisible();
-  await expect(bar).toContainText(`Du lägger order åt ${company.name}`);
+  await expect(bar).toContainText(`Nuvarande företag: ${company.name}`);
   await expect(bar.locator('strong')).toHaveText(company.name);
   await expect(bar).toContainText(`Kundnr: ${company.customerNumber}`);
   await expect(bar).toContainText(`${rep.name}, ${rep.organization.name}`);
@@ -126,7 +126,7 @@ test.describe('Sales rep banner', () => {
       await page.getByTestId('sales-rep-switch').click();
       const panel = page.getByTestId('sales-rep-switch-panel');
       await expect(panel).toContainText(
-        `Du lägger order åt ${FIRST.name} nu. Välj ett annat kundföretag.`,
+        `Nuvarande företag: ${FIRST.name}. Välj ett annat kundföretag.`,
       );
       const current = panel.getByTestId('sales-rep-picker-current');
       await expect(current.locator('h3')).toHaveText('Aktuellt kundföretag');
