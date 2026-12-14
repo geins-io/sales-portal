@@ -953,7 +953,8 @@
       "quote_number": "Tarjousnro",
       "name_number": "Nimi / nro",
       "created": "Luotu",
-      "contact": "Yhteyshenkilö",
+      "our_reference": "Viitteemme",
+      "customer": "Asiakas",
       "status": "Tila",
       "total": "Summa",
       "estimate_short": "arvio",
@@ -988,7 +989,6 @@
       "view_quotation": "Näytä tarjous",
       "expires_at": "Voimassa asti",
       "payment_terms": "Maksuehdot",
-      "sale_contact": "Yhteyshenkilömme",
       "customer_info": "Asiakastiedot",
       "invoice_address": "Laskutusosoite",
       "delivery_address": "Toimitusosoite",
@@ -1029,8 +1029,9 @@
       "comment": "Viestisi",
       "customer_and_addresses": "Asiakas ja osoitteet",
       "delivery_short": "Toimitus: {address}",
-      "status_info_requested": "Pyyntösi on lähetetty ja lukittu. Myyjäsi palaa asiaan tarjouksen kanssa.",
+      "status_info_requested": "Pyyntösi on lähetetty ja lukittu.",
       "status_info_pending": "Myyjäsi on lähettänyt tarjouksen. Tarkista se ja vastaa täällä.",
+      "status_info_pending_rep": "Kauppias on lähettänyt tarjouksen. Asiakas tarkistaa sen ja vastaa siihen.",
       "status_info_accepted_plain": "Olet hyväksynyt tarjouksen. Myyjäsi näkee, että se on hyväksytty.",
       "status_info_accepted_plain_order": "Olet hyväksynyt tarjouksen. Voit lähettää tilauksen.",
       "status_info_accepted_confirm": "Olet hyväksynyt tarjouksen. Se odottaa myyjäsi vahvistusta.",
@@ -1311,12 +1312,12 @@
       "opening": "Avataan asiakasyritystä …"
     },
     "banner": {
-      "working_for": "Teet tilauksia yritykselle",
+      "current_company": "Nykyinen yritys:",
       "switch": "Vaihda yritystä"
     },
     "panel": {
       "title": "Vaihda yritystä",
-      "description": "Teet nyt tilauksia yritykselle {name}. Valitse toinen asiakasyritys.",
+      "description": "Nykyinen yritys: {name}. Valitse toinen asiakasyritys.",
       "description_own": "Työskentelet yrityksessä {name}. Valitse asiakasyritys, jos haluat toimia asiakkaan puolesta."
     },
     "inactive": {
@@ -1355,6 +1356,10 @@
       "sent_to_contact": "Tilausvahvistus on lähetetty henkilölle {name} ja kopio sinulle.",
       "sent_to_you": "Tilausvahvistus on lähetetty sinulle.",
       "continue_for": "Jatka yritykselle {customer}"
+    },
+    "request_sent": {
+      "sent_by": "Lähettäjä {rep}, {organisation}, yritykselle {customer}.",
+      "reply_to": "Vastaus lähetetään henkilölle {name} ja kopio sinulle."
     }
   },
   "identity_change": {

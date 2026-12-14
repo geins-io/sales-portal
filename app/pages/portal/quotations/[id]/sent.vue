@@ -47,6 +47,11 @@ if (!isSent.value) {
 }
 
 const quote = computed(() => data.value!.quote);
+const contactName = computed(() =>
+  [quote.value.customer?.firstName, quote.value.customer?.lastName]
+    .filter(Boolean)
+    .join(' '),
+);
 
 // The order confirmation's parts, fed the request. Shipping is set in the
 // quotation, so the row says so until the seller prices it.
@@ -88,6 +93,8 @@ useHead({
       kind="request"
       :number="quote.quoteNumber"
       :quotation-path="quotationPath"
+      :customer="quote.company?.name"
+      :contact="contactName"
     >
       <div
         data-testid="quote-thanks-contents"

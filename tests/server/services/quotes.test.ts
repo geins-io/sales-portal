@@ -227,7 +227,8 @@ describe('quotes service', () => {
             id: 'cart-001',
             quoteNumber: 'Q-20260101001',
             name: 'Office order',
-            contactName: 'Lisa Andersson',
+            ownerName: 'Lisa Andersson',
+            customerName: 'Lisa Andersson',
             status: 'pending',
             total: 10039,
             totalFormatted: kr('10 039,00 kr'),
@@ -261,11 +262,11 @@ describe('quotes service', () => {
       expect(quotes.map((q) => q.quoteNumber)).toEqual(['Q-OLD', 'Q-NEW']);
     });
 
-    it('names the owner when the quotation has no customer', async () => {
+    it('names the owner and the customer each on their own', async () => {
       mockGraphqlQuery.mockResolvedValueOnce(
         pageOf([
           makeRawQuotationCart({
-            customer: null,
+            customer: { firstName: 'Anna', lastName: 'Berg' },
             owner: { firstName: 'Per', lastName: 'Ek' },
           }),
         ]),
@@ -276,14 +277,21 @@ describe('quotes service', () => {
         mockEvent,
       );
 
-      expect(quotes[0]!.contactName).toBe('Per Ek');
+      expect(quotes[0]).toMatchObject({
+        ownerName: 'Per Ek',
+        customerName: 'Anna Berg',
+      });
     });
 
-    it('names the one name it has, without a stray space', async () => {
+    it('never names the owner as the customer, or the other way round', async () => {
       mockGraphqlQuery.mockResolvedValueOnce(
         pageOf([
           makeRawQuotationCart({
-            customer: { firstName: 'Lisa', lastName: null },
+            customer: null,
+            owner: { firstName: 'Per', lastName: 'Ek' },
+          }),
+          makeRawQuotationCart({
+            customer: { firstName: 'Anna', lastName: 'Berg' },
             owner: null,
           }),
         ]),
@@ -294,7 +302,35 @@ describe('quotes service', () => {
         mockEvent,
       );
 
-      expect(quotes[0]!.contactName).toBe('Lisa');
+      expect(quotes[0]).toMatchObject({
+        ownerName: 'Per Ek',
+        customerName: '',
+      });
+      expect(quotes[1]).toMatchObject({
+        ownerName: '',
+        customerName: 'Anna Berg',
+      });
+    });
+
+    it('names the one name it has, without a stray space', async () => {
+      mockGraphqlQuery.mockResolvedValueOnce(
+        pageOf([
+          makeRawQuotationCart({
+            customer: { firstName: 'Lisa', lastName: null },
+            owner: { firstName: null, lastName: 'Ek' },
+          }),
+        ]),
+      );
+
+      const { quotes } = await quotesService.listQuotes(
+        { tab: 'all', skip: 0, take: 20 },
+        mockEvent,
+      );
+
+      expect(quotes[0]).toMatchObject({
+        ownerName: 'Ek',
+        customerName: 'Lisa',
+      });
     });
 
     it('reads a quotation with no contact and no date as empty ones', async () => {
@@ -313,7 +349,11 @@ describe('quotes service', () => {
         mockEvent,
       );
 
-      expect(quotes[0]).toMatchObject({ contactName: '', createdAt: '' });
+      expect(quotes[0]).toMatchObject({
+        ownerName: '',
+        customerName: '',
+        createdAt: '',
+      });
     });
 
     it.each([

@@ -209,11 +209,18 @@ const STATUSES_WITH_INFO = new Set<QuoteStatus>([
   'revised',
 ]);
 
-/** The details card's status text; none for a draft or an unknown status. */
+/**
+ * The details card's status text; none for a draft or an unknown status. A
+ * rep in a customer session does not answer a sent quotation; its customer does.
+ */
 export function quoteStatusInfoKey(
   quote: QuoteFlow,
   canPlaceOrders: boolean,
+  reader: { rep?: boolean } = {},
 ): string | undefined {
+  if (quote.status === 'pending' && reader.rep) {
+    return `${K}status_info_pending_rep`;
+  }
   if (quote.status === 'accepted' && quoteOrdersByAccept(quote)) {
     return `${K}status_info_accepted_ordered`;
   }

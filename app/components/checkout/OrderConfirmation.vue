@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { CircleCheck } from 'lucide-vue-next';
 import { useSessionStorage } from '@vueuse/core';
-import { Button } from '~/components/ui/button';
-import { useAppStore } from '~/stores/app';
+import SalesRepContinueActions from '~/components/sales-rep/SalesRepContinueActions.vue';
 import { useAuthStore } from '~/stores/auth';
 import {
   PLACED_ORDERS_KEY,
@@ -30,7 +29,6 @@ const { t } = useI18n();
 const { localePath } = useLocaleMarket();
 // The portal is for signed-in buyers; a guest's order has no page there.
 const authStore = useAuthStore();
-const appStore = useAppStore();
 
 /**
  * Where "view order in the portal" goes: the order's own page.
@@ -138,25 +136,11 @@ const repOrder = computed(() => {
     <slot />
 
     <!-- A rep goes on for the customer, or to another one -->
-    <div v-if="repOrder" class="mt-6 flex flex-wrap justify-center gap-3">
-      <Button variant="outline" as-child>
-        <NuxtLink :to="localePath('/')" data-testid="confirmation-continue-for">
-          {{
-            t('sales_rep.confirmation.continue_for', {
-              customer: repOrder.session,
-            })
-          }}
-        </NuxtLink>
-      </Button>
-      <Button
-        type="button"
-        variant="outline"
-        data-testid="confirmation-switch-company"
-        @click="appStore.salesRepSwitchOpen = true"
-      >
-        {{ t('sales_rep.banner.switch') }}
-      </Button>
-    </div>
+    <SalesRepContinueActions
+      v-if="repOrder"
+      class="mt-6"
+      :customer="repOrder.session"
+    />
 
     <!-- Back to store link below the card -->
     <div v-else class="mt-6 text-center">

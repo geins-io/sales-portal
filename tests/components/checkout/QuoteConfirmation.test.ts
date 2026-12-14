@@ -1,7 +1,10 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ref } from 'vue';
+import type { SalesRepProfile } from '#shared/types/sales-rep';
 import { mountComponent } from '../../utils/component';
 import QuoteConfirmation from '../../../app/components/checkout/QuoteConfirmation.vue';
+import { useAppStore } from '../../../app/stores/app';
+import { useAuthStore } from '../../../app/stores/auth';
 
 // Appends the values, so the number inside a sentence can be checked.
 vi.mock('vue-i18n', () => ({
@@ -18,6 +21,8 @@ function mountCard(props: {
   kind: 'request' | 'order' | 'placed';
   number: string;
   quoteNumber?: string;
+  customer?: string;
+  contact?: string;
 }) {
   return mountComponent(QuoteConfirmation, {
     props: { quotationPath: QUOTATION_PATH, ...props },
@@ -29,6 +34,11 @@ const find = (wrapper: ReturnType<typeof mountCard>, id: string) =>
 
 /** The top card of both thank-you pages in the quotation flow. */
 describe('QuoteConfirmation', () => {
+  beforeEach(() => {
+    useAuthStore().salesRep = null;
+    useAppStore().salesRepSwitchOpen = false;
+  });
+
   describe('after a quote request', () => {
     const mountRequest = () =>
       mountCard({ kind: 'request', number: '2610-2-0007-00' });
@@ -70,11 +80,127 @@ describe('QuoteConfirmation', () => {
       expect(find(mountRequest(), 'quote-thanks-from').exists()).toBe(false);
     });
 
+    it('says nothing about a rep to a buyer', () => {
+      const wrapper = mountRequest();
+
+      expect(find(wrapper, 'quote-thanks-sent-by').exists()).toBe(false);
+      expect(find(wrapper, 'confirmation-continue-for').exists()).toBe(false);
+      expect(find(wrapper, 'confirmation-switch-company').exists()).toBe(false);
+    });
+
     it('leads to the request in the portal', () => {
       const cta = find(mountRequest(), 'quote-thanks-portal');
 
       expect(cta.attributes('href')).toBe(QUOTATION_PATH);
       expect(cta.text()).toBe('portal.quotations.confirm.view_request');
+    });
+  });
+
+  describe('after a rep sent a request for a customer', () => {
+    const ACME = { id: 'c1', name: 'Acme AB', customerNumber: '888888' };
+    function signInRep(overrides: Partial<SalesRepProfile> = {}): void {
+      useAuthStore().salesRep = {
+        id: 'rep-2',
+        name: 'Rita Rep',
+        email: 'rita@agent.example',
+        organization: { id: 'org-2', name: 'Test Agent AB', type: 'EXTERNAL' },
+        buysForOwnCompany: false,
+        sessionCompany: ACME,
+        ...overrides,
+      };
+    }
+    const mountRepRequest = (
+      props: { customer?: string; contact?: string } = {},
+    ) =>
+      mountCard({
+        kind: 'request',
+        number: '2610-2-0007-00',
+        customer: 'Acme Industri AB',
+        contact: 'Kim Kontakt',
+        ...props,
+      });
+
+    it('says who sent it for whom, and where the answer goes', () => {
+      signInRep();
+
+      expect(find(mountRepRequest(), 'quote-thanks-sent-by').text()).toBe(
+        'sales_rep.request_sent.sent_by Rita Rep Test Agent AB Acme Industri AB ' +
+          'sales_rep.request_sent.reply_to Kim Kontakt',
+      );
+    });
+
+    it("names the session's company when the quotation has none", () => {
+      signInRep();
+
+      expect(
+        find(mountRepRequest({ customer: '' }), 'quote-thanks-sent-by').text(),
+      ).toContain(
+        'sales_rep.request_sent.sent_by Rita Rep Test Agent AB Acme AB',
+      );
+    });
+
+    it('says nothing about the answer without a contact', () => {
+      signInRep();
+
+      const line = find(
+        mountRepRequest({ contact: '' }),
+        'quote-thanks-sent-by',
+      ).text();
+      expect(line).toContain('sales_rep.request_sent.sent_by');
+      expect(line).not.toContain('sales_rep.request_sent.reply_to');
+    });
+
+    it('lists no numbered steps', () => {
+      signInRep();
+
+      expect(find(mountRepRequest(), 'quote-thanks-next').exists()).toBe(false);
+    });
+
+    it('still leads to the request in the portal', () => {
+      signInRep();
+
+      const cta = find(mountRepRequest(), 'quote-thanks-portal');
+      expect(cta.attributes('href')).toBe(QUOTATION_PATH);
+      expect(cta.text()).toBe('portal.quotations.confirm.view_request');
+    });
+
+    it('goes on for the same customer, or to another, instead of shopping', async () => {
+      signInRep();
+      const wrapper = mountRepRequest();
+
+      expect(find(wrapper, 'quote-thanks-continue').exists()).toBe(false);
+      const go = find(wrapper, 'confirmation-continue-for');
+      expect(go.text()).toBe('sales_rep.confirmation.continue_for Acme AB');
+      expect(go.attributes('href')).toBe('/se/en/');
+
+      const swap = find(wrapper, 'confirmation-switch-company');
+      expect(swap.text()).toBe('sales_rep.banner.switch');
+      await swap.trigger('click');
+      expect(useAppStore().salesRepSwitchOpen).toBe(true);
+    });
+
+    it('shows a rep at its own company, who buys there, the buyer page', () => {
+      signInRep({ buysForOwnCompany: true, sessionCompany: null });
+      const wrapper = mountRepRequest();
+
+      expect(find(wrapper, 'quote-thanks-sent-by').exists()).toBe(false);
+      expect(find(wrapper, 'quote-thanks-next').exists()).toBe(true);
+      expect(find(wrapper, 'quote-thanks-continue').exists()).toBe(true);
+      expect(find(wrapper, 'confirmation-continue-for').exists()).toBe(false);
+    });
+
+    it('changes nothing on an order page', () => {
+      signInRep();
+      const wrapper = mountCard({
+        kind: 'order',
+        number: '1155',
+        customer: 'Acme Industri AB',
+        contact: 'Kim Kontakt',
+      });
+
+      expect(find(wrapper, 'quote-thanks-sent-by').exists()).toBe(false);
+      expect(find(wrapper, 'quote-thanks-continue').exists()).toBe(true);
+      expect(find(wrapper, 'confirmation-continue-for').exists()).toBe(false);
     });
   });
 

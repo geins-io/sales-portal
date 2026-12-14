@@ -1506,6 +1506,26 @@ describe('PortalQuotationDetail', () => {
       },
     );
 
+    it('says the merchant sent the quotation and the customer answers it', async () => {
+      inSession();
+
+      const wrapper = await mountWith(pending());
+
+      expect(statusText(wrapper)).toBe(
+        'portal.quotations.status_info_pending_rep',
+      );
+    });
+
+    it('says a sent request is sent and locked, as to a buyer', async () => {
+      inSession();
+
+      const wrapper = await mountWith(makeQuote({ status: 'requested' }));
+
+      expect(statusText(wrapper)).toBe(
+        'portal.quotations.status_info_requested',
+      );
+    });
+
     it.each([
       // Login-as signs in with the buyer's own token, which carries no rep.
       ['a buyer, also under login-as', null],
@@ -1522,6 +1542,7 @@ describe('PortalQuotationDetail', () => {
         'accept-btn',
         'quote-accept-note',
       ]);
+      expect(statusText(offer)).toBe('portal.quotations.status_info_pending');
 
       const accepted = await mountWith(makeQuote({ status: 'accepted' }));
       expect(shownControls(accepted)).toEqual(['quote-place-order']);
@@ -1593,7 +1614,7 @@ describe('PortalQuotationDetail', () => {
       );
 
       const contact = wrapper.find('[data-testid="sale-contact"]');
-      expect(contact.text()).toContain('portal.quotations.sale_contact');
+      expect(contact.text()).toContain('portal.quotations.our_reference');
       expect(contact.text()).toContain('Sam Seller');
       expect(contact.text()).toContain('+4670000');
       expect(contact.text()).not.toContain('Jane Buyer');

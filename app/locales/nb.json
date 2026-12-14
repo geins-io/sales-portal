@@ -953,7 +953,8 @@
       "quote_number": "Tilbudsnr.",
       "name_number": "Navn / nr.",
       "created": "Opprettet",
-      "contact": "Kontakt",
+      "our_reference": "Vår referanse",
+      "customer": "Kunde",
       "status": "Status",
       "total": "Sum",
       "estimate_short": "anslått",
@@ -988,7 +989,6 @@
       "view_quotation": "Vis tilbudet",
       "expires_at": "Gyldig til",
       "payment_terms": "Betalingsbetingelser",
-      "sale_contact": "Vår kontaktperson",
       "customer_info": "Kundeinformasjon",
       "invoice_address": "Fakturaadresse",
       "delivery_address": "Leveringsadresse",
@@ -1029,8 +1029,9 @@
       "comment": "Din melding",
       "customer_and_addresses": "Kunde og adresser",
       "delivery_short": "Levering: {address}",
-      "status_info_requested": "Forespørselen er sendt og låst. Selgeren din kommer tilbake med et tilbud.",
+      "status_info_requested": "Forespørselen er sendt og låst.",
       "status_info_pending": "Selgeren din har sendt tilbudet. Gå gjennom det og svar her.",
+      "status_info_pending_rep": "Forhandleren har sendt tilbudet. Kunden går gjennom og svarer på det.",
       "status_info_accepted_plain": "Du har godtatt tilbudet. Selgeren din ser at det er godtatt.",
       "status_info_accepted_plain_order": "Du har godtatt tilbudet. Du kan legge inn ordren.",
       "status_info_accepted_confirm": "Du har godtatt tilbudet. Det venter på bekreftelse fra selgeren din.",
@@ -1311,12 +1312,12 @@
       "opening": "Åpner kundebedriften …"
     },
     "banner": {
-      "working_for": "Du legger inn ordre for",
+      "current_company": "Nåværende bedrift:",
       "switch": "Bytt bedrift"
     },
     "panel": {
       "title": "Bytt bedrift",
-      "description": "Du legger inn ordre for {name} nå. Velg en annen kundebedrift.",
+      "description": "Nåværende bedrift: {name}. Velg en annen kundebedrift.",
       "description_own": "Du jobber hos {name}. Velg en kundebedrift hvis du vil jobbe med en kunde i stedet."
     },
     "inactive": {
@@ -1355,6 +1356,10 @@
       "sent_to_contact": "Ordrebekreftelsen er sendt til {name}, med kopi til deg.",
       "sent_to_you": "Ordrebekreftelsen er sendt til deg.",
       "continue_for": "Fortsett for {customer}"
+    },
+    "request_sent": {
+      "sent_by": "Sendt av {rep}, {organisation}, for {customer}.",
+      "reply_to": "Svaret går til {name}, med kopi til deg."
     }
   },
   "identity_change": {
