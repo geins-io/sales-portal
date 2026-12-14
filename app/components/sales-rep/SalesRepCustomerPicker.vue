@@ -20,10 +20,13 @@ import {
 } from '~/utils/sales-rep-hand-over';
 import { recentKey, withRecent } from '~/utils/sales-rep-recent';
 
-const props = defineProps<{
-  /** Open the only company straight away: at sign-in there is nothing to choose. */
-  autoOpenSingle?: boolean;
-}>();
+/**
+ * At sign-in: the only company may be opened straight away, so the picker
+ * shows nothing yet. Set false once there is something to show after all.
+ */
+const openingSingle = defineModel<boolean>('openingSingle', {
+  default: false,
+});
 
 const { t } = useI18n();
 const authStore = useAuthStore();
@@ -271,6 +274,7 @@ async function open(company: SalesRepCompany) {
   // Handed over, the page is on its way to the store: the rows stay busy.
   if (handOver === 'handed-over') return;
   opening.value = null;
+  openingSingle.value = false;
   if (handOver === 'failed') {
     openFailed.value = true;
     return;
@@ -292,26 +296,27 @@ async function openOwn() {
   openFailed.value = true;
 }
 
-// A rep with a single company has nothing to choose: once, at the first answer.
+// A rep with a single company has nothing to choose: at the first answer.
 // A rep who also buys always has two places to work.
-let autoOpened = false;
 watch(
-  listData,
-  (answer) => {
-    if (autoOpened || !props.autoOpenSingle || buysForOwn.value || !answer) {
-      return;
-    }
-    autoOpened = true;
-    if (!searching.value && answer.count === 1 && answer.companies[0]) {
-      open(answer.companies[0]);
-    }
+  [listData, listError],
+  ([answer, error]) => {
+    if (!openingSingle.value || !(answer || error)) return;
+    const only =
+      answer?.count === 1 && !buysForOwn.value ? answer.companies[0] : null;
+    if (only) open(only);
+    else openingSingle.value = false;
   },
   { immediate: true },
 );
 </script>
 
 <template>
-  <div data-testid="sales-rep-picker" class="flex min-h-0 flex-col gap-4">
+  <div
+    v-if="!openingSingle"
+    data-testid="sales-rep-picker"
+    class="flex min-h-0 flex-col gap-4"
+  >
     <Input
       v-model="searchInput"
       type="search"

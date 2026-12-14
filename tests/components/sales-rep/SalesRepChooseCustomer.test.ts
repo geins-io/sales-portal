@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { ref } from 'vue';
+import { nextTick, ref } from 'vue';
 import { flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { mountComponent } from '../../utils/component';
@@ -39,10 +39,22 @@ vi.stubGlobal('useFetch', mockUseFetch);
 
 const PickerStub = {
   name: 'SalesRepCustomerPicker',
-  props: ['autoOpenSingle'],
+  props: ['openingSingle'],
+  emits: ['update:openingSingle'],
   template: '<div data-testid="picker-stub" />',
 };
 const stubs = { SalesRepCustomerPicker: PickerStub };
+
+type Wrapper = ReturnType<typeof mountComponent>;
+
+/** The picker found more than one company to choose from, so it shows. */
+async function giveWay(wrapper: Wrapper) {
+  wrapper.findComponent(PickerStub).vm.$emit('update:openingSingle', false);
+  await nextTick();
+}
+
+const loading = (wrapper: Wrapper) =>
+  wrapper.find('[data-testid="sales-rep-choose-customer-loading"]');
 
 const REP = {
   id: '2',
@@ -61,12 +73,13 @@ describe('SalesRepChooseCustomer', () => {
     mockHandOverOwn.mockReset().mockResolvedValue('handed-over');
   });
 
-  it('says who is signed in, for which organisation', () => {
+  it('says who is signed in, for which organisation', async () => {
     useAuthStore().salesRep = REP;
 
     const wrapper = mountComponent(SalesRepChooseCustomer, {
       global: { stubs },
     });
+    await giveWay(wrapper);
 
     expect(wrapper.find('h1').text()).toBe('sales_rep.choose_customer.title');
     expect(wrapper.text()).toContain('Test Rep');
@@ -113,15 +126,47 @@ describe('SalesRepChooseCustomer', () => {
     expect(mockLogout).toHaveBeenCalledTimes(1);
   });
 
-  it('shows the picker, opening a single company straight away', () => {
-    useAuthStore().salesRep = REP;
-    const wrapper = mountComponent(SalesRepChooseCustomer, {
-      global: { stubs },
+  describe('at sign-in, while a single company may be opened', () => {
+    it('only says it is loading, with the picker asked to open it', () => {
+      useAuthStore().salesRep = REP;
+      const wrapper = mountComponent(SalesRepChooseCustomer, {
+        global: { stubs },
+      });
+
+      expect(loading(wrapper).attributes('role')).toBe('status');
+      expect(loading(wrapper).text()).toBe('common.loading');
+      expect(wrapper.find('h1').exists()).toBe(false);
+      expect(wrapper.text()).not.toContain('Test Rep');
+      const picker = wrapper.findComponent(PickerStub);
+      expect(picker.exists()).toBe(true);
+      expect(picker.props('openingSingle')).toBe(true);
     });
 
-    const picker = wrapper.findComponent(PickerStub);
-    expect(picker.exists()).toBe(true);
-    expect(picker.props('autoOpenSingle')).toBe(true);
+    it('keeps the way out', async () => {
+      useAuthStore().salesRep = REP;
+      const wrapper = mountComponent(SalesRepChooseCustomer, {
+        global: { stubs },
+      });
+
+      await wrapper.find('[data-testid="sales-rep-sign-out"]').trigger('click');
+
+      expect(mockLogout).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows the heading once the picker gives way', async () => {
+      useAuthStore().salesRep = REP;
+      const wrapper = mountComponent(SalesRepChooseCustomer, {
+        global: { stubs },
+      });
+
+      await giveWay(wrapper);
+
+      expect(loading(wrapper).exists()).toBe(false);
+      expect(wrapper.find('h1').text()).toBe('sales_rep.choose_customer.title');
+      expect(wrapper.findComponent(PickerStub).props('openingSingle')).toBe(
+        false,
+      );
+    });
   });
 
   it('opens no single company for a rep already working for it: they came to switch', () => {
@@ -137,22 +182,24 @@ describe('SalesRepChooseCustomer', () => {
       global: { stubs },
     });
 
-    expect(wrapper.findComponent(PickerStub).props('autoOpenSingle')).toBe(
+    expect(wrapper.findComponent(PickerStub).props('openingSingle')).toBe(
       false,
     );
+    expect(loading(wrapper).exists()).toBe(false);
   });
 
   it('opens no single company for a rep who has to read why it is here', () => {
     const store = useAuthStore();
-    store.salesRep = { ...REP, buysForOwnCompany: true };
+    store.salesRep = REP;
     store.salesRepLost = { companyId: '3', name: 'Example Industri AB' };
     const wrapper = mountComponent(SalesRepChooseCustomer, {
       global: { stubs },
     });
 
-    expect(wrapper.findComponent(PickerStub).props('autoOpenSingle')).toBe(
+    expect(wrapper.findComponent(PickerStub).props('openingSingle')).toBe(
       false,
     );
+    expect(loading(wrapper).exists()).toBe(false);
   });
 
   it('shows no picker when the rep details could not be loaded', () => {
@@ -255,11 +302,25 @@ describe('SalesRepChooseCustomer', () => {
       expect(wrapper.findComponent(PickerStub).exists()).toBe(true);
     });
 
-    it('keeps the ordinary heading for a rep who buys for no company', () => {
+    it('shows the picker at once: there are always two places to work', () => {
+      useAuthStore().salesRep = REP_I;
+      const wrapper = mountComponent(SalesRepChooseCustomer, {
+        global: { stubs },
+      });
+
+      expect(loading(wrapper).exists()).toBe(false);
+      expect(wrapper.find('h1').exists()).toBe(true);
+      expect(wrapper.findComponent(PickerStub).props('openingSingle')).toBe(
+        false,
+      );
+    });
+
+    it('keeps the ordinary heading for a rep who buys for no company', async () => {
       useAuthStore().salesRep = REP;
       const wrapper = mountComponent(SalesRepChooseCustomer, {
         global: { stubs },
       });
+      await giveWay(wrapper);
 
       expect(wrapper.find('h1').text()).toBe('sales_rep.choose_customer.title');
     });

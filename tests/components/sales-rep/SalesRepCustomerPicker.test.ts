@@ -135,7 +135,7 @@ function readRecent(): string[] {
   return JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]');
 }
 
-function mountPicker(props: { autoOpenSingle?: boolean } = {}) {
+function mountPicker(props: { openingSingle?: boolean } = {}) {
   return mountComponent(SalesRepCustomerPicker, { props });
 }
 
@@ -410,9 +410,23 @@ describe('SalesRepCustomerPicker', () => {
     });
   });
 
-  describe('a rep with one company', () => {
-    it('opens it straight away, once', async () => {
-      mountPicker({ autoOpenSingle: true });
+  describe('at sign-in, while the only company may be opened', () => {
+    const shown = (wrapper: ReturnType<typeof mountPicker>) =>
+      wrapper.find('[data-testid="sales-rep-picker"]').exists();
+    const gaveWay = (wrapper: ReturnType<typeof mountPicker>) =>
+      wrapper.emitted('update:openingSingle');
+
+    it('shows nothing before the first answer, not even the search', () => {
+      const wrapper = mountPicker({ openingSingle: true });
+
+      expect(shown(wrapper)).toBe(false);
+      expect(
+        wrapper.find('[data-testid="sales-rep-picker-search"]').exists(),
+      ).toBe(false);
+    });
+
+    it('opens one company straight away, once, and never shows', async () => {
+      const wrapper = mountPicker({ openingSingle: true });
       await answerList({ count: 1, companies: [company('4')] });
 
       expect(mockHandOver).toHaveBeenCalledTimes(1);
@@ -421,11 +435,77 @@ describe('SalesRepCustomerPicker', () => {
 
       await answerList({ count: 1, companies: [company('4')] });
       expect(mockHandOver).toHaveBeenCalledTimes(1);
+      expect(shown(wrapper)).toBe(false);
+      expect(gaveWay(wrapper)).toBeUndefined();
+    });
+
+    it('shows nothing while the one company is being opened', async () => {
+      mockHandOver.mockReturnValue(new Promise(() => {}));
+      const wrapper = mountPicker({ openingSingle: true });
+      await answerList({ count: 1, companies: [company('4')] });
+
+      expect(mockHandOver).toHaveBeenCalledTimes(1);
+      expect(shown(wrapper)).toBe(false);
+    });
+
+    it('gives way to the list for several companies, opening none', async () => {
+      const wrapper = mountPicker({ openingSingle: true });
+      await answerList({ count: 3, companies: companies(2, 3) });
+
+      expect(mockHandOver).not.toHaveBeenCalled();
+      expect(gaveWay(wrapper)).toEqual([[false]]);
+      expect(rowIds(wrapper, 'all')).toEqual(['2', '3', '4']);
+    });
+
+    it('gives way to say the rep has no customer companies yet', async () => {
+      const wrapper = mountPicker({ openingSingle: true });
+      await answerList({ count: 0, companies: [] });
+
+      const empty = wrapper.find('[data-testid="sales-rep-picker-empty"]');
+      expect(empty.text()).toContain('sales_rep.customers.empty_title');
+      expect(empty.text()).toContain('sales_rep.customers.empty_text');
+      expect(mockHandOver).not.toHaveBeenCalled();
+    });
+
+    it('gives way to say the list could not be loaded', async () => {
+      const wrapper = mountPicker({ openingSingle: true });
+      list.error.value = new Error('502');
+      list.status.value = 'error';
+      await flushPromises();
+
+      expect(gaveWay(wrapper)).toEqual([[false]]);
+      expect(
+        wrapper.find('[data-testid="sales-rep-picker-failed"]').exists(),
+      ).toBe(true);
+      expect(mockHandOver).not.toHaveBeenCalled();
+    });
+
+    it('gives way to say the one company could not be opened', async () => {
+      mockHandOver.mockResolvedValue('failed');
+      const wrapper = mountPicker({ openingSingle: true });
+      await answerList({ count: 1, companies: [company('4')] });
+
+      expect(gaveWay(wrapper)).toEqual([[false]]);
+      expect(
+        wrapper.find('[data-testid="sales-rep-picker-open-failed"]').exists(),
+      ).toBe(true);
+      expect(rowIds(wrapper, 'all')).toEqual(['4']);
+    });
+
+    it("gives way to say the one company is no longer the rep's", async () => {
+      mockHandOver.mockResolvedValue('not-yours');
+      const wrapper = mountPicker({ openingSingle: true });
+      await answerList({ count: 1, companies: [company('4')] });
+
+      expect(gaveWay(wrapper)).toEqual([[false]]);
+      expect(
+        wrapper.find('[data-testid="sales-rep-picker-moved"]').text(),
+      ).toContain('Company 4');
     });
 
     it('is not a search with one hit', async () => {
       vi.useFakeTimers();
-      const wrapper = mountPicker({ autoOpenSingle: true });
+      const wrapper = mountPicker({ openingSingle: true });
       await answerList({ count: 3, companies: companies(2, 3) });
       await wrapper
         .find('[data-testid="sales-rep-picker-search"]')
@@ -437,21 +517,22 @@ describe('SalesRepCustomerPicker', () => {
     });
 
     it('stays in the list when not asked to open it', async () => {
-      mountPicker();
+      const wrapper = mountPicker();
       await answerList({ count: 1, companies: [company('4')] });
 
       expect(mockHandOver).not.toHaveBeenCalled();
+      expect(shown(wrapper)).toBe(true);
+      expect(gaveWay(wrapper)).toBeUndefined();
     });
   });
 
   it('says the rep has no customer companies yet', async () => {
-    const wrapper = mountPicker({ autoOpenSingle: true });
+    const wrapper = mountPicker();
     await answerList({ count: 0, companies: [] });
 
     const empty = wrapper.find('[data-testid="sales-rep-picker-empty"]');
     expect(empty.text()).toContain('sales_rep.customers.empty_title');
     expect(empty.text()).toContain('sales_rep.customers.empty_text');
-    expect(mockHandOver).not.toHaveBeenCalled();
   });
 
   it('says the list could not be loaded, and tries again', async () => {
@@ -999,12 +1080,14 @@ describe('SalesRepCustomerPicker', () => {
     });
 
     it('never opens its only customer by itself: there are two places to work', async () => {
-      mountPicker({ autoOpenSingle: true });
+      const wrapper = mountPicker({ openingSingle: true });
       await answerOwn();
       await answerList({ count: 1, companies: [company('2')] });
 
       expect(mockHandOver).not.toHaveBeenCalled();
       expect(mockHandOverOwn).not.toHaveBeenCalled();
+      expect(wrapper.emitted('update:openingSingle')).toEqual([[false]]);
+      expect(ownRow(wrapper).exists()).toBe(true);
     });
 
     it('goes to work at the own company on picking it', async () => {

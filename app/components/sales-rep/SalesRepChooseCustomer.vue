@@ -45,6 +45,17 @@ async function openOwn() {
   ownFailed.value = true;
 }
 
+/**
+ * At sign-in a rep with a single customer goes straight on to it: until the
+ * picker knows, the page only says it is loading. A rep already working for a
+ * company came to switch; one who lost a customer is here to read why first.
+ */
+const openingSingle = ref(
+  !authStore.inCustomerSession &&
+    !authStore.salesRepMustChoose &&
+    !buysForOwn.value,
+);
+
 /** The customer session ran out and could not be renewed on this page load. */
 const unavailable = computed(() =>
   authStore.salesRepRefusal === 'SALES_REP_SESSION_UNAVAILABLE'
@@ -127,7 +138,15 @@ const unavailable = computed(() =>
         v-else
         class="flex max-h-[min(44rem,calc(100vh-6rem))] flex-col px-6 pt-8 pb-6"
       >
-        <div class="mb-6">
+        <p
+          v-if="openingSingle"
+          role="status"
+          class="text-muted-foreground py-8 text-center text-sm"
+          data-testid="sales-rep-choose-customer-loading"
+        >
+          {{ t('common.loading') }}
+        </p>
+        <div v-else class="mb-6">
           <h1 class="text-xl font-semibold tracking-tight">
             {{
               t(
@@ -166,14 +185,8 @@ const unavailable = computed(() =>
               : t('sales_rep.session.unavailable_unnamed')
           }}
         </p>
-        <!--
-          A rep already working for a company came here to switch; one who
-          lost a customer is here to read why first.
-        -->
         <SalesRepCustomerPicker
-          :auto-open-single="
-            !authStore.inCustomerSession && !authStore.salesRepMustChoose
-          "
+          v-model:opening-single="openingSingle"
           class="min-h-0 flex-1"
         />
         <div class="border-border mt-6 border-t pt-4 text-center">
