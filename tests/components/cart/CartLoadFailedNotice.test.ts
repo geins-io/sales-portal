@@ -50,7 +50,7 @@ describe('CartLoadFailedNotice', () => {
   it('reads the cart again on Try again', async () => {
     const store = useCartStore();
     store.loadFailed = true;
-    const fetchCart = vi.spyOn(store, 'fetchCart').mockResolvedValue();
+    const fetchCart = vi.spyOn(store, 'fetchCart').mockResolvedValue(undefined);
 
     await mountComponent(CartLoadFailedNotice)
       .find('[data-testid="cart-load-retry"]')

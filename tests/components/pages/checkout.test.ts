@@ -500,6 +500,104 @@ describe('checkout page', () => {
     });
   });
 
+  describe('the cart ended in another tab', () => {
+    /** Mounts on a cart store and a checkout store the test can change. */
+    async function mountedOnStores() {
+      const cart = reactive({
+        ...mockCartStore,
+        cart: { items: [{ id: 'line-1' }] },
+        cartEndedElsewhere: false,
+      });
+      const checkout = reactive(
+        checkoutStoreStub({
+          fetchCheckout: mockFetchCheckout,
+          placeOrder: mockPlaceOrder,
+          reset: vi.fn(),
+        } as Partial<CheckoutStore>),
+      );
+      const { useCartStore } = await import('../../../app/stores/cart');
+      const { useCheckoutStore } = await import('../../../app/stores/checkout');
+      vi.mocked(useCartStore).mockReturnValueOnce(
+        cart as unknown as ReturnType<typeof useCartStore>,
+      );
+      vi.mocked(useCheckoutStore).mockReturnValueOnce(checkout);
+      await mountCheckoutPage();
+      mockNavigateTo.mockClear();
+      return { cart, checkout };
+    }
+
+    it.each([null, undefined])(
+      'goes to the cart page when another tab ended the cart, then the id became %s',
+      async (empty) => {
+        const { cart } = await mountedOnStores();
+
+        cart.cartEndedElsewhere = true;
+        await flushPromises();
+        expect(mockNavigateTo).not.toHaveBeenCalled();
+
+        cart.cartId = empty as unknown as null;
+        await flushPromises();
+
+        expect(mockNavigateTo).toHaveBeenCalledOnce();
+        expect(mockNavigateTo).toHaveBeenCalledWith('/se/en/cart', {
+          replace: true,
+        });
+      },
+    );
+
+    it('goes to the cart page when the id emptied first and the message came after', async () => {
+      const { cart } = await mountedOnStores();
+
+      cart.cartId = null;
+      await flushPromises();
+      expect(mockNavigateTo).not.toHaveBeenCalled();
+
+      cart.cartEndedElsewhere = true;
+      await flushPromises();
+
+      expect(mockNavigateTo).toHaveBeenCalledWith('/se/en/cart', {
+        replace: true,
+      });
+    });
+
+    it.each([null, undefined])(
+      'stays when the id becomes %s with no tab saying the cart ended (a customer switch, a sign-in or out)',
+      async (empty) => {
+        const { cart } = await mountedOnStores();
+
+        cart.cartId = empty as unknown as null;
+        await flushPromises();
+
+        expect(mockNavigateTo).not.toHaveBeenCalled();
+      },
+    );
+
+    it('goes to the confirmation, never the cart page, after placing the order itself', async () => {
+      const { cart, checkout } = await mountedOnStores();
+
+      checkout.orderResult = { orderId: '1001', publicId: 'pub-1' };
+      cart.cartId = null;
+      cart.cartEndedElsewhere = true;
+      await flushPromises();
+
+      expect(mockNavigateTo).toHaveBeenCalledOnce();
+      expect(mockNavigateTo).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: { orderId: 'pub-1', orderNumber: '1001' },
+        }),
+      );
+    });
+
+    it('stays when the cart id moves to another cart', async () => {
+      const { cart } = await mountedOnStores();
+
+      cart.cartId = 'cart-test-002';
+      await flushPromises();
+
+      expect(mockNavigateTo).not.toHaveBeenCalled();
+    });
+  });
+
   describe('error banner', () => {
     it.each([
       'checkout.error.order_failed',

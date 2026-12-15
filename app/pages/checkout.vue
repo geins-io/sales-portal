@@ -262,6 +262,18 @@ watch(
   },
 );
 
+// Another tab on this identity ended the cart (an order, a quote request):
+// what a reload would do. An id that empties without that is an identity
+// change (a customer switch, a sign-in or out), which leaves on its own. An
+// order this page placed sets `orderResult` first and goes to its confirmation.
+watch(
+  () => !cartStore.cartId && cartStore.cartEndedElsewhere,
+  (ended) => {
+    if (!ended || checkoutStore.orderResult) return;
+    navigateTo(localePath('/cart'), { replace: true });
+  },
+);
+
 // Each order is new: once the page is left after one, the next checkout in this
 // tab starts empty. Not earlier, or the fields blank while the page leaves; not
 // on a failed order, which keeps what the buyer typed.
