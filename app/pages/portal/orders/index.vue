@@ -18,8 +18,7 @@ definePageMeta({
 });
 
 const { t } = useI18n();
-// A rep in a customer session sees only their own orders, which Geins cannot
-// search: no search and no "only mine".
+// A rep in a customer session sees only their own orders: no "only mine".
 const authStore = useAuthStore();
 const forRep = computed(() => authStore.inCustomerSession);
 
@@ -99,7 +98,6 @@ const paginationSummary = usePaginationSummary(showingCount, total, 'orders');
           </div>
           <!-- Search -->
           <Input
-            v-if="!forRep"
             v-model="searchQuery"
             type="search"
             data-testid="orders-search"
