@@ -506,6 +506,7 @@ describe('checkout page', () => {
       const cart = reactive({
         ...mockCartStore,
         cart: { items: [{ id: 'line-1' }] },
+        cartEndedElsewhere: false,
       });
       const checkout = reactive(
         checkoutStoreStub({
@@ -526,16 +527,48 @@ describe('checkout page', () => {
     }
 
     it.each([null, undefined])(
-      'goes to the cart page when the cart id becomes %s',
+      'goes to the cart page when another tab ended the cart, then the id became %s',
+      async (empty) => {
+        const { cart } = await mountedOnStores();
+
+        cart.cartEndedElsewhere = true;
+        await flushPromises();
+        expect(mockNavigateTo).not.toHaveBeenCalled();
+
+        cart.cartId = empty as unknown as null;
+        await flushPromises();
+
+        expect(mockNavigateTo).toHaveBeenCalledOnce();
+        expect(mockNavigateTo).toHaveBeenCalledWith('/se/en/cart', {
+          replace: true,
+        });
+      },
+    );
+
+    it('goes to the cart page when the id emptied first and the message came after', async () => {
+      const { cart } = await mountedOnStores();
+
+      cart.cartId = null;
+      await flushPromises();
+      expect(mockNavigateTo).not.toHaveBeenCalled();
+
+      cart.cartEndedElsewhere = true;
+      await flushPromises();
+
+      expect(mockNavigateTo).toHaveBeenCalledWith('/se/en/cart', {
+        replace: true,
+      });
+    });
+
+    it.each([null, undefined])(
+      'stays when the id becomes %s with no tab saying the cart ended (a customer switch, a sign-in or out)',
       async (empty) => {
         const { cart } = await mountedOnStores();
 
         cart.cartId = empty as unknown as null;
         await flushPromises();
 
-        expect(mockNavigateTo).toHaveBeenCalledWith('/se/en/cart', {
-          replace: true,
-        });
+        expect(mockNavigateTo).not.toHaveBeenCalled();
       },
     );
 
@@ -544,6 +577,7 @@ describe('checkout page', () => {
 
       checkout.orderResult = { orderId: '1001', publicId: 'pub-1' };
       cart.cartId = null;
+      cart.cartEndedElsewhere = true;
       await flushPromises();
 
       expect(mockNavigateTo).toHaveBeenCalledOnce();

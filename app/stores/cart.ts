@@ -52,6 +52,12 @@ export const useCartStore = defineStore('cart', () => {
   const loadFailed = ref(false);
   /** Why the last "cart to quote request" failed, as a locale key. */
   const quoteRequestError = ref<string | null>(null);
+  /**
+   * The last cart message from another tab on this identity said the cart
+   * ended (an order, a quote request). An id that empties without one is an
+   * identity change, which is not the cart's to answer.
+   */
+  const cartEndedElsewhere = ref(false);
   watch(
     cartId,
     (id) => {
@@ -61,6 +67,7 @@ export const useCartStore = defineStore('cart', () => {
       loadFailed.value = false;
       // However the cart ended: a read, a refusal, or another tab's cookie.
       if (!id) cart.value = null;
+      else cartEndedElsewhere.value = false;
     },
     { flush: 'sync' },
   );
@@ -470,6 +477,11 @@ export const useCartStore = defineStore('cart', () => {
     }
   }
 
+  /** Set by the cart watch from each message of another tab on this identity. */
+  function endedElsewhere(ended: boolean) {
+    cartEndedElsewhere.value = ended;
+  }
+
   /** The cart became an order: it is gone, here and in the page's other tabs. */
   function endCart() {
     cart.value = null;
@@ -488,6 +500,7 @@ export const useCartStore = defineStore('cart', () => {
     needsSignIn,
     loadFailed,
     quoteRequestError,
+    cartEndedElsewhere,
     pendingQuantities,
     updatingItems,
     quantityFailed,
@@ -507,6 +520,7 @@ export const useCartStore = defineStore('cart', () => {
     removePromoCode,
     requestQuote,
     endCart,
+    endedElsewhere,
     announceTo,
   };
 });

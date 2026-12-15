@@ -42,6 +42,7 @@ beforeEach(() => {
     isUpdatingLines: false,
     fetchCart,
     announceTo: vi.fn(),
+    endedElsewhere: vi.fn(),
   });
   messages = ref<unknown>(undefined);
   visibility = ref<DocumentVisibilityState>('visible');
@@ -113,6 +114,13 @@ describe('cart watch plugin', () => {
     await flushPromises();
 
     expect(fetchCart).toHaveBeenCalledOnce();
+  });
+
+  it('tells the cart store when another tab ended the cart', async () => {
+    await otherTabChanged(null);
+
+    expect(cart.endedElsewhere).toHaveBeenCalledWith(true);
+    expect(fetchCart).not.toHaveBeenCalled();
   });
 
   it('reads once when the page comes back from the back-forward cache', async () => {

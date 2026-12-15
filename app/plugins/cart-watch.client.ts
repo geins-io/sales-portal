@@ -13,6 +13,7 @@ export interface CartWatchStore {
   isUpdatingLines: boolean;
   fetchCart: () => Promise<CartRead>;
   announceTo: (post: ((cartId: string | null) => void) | null) => void;
+  endedElsewhere: (ended: boolean) => void;
 }
 
 /** Wires the watch to its sources; exported to test without booting Nuxt. */
@@ -35,6 +36,7 @@ export function connectCartWatch(sources: {
     isBusy,
     read: () => cart.fetchCart(),
     post: sources.post,
+    ended: (ended) => cart.endedElsewhere(ended),
   });
 
   cart.announceTo((cartId) => cartWatch.announce(cartId));

@@ -251,6 +251,46 @@ describe('the cart store, announcing a change to other tabs', () => {
   });
 });
 
+describe('the cart store, a cart another tab ended', () => {
+  it('is not marked ended to begin with', () => {
+    expect(storeOn('cart-1').cartEndedElsewhere).toBe(false);
+  });
+
+  it('is marked ended when another tab says so, and keeps the mark when its id empties', () => {
+    const store = storeOn('cart-1');
+
+    store.endedElsewhere(true);
+    mockCartIdRef.value = null;
+
+    expect(store.cartEndedElsewhere).toBe(true);
+  });
+
+  it('loses the mark once the tab has a cart again', () => {
+    const store = storeOn('cart-1');
+    store.endedElsewhere(true);
+    mockCartIdRef.value = null;
+
+    mockCartIdRef.value = 'cart-2';
+
+    expect(store.cartEndedElsewhere).toBe(false);
+  });
+
+  it('loses the mark when another tab then names a cart', () => {
+    const store = storeOn('cart-1');
+    store.endedElsewhere(true);
+
+    store.endedElsewhere(false);
+
+    expect(store.cartEndedElsewhere).toBe(false);
+  });
+
+  it('announces nothing for it', () => {
+    storeOn('cart-1').endedElsewhere(true);
+
+    expect(announced).not.toHaveBeenCalled();
+  });
+});
+
 describe('the cart store, when its cart id empties', () => {
   it.each([null, undefined])(
     'lets the cart go when the id becomes %s',

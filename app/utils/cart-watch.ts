@@ -19,6 +19,8 @@ export function createCartWatch(deps: {
   /** Reads the cart; 'dropped' when a change of this tab's own overtook it. */
   read: () => Promise<'dropped' | undefined>;
   post: (message: CartMessage) => void;
+  /** Whether the latest message from another tab on this identity said the cart ended. */
+  ended: (ended: boolean) => void;
 }) {
   /** A change this tab has not read yet. */
   let stale = false;
@@ -45,6 +47,7 @@ export function createCartWatch(deps: {
       const { identity, cartId } = (data ?? {}) as Partial<CartMessage>;
       if (!own || identity !== own) return;
       awaited = null;
+      deps.ended(!cartId);
       if (!cartId) {
         stale = false;
         return;

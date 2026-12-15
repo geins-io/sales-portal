@@ -7,6 +7,7 @@ let shown = true;
 let busy = false;
 const read = vi.fn<() => Promise<'dropped' | undefined>>();
 const post = vi.fn();
+const ended = vi.fn();
 
 function cartWatch() {
   return createCartWatch({
@@ -16,6 +17,7 @@ function cartWatch() {
     isBusy: () => busy,
     read,
     post,
+    ended,
   });
 }
 
@@ -26,6 +28,7 @@ beforeEach(() => {
   busy = false;
   read.mockReset().mockResolvedValue(undefined);
   post.mockReset();
+  ended.mockReset();
 });
 
 describe('cart watch, announcing', () => {
@@ -77,13 +80,30 @@ describe('cart watch, a message from another tab', () => {
   });
 
   it.each([null, undefined, ''])(
-    'reads nothing for an ended cart (%j)',
-    async (ended) => {
-      await cartWatch().message({ identity: 'p.c', cartId: ended });
+    'reads nothing for an ended cart (%j), and says another tab ended it',
+    async (endedId) => {
+      await cartWatch().message({ identity: 'p.c', cartId: endedId });
 
       expect(read).not.toHaveBeenCalled();
+      expect(ended.mock.calls).toEqual([[true]]);
     },
   );
+
+  it('says the cart did not end for a message that names one, as a later change after an ended cart does', async () => {
+    await cartWatch().message({ identity: 'p.c', cartId: 'cart-1' });
+    await cartWatch().message({ identity: 'p.c', cartId: 'cart-2' });
+
+    expect(ended.mock.calls).toEqual([[false], [false]]);
+  });
+
+  it.each([
+    ['another identity', { identity: 'p.other', cartId: null }],
+    ['no identity', { cartId: null }],
+  ])('says nothing for an ended cart from %s', async (_who, message) => {
+    await cartWatch().message(message);
+
+    expect(ended).not.toHaveBeenCalled();
+  });
 
   describe('naming a cart this tab does not have yet', () => {
     it('reads nothing until its own cart id follows, then once', async () => {
