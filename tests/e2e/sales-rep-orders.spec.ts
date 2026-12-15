@@ -37,7 +37,7 @@ async function readList(page: Page, query: string): Promise<OrderListRead> {
 const idsOf = (read: OrderListRead) => read.orders.map(({ id }) => id);
 
 test.describe('A rep working for a customer', () => {
-  test('sees only their own orders on the Orders tab, counted and paged, and a row opens the order', async ({
+  test('sees only their own orders on the Orders tab, counted, paged and searched, and a row opens the order', async ({
     page,
   }) => {
     await login(page, repCredentials.H);
@@ -74,26 +74,35 @@ test.describe('A rep working for a customer', () => {
     expect([...idsOf(first), ...idsOf(second)]).toEqual(idsOf(all).slice(0, 4));
     expect(first.total).toBe(all.total);
 
-    // A search or "only mine" is left out, not refused.
-    const searched = await readList(
-      page,
-      'search=zz&mine=true&skip=0&take=100',
-    );
-    expect(idsOf(searched)).toEqual(idsOf(all));
+    // "Only mine" is left out, not refused: the list is already their own.
+    const mine = await readList(page, 'mine=true&skip=0&take=100');
+    expect(idsOf(mine)).toEqual(idsOf(all));
+
+    // A search for the newest order's number finds it, counted as it reads.
+    const newest = all.orders[0]!;
+    const number = String(newest.id);
+    const searched = await readList(page, `search=${number}&skip=0&take=100`);
+    expect(idsOf(searched)).toContain(newest.id);
+    expect(searched.total).toBe(searched.orders.length);
+    expect(searched.total).toBeLessThan(all.total);
 
     await page.goto(ORDERS);
     await loadedOn(page, ORDERS);
     await expect(page.getByTestId('portal-orders-table')).toBeVisible({
       timeout: PAGE_TIMEOUT,
     });
-    await expect(page.getByTestId('orders-search')).toHaveCount(0);
     await expect(page.getByTestId('orders-mine')).toHaveCount(0);
-    const rowIds = await page
-      .locator('[data-testid="order-row"]:visible')
-      .evaluateAll((rows) => rows.map((row) => row.getAttribute('data-id')));
-    expect(rowIds).toEqual(idsOf(all).slice(0, 20).map(String));
+    const visibleRowIds = () =>
+      page
+        .locator('[data-testid="order-row"]:visible')
+        .evaluateAll((rows) => rows.map((row) => row.getAttribute('data-id')));
+    expect(await visibleRowIds()).toEqual(idsOf(all).slice(0, 20).map(String));
 
-    const newest = all.orders[0]!;
+    await page.getByTestId('orders-search').fill(number);
+    await expect
+      .poll(visibleRowIds, { timeout: PAGE_TIMEOUT })
+      .toEqual(idsOf(searched).slice(0, 20).map(String));
+
     await page
       .locator(
         `[data-testid="portal-orders-table"] a[href*="/portal/orders/${newest.publicId}"]:visible`,
