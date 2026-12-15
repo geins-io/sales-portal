@@ -13,6 +13,7 @@ import {
 import { localeText } from './locale-text';
 import { unitsAvailable, type StockedCandidate } from './product-choice';
 import { apiGet } from './api-call';
+import { openQuoteMenu } from './quote-menu';
 
 /**
  * "Lägg till i offertförfrågan" on the product page, against Geins: the test
@@ -256,7 +257,7 @@ for (const width of ['desktop', 'mobile'] as const) {
 
     // A new request, named in the dialog, with 2 of the product.
     await setAmount(page, 2);
-    await menuButton(page).click();
+    await openQuoteMenu(page);
     await page.getByTestId('add-to-quote-new').click();
     await page.getByTestId('rename-draft-input').fill(name);
     await createDraft(page, name, testInfo);
@@ -269,7 +270,7 @@ for (const width of ['desktop', 'mobile'] as const) {
 
     // The same product again, 3 more, picked from the menu by the draft's name.
     await setAmount(page, 3);
-    await menuButton(page).click();
+    await openQuoteMenu(page);
     await page
       .getByTestId('add-to-quote-draft')
       .filter({ has: page.getByText(name, { exact: true }) })

@@ -413,7 +413,7 @@ test.describe('A rep tab after the rep switched customer in another tab', () => 
   }) => {
     test.slow();
     await login(page, repCredentials.H);
-    await settledOn(page, PICKER);
+    await loadedOn(page, PICKER);
     const first = await companyNamed(page, FIRST);
     const second = await companyNamed(page, SECOND);
     await workFor(page, first);
@@ -445,7 +445,7 @@ test.describe('A rep tab after the rep switched customer in another tab', () => 
   }) => {
     test.slow();
     await login(page, repCredentials.H);
-    await settledOn(page, PICKER);
+    await loadedOn(page, PICKER);
     const [first, second, third] = await companiesOf(page);
     expect(third, 'the test rep needs three companies').toBeTruthy();
     await workFor(page, first!);
@@ -477,7 +477,7 @@ test.describe('A rep tab after the rep switched customer in another tab', () => 
   }) => {
     test.slow();
     await login(page, repCredentials.H);
-    await settledOn(page, PICKER);
+    await loadedOn(page, PICKER);
     const first = await companyNamed(page, FIRST);
     const second = await companyNamed(page, SECOND);
     await workFor(page, first);
@@ -506,7 +506,7 @@ test.describe('A rep tab after the rep switched customer in another tab', () => 
       Reflect.deleteProperty(window, 'BroadcastChannel');
     });
     await login(page, repCredentials.H);
-    await settledOn(page, PICKER);
+    await loadedOn(page, PICKER);
     const first = await companyNamed(page, FIRST);
     const second = await companyNamed(page, SECOND);
     await workFor(page, first);
@@ -828,7 +828,7 @@ test.describe('A rep tab on the request that finds its customer gone', () => {
   }) => {
     test.slow();
     await login(page, repCredentials.H);
-    await settledOn(page, PICKER);
+    await loadedOn(page, PICKER);
     await workFor(page, await companyNamed(page, FIRST));
     await page.goto(PRODUCT_PATH);
     await waitForHydration(page);

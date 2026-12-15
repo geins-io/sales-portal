@@ -6,7 +6,7 @@ import {
   waitForHydration,
 } from './helpers';
 import { apiGet } from './api-call';
-import { openCompany, openOwnCompany } from './sales-rep';
+import { loadedOn, openCompany, openOwnCompany } from './sales-rep';
 
 /**
  * A rep who also buys (`I`) works at its own company as a buyer, or for a
@@ -49,7 +49,7 @@ test.describe('A rep who also buys switches between its own company and a custom
   }) => {
     test.slow();
     await login(page, repCredentials.I);
-    await settledOn(page, PICKER);
+    await loadedOn(page, PICKER);
 
     // The own company: an ordinary buyer, no banner, Byt företag in the top bar.
     await openOwnCompany(page);

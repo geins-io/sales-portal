@@ -8,7 +8,7 @@ import {
   waitForHydration,
 } from '../helpers';
 import { apiGet } from '../api-call';
-import { openCompany } from '../sales-rep';
+import { loadedOn, openCompany } from '../sales-rep';
 import { ALLOW_ORDERS_FOR, BASE_URL } from '../target';
 import type { SalesRepProfile } from '../../../shared/types/sales-rep';
 
@@ -64,8 +64,7 @@ async function placeOrder(
   ).toBe(ALLOW_ORDERS_FOR);
 
   await login(page, repCredentials.H);
-  await expect(page).toHaveURL(new RegExp(`${PICKER}$`));
-  await waitForHydration(page);
+  await loadedOn(page, PICKER);
   await openCompany(
     page,
     page

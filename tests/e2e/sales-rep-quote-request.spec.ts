@@ -10,7 +10,7 @@ import {
   waitForHydration,
 } from './helpers';
 import { apiGet } from './api-call';
-import { openCompany } from './sales-rep';
+import { loadedOn, openCompany } from './sales-rep';
 import type { Company } from '../../shared/types/company';
 import type { Quote } from '../../shared/types/quote';
 
@@ -116,9 +116,8 @@ test('A rep is asked for a contact on the send page, which is saved on the draft
   page,
 }) => {
   await login(page, repCredentials.H);
-  await expect(page).toHaveURL(new RegExp(`${PICKER}$`));
+  await loadedOn(page, PICKER);
   outOfScope(!(await quoteRequestsOn(page)), 'tenant-config', OFF);
-  await waitForHydration(page);
   await openCompany(
     page,
     page

@@ -8,7 +8,7 @@ import {
   waitForHydration,
 } from './helpers';
 import { apiGet, apiRoute } from './api-call';
-import { PORTAL, openCompany } from './sales-rep';
+import { PORTAL, loadedOn, openCompany } from './sales-rep';
 import type {
   SalesRepCompaniesResponse,
   SalesRepCompany,
@@ -136,7 +136,7 @@ test.describe("A rep's customer session over time", () => {
   }) => {
     test.slow();
     await login(page, repCredentials.H);
-    await settledOn(page, PICKER);
+    await loadedOn(page, PICKER);
     const company = await companyNamed(page, COMPANY);
 
     await openCompany(
@@ -172,7 +172,7 @@ test.describe("A rep's customer session over time", () => {
     context,
   }) => {
     await login(page, repCredentials.H);
-    await settledOn(page, PICKER);
+    await loadedOn(page, PICKER);
 
     await setServerCookie(
       context,
@@ -206,7 +206,7 @@ test.describe("A rep's customer session over time", () => {
   }) => {
     test.slow();
     await login(page, repCredentials.H);
-    await settledOn(page, PICKER);
+    await loadedOn(page, PICKER);
     const company = await companyNamed(page, COMPANY);
     await openCompany(
       page,
@@ -245,7 +245,7 @@ test.describe("A rep's customer session over time", () => {
     page,
   }) => {
     await login(page, repCredentials.H);
-    await settledOn(page, PICKER);
+    await loadedOn(page, PICKER);
     let refused = 0;
     await page.route(apiRoute('/api/cart'), (route) => {
       refused += 1;

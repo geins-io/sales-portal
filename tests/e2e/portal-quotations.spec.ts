@@ -314,7 +314,18 @@ test.describe('Portal Quotations', () => {
     // Wait for loading to finish
     const loading = page.locator('[data-testid="quotations-loading"]');
     await expect(loading).toBeHidden({ timeout: PAGE_TIMEOUT });
+    // The previous tab's rows stay until this read lands, then re-render.
+    const tabRead = nextListRead(
+      page,
+      (query) => query.get('tab') === 'quotations',
+    );
     await chooseQuotationsTab(page, 'quotations');
+    const read = await tabRead;
+    expect(read.ok(), '/api/quotes did not answer 200').toBe(true);
+    const { quotes } = (await read.json()) as ListRead;
+    await expect
+      .poll(() => tableRowIds(page))
+      .toEqual(quotes.map((quote) => quote.id));
 
     // Requesting a quotation is the half the platform does not offer; reading
     // one it already holds works, and that is what this test covers. So an

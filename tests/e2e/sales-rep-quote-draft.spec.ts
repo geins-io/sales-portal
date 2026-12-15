@@ -9,6 +9,7 @@ import {
   waitForHydration,
 } from './helpers';
 import { apiGet } from './api-call';
+import { openQuoteMenu } from './quote-menu';
 import { localeText } from './locale-text';
 import { unitsAvailable, type StockedCandidate } from './product-choice';
 import { PORTAL, loadedOn, workFor } from './sales-rep';
@@ -202,7 +203,7 @@ test('A rep makes a request draft for a customer, edits it, writes in its thread
     await waitForHydration(page);
     const menu = page.getByTestId('add-to-quote-button');
     await expect(menu).toBeVisible({ timeout: PAGE_TIMEOUT });
-    await menu.click();
+    await openQuoteMenu(page);
     await page.getByTestId('add-to-quote-new').click();
     await page.getByTestId('rename-draft-input').fill(name);
     await createDraft(page, name);
