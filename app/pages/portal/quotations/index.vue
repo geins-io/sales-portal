@@ -251,7 +251,13 @@ function formatDate(dateStr: string): string {
             {{ t('portal.quotations.title') }}
           </h2>
           <p class="text-muted-foreground mt-1 text-sm">
-            {{ t('portal.quotations.subtitle') }}
+            {{
+              t(
+                authStore.inCustomerSession
+                  ? 'portal.quotations.subtitle_sales_rep'
+                  : 'portal.quotations.subtitle',
+              )
+            }}
           </p>
         </div>
         <Input

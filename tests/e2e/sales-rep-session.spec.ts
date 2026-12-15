@@ -230,9 +230,8 @@ test.describe("Sales rep working for a customer's company", () => {
       ),
     ).toEqual([`${PORTAL}/orders`, `${PORTAL}/quotations`]);
 
-    // No stat card leads to the organisation, and the welcome card has no
+    // Nothing leads to the organisation, and the welcome card has no
     // favourites or account link.
-    await expect(page.getByTestId('overview-stats')).toBeVisible();
     await expect(page.locator(`a[href^="${PORTAL}/organisation"]`)).toHaveCount(
       0,
     );

@@ -30,6 +30,12 @@ const { localePath, localeQuery } = useLocaleMarket();
 const { logout } = useLogout();
 const favoritesStore = useFavoritesStore();
 
+// A rep working for a customer is welcomed as itself, without the customer's
+// profile, quick links or CMS area.
+const salesRep = computed(() =>
+  authStore.inCustomerSession ? authStore.salesRep : null,
+);
+
 // Resolve the portal hero CMS slot from tenant config. The slot is null
 // when the tenant has not configured it; in that case we skip the fetch
 // and render no hero at all. See docs/patterns/cms-slots.md.
@@ -45,13 +51,13 @@ const { data: heroArea } = useFetch<ContentAreaType>('/api/cms/area', {
         }
       : { skip: '1' },
   ),
-  immediate: !!heroSlot.value,
+  immediate: !!heroSlot.value && !salesRep.value,
   dedupe: 'defer',
 });
 
 const { data: profileData } = useFetch<{ profile: GeinsUserType }>(
   '/api/user/profile',
-  { dedupe: 'defer' },
+  { dedupe: 'defer', immediate: !salesRep.value },
 );
 
 const profile = computed(() => profileData.value?.profile);
@@ -154,7 +160,7 @@ function isActiveTab(tab: PortalTab): boolean {
     <!-- Hero Banner: rendered only when the CMS area has content. Each
          container's Design settings decide its width, as on the start page. -->
     <CmsWidgetArea
-      v-if="heroArea?.containers?.length"
+      v-if="!salesRep && heroArea?.containers?.length"
       data-testid="portal-hero"
       :containers="heroArea.containers"
       full-bleed
@@ -167,8 +173,22 @@ function isActiveTab(tab: PortalTab): boolean {
         data-testid="portal-welcome"
         class="bg-background border-card-border mt-8 flex flex-col gap-6 rounded-lg border p-6 sm:flex-row sm:items-start sm:justify-between"
       >
+        <div v-if="salesRep">
+          <h2 class="text-2xl font-semibold">
+            {{ t('portal.welcome', { name: salesRep.name }) }}
+          </h2>
+          <p class="text-muted-foreground mt-3 text-sm">
+            {{ salesRep.email }}
+          </p>
+          <p class="text-muted-foreground text-sm">
+            {{
+              t('portal.sales_rep.role', { org: salesRep.organization.name })
+            }}
+          </p>
+        </div>
+
         <!-- Left: User info -->
-        <div>
+        <div v-else>
           <h2 class="text-2xl font-semibold">
             {{ t('portal.welcome', { name: welcomeName }) }}
           </h2>
@@ -182,10 +202,11 @@ function isActiveTab(tab: PortalTab): boolean {
 
         <!-- Right: Quick links — left-bordered + left-aligned + icons per Figma -->
         <div
+          v-if="!salesRep"
           class="border-border flex flex-col items-start gap-3 text-sm sm:border-l sm:pl-6"
         >
           <NuxtLink
-            v-if="hasFeature('wishlist') && mayOpen('/portal/favorites')"
+            v-if="hasFeature('wishlist')"
             :to="localePath('/portal/favorites')"
             class="text-primary hover:text-primary/80 flex items-center gap-2"
           >
@@ -201,7 +222,6 @@ function isActiveTab(tab: PortalTab): boolean {
             </span>
           </NuxtLink>
           <NuxtLink
-            v-if="mayOpen('/portal/account')"
             :to="localePath('/portal/account')"
             class="text-primary hover:text-primary/80 flex items-center gap-2"
           >

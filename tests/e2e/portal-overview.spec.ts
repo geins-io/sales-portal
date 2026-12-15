@@ -67,7 +67,7 @@ test.describe('Portal Overview', () => {
       await expect(quotationsEmpty).toBeHidden();
       // Both responsive shapes render N rows each; count the visible ones.
       await expect(
-        quotationsTable.locator('[data-testid="pending-quote-row"]:visible'),
+        quotationsTable.locator('[data-testid="quote-summary-row"]:visible'),
       ).toHaveCount(Math.min(pendingQuoteIds.length, 5));
     } else {
       await expect(quotationsEmpty).toBeVisible({ timeout: PAGE_TIMEOUT });
@@ -123,7 +123,7 @@ test.describe('Portal Overview', () => {
     const html = (await response?.text()) ?? '';
     // Each row renders twice, as a mobile card and a desktop table row, and
     // the overview shows at most five.
-    const rows = html.match(/data-testid="pending-quote-row"/g) ?? [];
+    const rows = html.match(/data-testid="quote-summary-row"/g) ?? [];
     expect(rows).toHaveLength(2 * Math.min(pending, 5));
 
     await waitForHydration(page);

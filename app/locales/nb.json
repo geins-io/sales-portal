@@ -623,6 +623,12 @@
     "welcome": "Velkommen {name}!",
     "customer_no": "Kundenr.: {id} / {email}",
     "organisation": "Organisasjon: {org}",
+    "sales_rep": {
+      "role": "Selger, {org}",
+      "latest_orders": "Dine ordrer for kunden",
+      "latest_quotations": "Dine tilbud for kunden",
+      "no_quotations": "Du har ingen tilbud for kunden ennå"
+    },
     "quick_links": {
       "favorites": "Favorittene dine",
       "account": "Kontoen din",
@@ -935,6 +941,7 @@
       },
       "title": "Tilbud og forespørsler",
       "subtitle": "Fortsett med utkastene dine, følg de sendte forespørslene dine og svar på tilbud.",
+      "subtitle_sales_rep": "Fortsett med utkastene dine og følg forespørslene dine.",
       "search_placeholder": "Søk navn, tilbudsnr. eller {format}…",
       "date_letters": { "year": "ÅÅÅÅ", "month": "MM", "day": "DD" },
       "filters": {
