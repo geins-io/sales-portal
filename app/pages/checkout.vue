@@ -262,6 +262,17 @@ watch(
   },
 );
 
+// The cart ended in another tab (an order, a quote request): what a reload would
+// do. An order this page placed sets `orderResult` first and goes to its
+// confirmation instead.
+watch(
+  () => cartStore.cartId,
+  (id) => {
+    if (id || checkoutStore.orderResult) return;
+    navigateTo(localePath('/cart'), { replace: true });
+  },
+);
+
 // Each order is new: once the page is left after one, the next checkout in this
 // tab starts empty. Not earlier, or the fields blank while the page leaves; not
 // on a failed order, which keeps what the buyer typed.

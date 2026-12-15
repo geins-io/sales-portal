@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, assert } from 'vitest';
+import { ref } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import { CheckoutStatus } from '@geins/types';
 import type {
@@ -39,7 +40,8 @@ vi.mock('~/utils/internal-fetch', () => ({
 }));
 
 // Mock useCookie for cart store dependency
-const mockCartIdRef = { value: 'cart-abc' };
+// A real ref, as `useCookie` returns: the cart store sets `.value` on it.
+const mockCartIdRef = ref<string | null>('cart-abc');
 vi.mock('#app/composables/cookie', () => ({
   useCookie: vi.fn(() => mockCartIdRef),
 }));
@@ -558,6 +560,43 @@ describe('useCheckoutStore', () => {
 
       expect(cartStore.cart).toBeNull();
       expect(cartStore.cartId).toBeNull();
+    });
+
+    it('tells other tabs the cart ended, once the order is there to go to', async () => {
+      mockFetchImpl.mockResolvedValueOnce(mockOrderResponse);
+      const store = useCheckoutStore();
+      const announced: unknown[] = [];
+      useCartStore().announceTo((cartId) =>
+        announced.push({ cartId, orderResult: store.orderResult }),
+      );
+      store.email = 'order@example.com';
+      store.billingAddress = { ...mockAddress };
+      store.selectedPaymentId = 2;
+      store.selectedShippingId = 10;
+
+      await store.placeOrder('cart-abc');
+
+      expect(announced).toEqual([
+        {
+          cartId: null,
+          orderResult: { orderId: 'order-999', publicId: 'pub-999' },
+        },
+      ]);
+    });
+
+    it('tells other tabs nothing when the order fails', async () => {
+      mockFetchImpl.mockRejectedValueOnce(new Error('Payment failed'));
+      const announce = vi.fn();
+      useCartStore().announceTo(announce);
+      const store = useCheckoutStore();
+      store.email = 'order@example.com';
+      store.billingAddress = { ...mockAddress };
+      store.selectedPaymentId = 2;
+      store.selectedShippingId = 10;
+
+      await store.placeOrder('cart-abc');
+
+      expect(announce).not.toHaveBeenCalled();
     });
 
     it('sets error on failure', async () => {

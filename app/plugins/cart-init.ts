@@ -21,7 +21,7 @@ interface CartStoreInitContract {
   cartId: string | null;
   cart: unknown;
   needsSignIn: boolean;
-  fetchCart: () => Promise<void>;
+  fetchCart: () => Promise<unknown>;
 }
 
 /**

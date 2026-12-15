@@ -19,6 +19,9 @@ function errorCodeOf(failure: unknown): unknown {
  */
 export const CONFIGURED_QUANTITY_SETTLE_MS = 700;
 
+/** A read's answer was dropped: a change of this tab's own started after it. */
+export type CartRead = 'dropped' | undefined;
+
 export const useCartStore = defineStore('cart', () => {
   const cartId = useCookie<string | null>(COOKIE_NAMES.CART_ID, {
     maxAge: 60 * 60 * 24 * 30,
@@ -51,14 +54,43 @@ export const useCartStore = defineStore('cart', () => {
   const quoteRequestError = ref<string | null>(null);
   watch(
     cartId,
-    () => {
+    (id) => {
       skippedConfigurable.value = 0;
       skippedMultiSku.value = 0;
       needsSignIn.value = false;
       loadFailed.value = false;
+      // However the cart ended: a read, a refusal, or another tab's cookie.
+      if (!id) cart.value = null;
     },
     { flush: 'sync' },
   );
+
+  /** Tells the page's other tabs the cart changed; set by the cart-watch plugin. */
+  let announcer: ((cartId: string | null) => void) | null = null;
+  function announceTo(post: ((cartId: string | null) => void) | null) {
+    announcer = post;
+  }
+  /** After a change: the id as it is now, which may have moved meanwhile. */
+  function announce() {
+    announcer?.(cartId.value || null);
+  }
+
+  /** Changes started, so a read can tell one began after it did. */
+  let writes = 0;
+  /** Calls in flight; `isLoading` holds until the last one ends. */
+  let inFlight = 0;
+  function started() {
+    inFlight += 1;
+    isLoading.value = true;
+  }
+  function ended() {
+    inFlight -= 1;
+    isLoading.value = inFlight > 0;
+  }
+  function startedWrite() {
+    writes += 1;
+    started();
+  }
 
   /** A configured line's quantity the buyer chose, until its change answers. */
   const pendingQuantities = ref(new Map<string, number>());
@@ -102,14 +134,16 @@ export const useCartStore = defineStore('cart', () => {
     filterVisibleCampaigns(cart.value?.appliedCampaigns ?? []),
   );
 
-  async function fetchCart() {
+  async function fetchCart(): Promise<CartRead> {
     if (!cartId.value) return;
-    isLoading.value = true;
+    const writesBefore = writes;
+    started();
     error.value = null;
     try {
       const answer = await internalFetch<CartType>('/api/cart', {
         query: { cartId: cartId.value },
       });
+      if (writes !== writesBefore) return 'dropped';
       needsSignIn.value = false;
       // Geins answers any id with a cart, so only a completed one is gone.
       if (answer.completed) {
@@ -119,6 +153,7 @@ export const useCartStore = defineStore('cart', () => {
       }
       answered(answer);
     } catch (failure) {
+      if (writes !== writesBefore) return 'dropped';
       if (errorCodeOf(failure) === 'CART_LOGIN_REQUIRED') {
         cart.value = null;
         needsSignIn.value = true;
@@ -127,7 +162,7 @@ export const useCartStore = defineStore('cart', () => {
       if (droppedRefused(failure)) return;
       loadFailed.value = true;
     } finally {
-      isLoading.value = false;
+      ended();
     }
   }
 
@@ -150,15 +185,16 @@ export const useCartStore = defineStore('cart', () => {
     }
   }
 
-  async function addItem(skuId: number, quantity: number) {
+  /** An add that does not announce, so a bulk add announces once. Answers whether it went in. */
+  async function add(skuId: number, quantity: number): Promise<boolean> {
     skippedConfigurable.value = 0;
     skippedMultiSku.value = 0;
     // An add would be refused too, and a new cart would orphan this one.
     if (needsSignIn.value) {
       isOpen.value = true;
-      return;
+      return false;
     }
-    isLoading.value = true;
+    startedWrite();
     error.value = null;
     try {
       await onOwnCart(async () => {
@@ -171,12 +207,18 @@ export const useCartStore = defineStore('cart', () => {
         );
       });
       isOpen.value = true;
+      return true;
     } catch (failure) {
       droppedRefused(failure);
       error.value = 'Failed to add item';
+      return false;
     } finally {
-      isLoading.value = false;
+      ended();
     }
+  }
+
+  async function addItem(skuId: number, quantity: number) {
+    if (await add(skuId, quantity)) announce();
   }
 
   /**
@@ -195,7 +237,7 @@ export const useCartStore = defineStore('cart', () => {
       isOpen.value = true;
       throw new Error('The cart needs the buyer signed in');
     }
-    isLoading.value = true;
+    startedWrite();
     try {
       const { id, answer } = await onOwnCart(async () => {
         const id = await ensuredCartId();
@@ -212,12 +254,13 @@ export const useCartStore = defineStore('cart', () => {
       if (answer.cart) answered(answer.cart);
       else await fetchCart();
       isOpen.value = true;
+      announce();
       return answer.itemId ? { cartId: id, itemId: answer.itemId } : null;
     } catch (failure) {
       droppedRefused(failure);
       throw failure;
     } finally {
-      isLoading.value = false;
+      ended();
     }
   }
 
@@ -230,7 +273,7 @@ export const useCartStore = defineStore('cart', () => {
     committedConfigurationId: string,
     line: { cartId: string; itemId: string },
   ): Promise<{ cartId: string; itemId: string }> {
-    isLoading.value = true;
+    startedWrite();
     try {
       const answer = await $fetch<{
         cart: CartType | null;
@@ -243,12 +286,13 @@ export const useCartStore = defineStore('cart', () => {
       if (answer.cart) answered(answer.cart);
       else await fetchCart();
       isOpen.value = true;
+      announce();
       return { cartId: line.cartId, itemId: answer.itemId };
     } catch (failure) {
       droppedRefused(failure);
       throw failure;
     } finally {
-      isLoading.value = false;
+      ended();
     }
   }
 
@@ -263,9 +307,11 @@ export const useCartStore = defineStore('cart', () => {
     skipped: number,
     skippedSeveralSkus = 0,
   ) {
+    let added = false;
     for (const line of lines) {
-      await addItem(line.skuId, line.quantity);
+      if (await add(line.skuId, line.quantity)) added = true;
     }
+    if (added) announce();
     skippedConfigurable.value = skipped;
     skippedMultiSku.value = skippedSeveralSkus;
     if (skipped > 0 || skippedSeveralSkus > 0) isOpen.value = true;
@@ -317,7 +363,7 @@ export const useCartStore = defineStore('cart', () => {
   }
 
   async function putQuantity(itemId: string, quantity: number) {
-    isLoading.value = true;
+    startedWrite();
     error.value = null;
     try {
       answered(
@@ -326,15 +372,16 @@ export const useCartStore = defineStore('cart', () => {
           body: { cartId: cartId.value, itemId, quantity },
         }),
       );
+      announce();
     } catch (failure) {
       if (!droppedRefused(failure)) quantityFailed.value.add(itemId);
     } finally {
-      isLoading.value = false;
+      ended();
     }
   }
 
   async function deleteLine(itemId: string) {
-    isLoading.value = true;
+    startedWrite();
     error.value = null;
     try {
       answered(
@@ -343,10 +390,11 @@ export const useCartStore = defineStore('cart', () => {
           query: { cartId: cartId.value, itemId },
         }),
       );
+      announce();
     } catch (failure) {
       if (!droppedRefused(failure)) error.value = 'Failed to update item';
     } finally {
-      isLoading.value = false;
+      ended();
     }
   }
 
@@ -356,7 +404,7 @@ export const useCartStore = defineStore('cart', () => {
 
   async function applyPromoCode(code: string) {
     if (!cartId.value) return;
-    isLoading.value = true;
+    startedWrite();
     error.value = null;
     try {
       answered(
@@ -365,16 +413,17 @@ export const useCartStore = defineStore('cart', () => {
           body: { cartId: cartId.value, promoCode: code },
         }),
       );
+      announce();
     } catch (failure) {
       if (!droppedRefused(failure)) error.value = 'Invalid promo code';
     } finally {
-      isLoading.value = false;
+      ended();
     }
   }
 
   async function removePromoCode() {
     if (!cartId.value) return;
-    isLoading.value = true;
+    startedWrite();
     error.value = null;
     try {
       answered(
@@ -383,10 +432,11 @@ export const useCartStore = defineStore('cart', () => {
           query: { cartId: cartId.value },
         }),
       );
+      announce();
     } catch (failure) {
       if (!droppedRefused(failure)) error.value = 'Failed to remove promo code';
     } finally {
-      isLoading.value = false;
+      ended();
     }
   }
 
@@ -397,7 +447,7 @@ export const useCartStore = defineStore('cart', () => {
    * this ref is not refreshed from that and would keep sending the old id.
    */
   async function requestQuote(name: string): Promise<string | null> {
-    isLoading.value = true;
+    startedWrite();
     quoteRequestError.value = null;
     try {
       const { quote } = await $fetch<{ quote: Quote }>('/api/quotes/requests', {
@@ -407,6 +457,7 @@ export const useCartStore = defineStore('cart', () => {
       cart.value = null;
       cartId.value = null;
       isOpen.value = false;
+      announce();
       return quote.id;
     } catch (failure) {
       quoteRequestError.value =
@@ -415,8 +466,15 @@ export const useCartStore = defineStore('cart', () => {
           : 'cart.add_to_quote_failed';
       return null;
     } finally {
-      isLoading.value = false;
+      ended();
     }
+  }
+
+  /** The cart became an order: it is gone, here and in the page's other tabs. */
+  function endCart() {
+    cart.value = null;
+    cartId.value = null;
+    announce();
   }
 
   return {
@@ -448,5 +506,7 @@ export const useCartStore = defineStore('cart', () => {
     applyPromoCode,
     removePromoCode,
     requestQuote,
+    endCart,
+    announceTo,
   };
 });

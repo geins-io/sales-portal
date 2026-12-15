@@ -246,9 +246,9 @@ export const useCheckoutStore = defineStore('checkout', () => {
         publicId: response.publicId ?? '',
       };
 
-      // Clear cart store — cart no longer exists after order
-      cartStore.cart = null;
-      cartStore.cartId = null;
+      // The cart is an order now; after `orderResult`, so a checkout page
+      // watching the id knows it placed this one.
+      cartStore.endCart();
     } catch (err) {
       errorCode.value = serverErrorCode(err);
       error.value =
