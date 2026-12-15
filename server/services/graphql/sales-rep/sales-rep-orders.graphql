@@ -1,5 +1,10 @@
-query SalesRepOrders($companyId: ID!, $skip: Int, $take: Int) {
-  salesRepOrders(companyId: $companyId, skip: $skip, take: $take) {
+query SalesRepOrders($companyId: ID!, $skip: Int, $take: Int, $search: String) {
+  salesRepOrders(
+    companyId: $companyId
+    skip: $skip
+    take: $take
+    search: $search
+  ) {
     count
     orders {
       id

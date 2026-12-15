@@ -265,13 +265,13 @@ interface RawSalesRepOrder {
 
 /**
  * One page of the orders the rep placed for the company of the customer
- * session `token`, in the list's shape. Every row is the rep's, so each
- * names the rep.
+ * session `token`, in the list's shape, with `search` only those whose order
+ * number matches. Every row is the rep's, so each names the rep.
  */
 export async function listSalesRepOrders(
   event: H3Event,
   session: { token: string; companyId: string },
-  page: { skip: number; take: number },
+  page: { skip: number; take: number; search?: string },
 ): Promise<OrderListPage> {
   const { token, companyId } = session;
   const sdk = await getTenantSDK(event);
@@ -282,7 +282,7 @@ export async function listSalesRepOrders(
       () =>
         sdk.core.graphql.query({
           queryAsString: loadQuery('sales-rep/sales-rep-orders.graphql'),
-          variables: { companyId, skip: page.skip, take: page.take },
+          variables: { companyId, ...page },
           userToken: token,
         }),
       'order',
@@ -318,7 +318,7 @@ export async function listSalesRepOrders(
 /**
  * One page of the order list, newest first as Geins sends it: the company's
  * orders, or with `mine` the buyer's own. A rep in a customer session gets
- * only the orders they placed there, which Geins cannot search.
+ * only the orders they placed there, so `mine` means nothing for them.
  */
 export function listOrders(
   query: ListOrdersInput,
@@ -331,7 +331,7 @@ export function listOrders(
     return listSalesRepOrders(
       event,
       { token, companyId },
-      { skip: query.skip, take: query.take },
+      { skip: query.skip, take: query.take, search: query.search },
     );
   }
   return readOrderPage(

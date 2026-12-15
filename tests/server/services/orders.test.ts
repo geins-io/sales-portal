@@ -891,13 +891,32 @@ describe('orders service', () => {
       ]);
     });
 
-    it('leaves out the search and mine: the list is always their own', async () => {
+    it('searches their own orders with the search it is given', async () => {
+      mockGraphqlQuery.mockResolvedValueOnce({
+        salesRepOrders: { count: 1, orders: [repOrder()] },
+      });
+
+      const result = await ordersService.listOrders(
+        { mine: false, search: '1263', skip: 0, take: 20 },
+        mockEvent,
+      );
+
+      expect(mockGraphqlQuery.mock.calls[0]![0].variables).toEqual({
+        companyId: '2',
+        search: '1263',
+        skip: 0,
+        take: 20,
+      });
+      expect(result.total).toBe(1);
+    });
+
+    it('leaves out mine: the list is always their own', async () => {
       mockGraphqlQuery.mockResolvedValueOnce({
         salesRepOrders: { count: 0, orders: [] },
       });
 
       await ordersService.listOrders(
-        { mine: true, search: '121', skip: 0, take: 20 },
+        { mine: true, skip: 0, take: 20 },
         mockEvent,
       );
 
@@ -1050,6 +1069,26 @@ describe('orders service', () => {
         userToken: 'other-session-token',
       });
       expect(result).toEqual({ orders: [], total: 3 });
+    });
+
+    it('sends a search with the page when it is given one', async () => {
+      getSalesRep.mockResolvedValue({ id: '2', name: 'Test Rep' });
+      mockGraphqlQuery.mockResolvedValueOnce({
+        salesRepOrders: { count: 0, orders: [] },
+      });
+
+      await ordersService.listSalesRepOrders(
+        mockEvent,
+        { token: 'other-session-token', companyId: '3' },
+        { skip: 5, take: 5, search: '66' },
+      );
+
+      expect(mockGraphqlQuery.mock.calls[0]![0].variables).toEqual({
+        companyId: '3',
+        search: '66',
+        skip: 5,
+        take: 5,
+      });
     });
   });
 

@@ -452,23 +452,57 @@ describe('Orders page', () => {
       useAuthStore().salesRep = REP;
     });
 
-    it('offers no search and no "only mine": the list is their own', () => {
+    it('offers no "only mine": the list is their own', () => {
       mockData.value = page(20, 25);
       const wrapper = mountPage();
 
-      expect(wrapper.find('[data-testid="orders-search"]').exists()).toBe(
-        false,
-      );
       expect(wrapper.find('[data-testid="orders-mine"]').exists()).toBe(false);
     });
 
-    it('reads the list with its page only', async () => {
+    it('reads the list with its page only, until they search', async () => {
       mockData.value = page(20, 25);
       const wrapper = mountPage();
 
       expect(listQuery()).toEqual({ skip: 0, take: 20 });
       await wrapper.find('[data-testid="orders-next"]').trigger('click');
       expect(listQuery()).toEqual({ skip: 20, take: 20 });
+    });
+
+    it('searches the order number as a buyer does, from page 1', async () => {
+      mockData.value = page(20, 25);
+      const wrapper = mountPage();
+      await wrapper.find('[data-testid="orders-next"]').trigger('click');
+
+      await search(wrapper, ' 1266 ');
+
+      expect(listQuery()).toEqual({ search: '1266', skip: 0, take: 20 });
+    });
+
+    it('pages a search by the count the server answered for it', async () => {
+      mockData.value = page(20, 25);
+      const wrapper = mountPage();
+      await search(wrapper, '12');
+      mockData.value = page(20, 23);
+      await wrapper.vm.$nextTick();
+
+      expect(
+        wrapper.find('[data-testid="orders-showing-count"]').attributes(),
+      ).toMatchObject({ 'data-shown': '20', 'data-total': '23' });
+      await wrapper.find('[data-testid="orders-next"]').trigger('click');
+
+      expect(listQuery()).toEqual({ search: '12', skip: 20, take: 20 });
+    });
+
+    it('says no orders were found when a search has no hits', async () => {
+      mockData.value = page(20, 25);
+      const wrapper = mountPage();
+      await search(wrapper, '999999');
+      mockData.value = { orders: [], total: 0 };
+      await wrapper.vm.$nextTick();
+
+      expect(wrapper.find('[data-testid="orders-empty"]').text()).toBe(
+        'portal.orders.no_orders',
+      );
     });
 
     it('pages and counts by the count the server answered', () => {
