@@ -12,6 +12,9 @@ query getQuotationHistory($quotationId: Guid!) {
         firstName
         lastName
       }
+      sales {
+        repName
+      }
       statusHistory {
         timestamp
         action
