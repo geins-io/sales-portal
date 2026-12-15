@@ -227,6 +227,38 @@ describe('PortalQuotations page', () => {
       );
       expect(call?.[1]).toMatchObject({ dedupe: 'defer' });
     });
+
+    describe('the subtitle', () => {
+      afterEach(() => {
+        useAuthStore().salesRep = null;
+      });
+
+      it('tells a buyer it can answer quotations', () => {
+        const text = mountPage().text();
+
+        expect(text).toContain('portal.quotations.subtitle');
+        expect(text).not.toContain('portal.quotations.subtitle_sales_rep');
+      });
+
+      it('tells a rep working for a customer only about drafts and requests', () => {
+        useAuthStore().salesRep = rep({ sessionCompany: COMPANY });
+
+        expect(mountPage().text()).toContain(
+          'portal.quotations.subtitle_sales_rep',
+        );
+      });
+
+      it('tells a rep buying at its own company what it tells a buyer', () => {
+        useAuthStore().salesRep = rep({
+          buysForOwnCompany: true,
+          sessionCompany: null,
+        });
+
+        expect(mountPage().text()).not.toContain(
+          'portal.quotations.subtitle_sales_rep',
+        );
+      });
+    });
   });
 
   describe('loading state', () => {

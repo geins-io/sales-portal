@@ -623,6 +623,12 @@
     "welcome": "Willkommen {name}!",
     "customer_no": "Kundennr.: {id} / {email}",
     "organisation": "Organisation: {org}",
+    "sales_rep": {
+      "role": "Vertriebsmitarbeiter, {org}",
+      "latest_orders": "Ihre Bestellungen für den Kunden",
+      "latest_quotations": "Ihre Angebote für den Kunden",
+      "no_quotations": "Sie haben noch keine Angebote für den Kunden"
+    },
     "quick_links": {
       "favorites": "Ihre Favoriten",
       "account": "Ihr Konto",
@@ -935,6 +941,7 @@
       },
       "title": "Angebote und Anfragen",
       "subtitle": "Setzen Sie Ihre Entwürfe fort, verfolgen Sie Ihre gesendeten Anfragen und antworten Sie auf Angebote.",
+      "subtitle_sales_rep": "Setzen Sie Ihre Entwürfe fort und verfolgen Sie Ihre Anfragen.",
       "search_placeholder": "Name, Angebotsnr. oder {format}…",
       "date_letters": { "year": "JJJJ", "month": "MM", "day": "TT" },
       "filters": {

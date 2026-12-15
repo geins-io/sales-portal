@@ -623,6 +623,12 @@
     "welcome": "Välkommen {name}!",
     "customer_no": "Kundnr: {id} / {email}",
     "organisation": "Organisation: {org}",
+    "sales_rep": {
+      "role": "Säljare, {org}",
+      "latest_orders": "Dina ordrar för kunden",
+      "latest_quotations": "Dina offerter för kunden",
+      "no_quotations": "Du har inga offerter för kunden ännu"
+    },
     "quick_links": {
       "favorites": "Dina favoriter",
       "account": "Ditt konto",
@@ -935,6 +941,7 @@
       },
       "title": "Offerter och förfrågningar",
       "subtitle": "Fortsätt med dina utkast, följ dina skickade förfrågningar och svara på offerter.",
+      "subtitle_sales_rep": "Fortsätt med dina utkast och följ dina förfrågningar.",
       "search_placeholder": "Sök namn, offertnr eller {format}…",
       "date_letters": { "year": "ÅÅÅÅ", "month": "MM", "day": "DD" },
       "filters": {

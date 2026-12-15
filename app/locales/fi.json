@@ -623,6 +623,12 @@
     "welcome": "Tervetuloa {name}!",
     "customer_no": "Asiakasnro: {id} / {email}",
     "organisation": "Organisaatio: {org}",
+    "sales_rep": {
+      "role": "Myyjä, {org}",
+      "latest_orders": "Tilauksesi asiakkaalle",
+      "latest_quotations": "Tarjouksesi asiakkaalle",
+      "no_quotations": "Sinulla ei ole vielä tarjouksia asiakkaalle"
+    },
     "quick_links": {
       "favorites": "Suosikkisi",
       "account": "Tilisi",
@@ -935,6 +941,7 @@
       },
       "title": "Tarjoukset ja pyynnöt",
       "subtitle": "Jatka luonnoksiasi, seuraa lähettämiäsi pyyntöjä ja vastaa tarjouksiin.",
+      "subtitle_sales_rep": "Jatka luonnoksiasi ja seuraa pyyntöjäsi.",
       "search_placeholder": "Hae nimellä, numerolla tai {format}…",
       "date_letters": { "year": "VVVV", "month": "KK", "day": "PP" },
       "filters": {

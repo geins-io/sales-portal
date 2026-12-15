@@ -623,6 +623,12 @@
     "welcome": "Welcome {name}!",
     "customer_no": "Customer no: {id} / {email}",
     "organisation": "Organisation: {org}",
+    "sales_rep": {
+      "role": "Sales rep, {org}",
+      "latest_orders": "Your orders for the customer",
+      "latest_quotations": "Your quotations for the customer",
+      "no_quotations": "You have no quotations for the customer yet"
+    },
     "quick_links": {
       "favorites": "Your Favorites",
       "account": "Your account",
@@ -935,6 +941,7 @@
       },
       "title": "Quotations and requests",
       "subtitle": "Continue your drafts, follow your submitted requests and respond to quotations.",
+      "subtitle_sales_rep": "Continue your drafts and follow your requests.",
       "search_placeholder": "Search name, quote no., {format}…",
       "date_letters": { "year": "YYYY", "month": "MM", "day": "DD" },
       "filters": {

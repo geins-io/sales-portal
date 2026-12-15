@@ -231,6 +231,9 @@ const stubs = {
     template: '<div data-testid="portal-orders-table"></div>',
     props: ['orders', 'limit'],
   },
+  SalesRepPortalOverview: {
+    template: '<div data-testid="sales-rep-portal-overview"></div>',
+  },
   ProductCard: {
     name: 'ProductCard',
     template:
@@ -392,7 +395,7 @@ describe('Portal Overview page', () => {
 
     const rows = wrapper
       .find('table')
-      .findAll('[data-testid="pending-quote-row"]');
+      .findAll('[data-testid="quote-summary-row"]');
     expect(rows).toHaveLength(2);
   });
 
@@ -411,7 +414,7 @@ describe('Portal Overview page', () => {
 
     const wrapper = await mountPage();
 
-    const row = wrapper.find('table').find('[data-testid="pending-quote-row"]');
+    const row = wrapper.find('table').find('[data-testid="quote-summary-row"]');
     expect(row.text()).toContain('Q-1001');
     expect(row.text()).toContain('$500.00');
     expect(row.text()).toContain('portal.quotations.status_pending');
@@ -433,7 +436,7 @@ describe('Portal Overview page', () => {
     const wrapper = await mountPage();
 
     // The phone list and the desktop table each carry the row.
-    const rows = wrapper.findAll('[data-testid="pending-quote-row"]');
+    const rows = wrapper.findAll('[data-testid="quote-summary-row"]');
     expect(rows).toHaveLength(2);
     for (const row of rows) expect(row.text()).toContain('—');
   });
@@ -472,7 +475,7 @@ describe('Portal Overview page', () => {
       wrapper.find('[data-testid="pending-quotations-empty"]').exists(),
     ).toBe(false);
     expect(
-      wrapper.find('table').findAll('[data-testid="pending-quote-row"]'),
+      wrapper.find('table').findAll('[data-testid="quote-summary-row"]'),
     ).toHaveLength(1);
     expect(
       wrapper
@@ -865,7 +868,7 @@ describe('Portal Overview page', () => {
       const wrapper = await mountPage();
       return {
         quoteRows: wrapper
-          .findAll('[data-testid="pending-quote-row"]')
+          .findAll('[data-testid="quote-summary-row"]')
           .map((row) => row.text()),
         cardPrice: wrapper
           .find('[data-testid="product-card"]')
@@ -1068,74 +1071,74 @@ describe('Portal Overview page', () => {
   // A sales rep working for a customer
   // -------------------------------------------------------------------------
   describe('a sales rep working for a customer', () => {
-    type Wrapper = Awaited<ReturnType<typeof mountPage>>;
-    const statLabels = (wrapper: Wrapper) =>
-      wrapper
-        .findAll('[data-testid="portal-stat-card"]')
-        .map((card) => card.attributes('data-label'));
-    const stats = (wrapper: Wrapper) =>
-      wrapper.find('[data-testid="overview-stats"]');
+    const REP = {
+      id: '2',
+      name: 'Test Rep',
+      email: 'rep@example.com',
+      organization: { id: '2', name: 'Test Agent AB', type: 'AGENT' },
+      buysForOwnCompany: false,
+      sessionCompany: { id: '3', name: 'Example AB', customerNumber: null },
+    };
+    const has = (wrapper: Awaited<ReturnType<typeof mountPage>>, id: string) =>
+      wrapper.find(`[data-testid="${id}"]`).exists();
 
     beforeEach(() => {
-      useAuthStore().salesRep = {
-        id: '2',
-        name: 'Test Rep',
-        email: 'rep@example.com',
-        organization: { id: '2', name: 'Test Agent AB', type: 'AGENT' },
-        buysForOwnCompany: false,
-        sessionCompany: { id: '3', name: 'Example AB', customerNumber: null },
-      };
+      useAuthStore().salesRep = REP;
     });
 
-    it('neither reads nor shows the persons in the organisation', async () => {
-      mockCompanyData = { company: { buyers: [{}, {}] } };
-      const wrapper = await mountPage();
-
-      expect(requested('/api/portal/company')).toHaveLength(0);
-      expect(statLabels(wrapper)).toEqual([
-        'portal.overview.stat.pending_quotations',
-        'portal.overview.stat.orders_placed',
-        'portal.overview.stat.purchased_products',
-      ]);
-      expect(wrapper.html()).not.toContain('/portal/organisation');
+    it("shows the rep's own overview", async () => {
+      expect(has(await mountPage(), 'sales-rep-portal-overview')).toBe(true);
     });
 
-    it('closes the gap the persons card leaves', async () => {
+    it('shows no stat cards, purchased products or saved lists', async () => {
+      mockProductsData = { products: [{ name: 'P', articleNumber: 'A1' }] };
       const wrapper = await mountPage();
 
-      expect(stats(wrapper).classes()).toContain('lg:grid-cols-3');
-      const cards = wrapper.findAll('[data-testid="portal-stat-card"]');
-      expect(cards[2]?.classes()).toEqual(
-        expect.arrayContaining(['col-span-2', 'lg:col-span-1']),
+      expect(has(wrapper, 'overview-stats')).toBe(false);
+      expect(wrapper.findAll('[data-testid="portal-stat-card"]')).toHaveLength(
+        0,
       );
+      expect(has(wrapper, 'overview-lists-row')).toBe(false);
+      expect(has(wrapper, 'purchased-products-grid')).toBe(false);
+      expect(has(wrapper, 'purchased-products-empty')).toBe(false);
+      expect(has(wrapper, 'portal-orders-table')).toBe(false);
+      expect(wrapper.text()).not.toContain(
+        'portal.overview.purchased_products',
+      );
+      expect(wrapper.text()).not.toContain('portal.overview.your_lists');
     });
 
-    it('keeps two even columns with quotes disabled', async () => {
-      mockFeatures.value = { ...ALL_ON(), quotes: { enabled: false } };
-      const wrapper = await mountPage();
+    it("reads none of the buyer's start page", async () => {
+      await mountPage();
 
-      expect(stats(wrapper).classes()).toContain('lg:grid-cols-2');
-      const cards = wrapper.findAll('[data-testid="portal-stat-card"]');
-      expect(cards).toHaveLength(2);
-      expect(cards[1]?.classes()).not.toContain('col-span-2');
+      expect(requested('/api/orders/overview')).toHaveLength(0);
+      expect(requested('/api/orders/products/overview')).toHaveLength(0);
+      expect(requested('/api/portal/company')).toHaveLength(0);
+      expect(mockLoadPending).not.toHaveBeenCalled();
     });
 
-    it('fills one column with the purchased products alone', async () => {
-      mockFeatures.value = {
-        ...ALL_ON(),
-        quotes: { enabled: false },
-        orderHistory: { enabled: false },
+    it("shows a rep buying at its own company the buyer's start page", async () => {
+      useAuthStore().salesRep = {
+        ...REP,
+        buysForOwnCompany: true,
+        sessionCompany: null,
       };
       const wrapper = await mountPage();
 
-      expect(stats(wrapper).classes()).toContain('lg:grid-cols-1');
-      expect(statLabels(wrapper)).toEqual([
-        'portal.overview.stat.purchased_products',
-      ]);
-      expect(
-        wrapper.find('[data-testid="portal-stat-card"]').classes(),
-      ).toEqual(expect.arrayContaining(['col-span-2', 'lg:col-span-1']));
+      expect(has(wrapper, 'sales-rep-portal-overview')).toBe(false);
+      expect(has(wrapper, 'overview-stats')).toBe(true);
+      expect(requested('/api/orders/overview')).toHaveLength(1);
+      expect(mockLoadPending).toHaveBeenCalled();
     });
+  });
+
+  it("shows a buyer no rep's overview", async () => {
+    const wrapper = await mountPage();
+
+    expect(
+      wrapper.find('[data-testid="sales-rep-portal-overview"]').exists(),
+    ).toBe(false);
+    expect(wrapper.find('[data-testid="overview-stats"]').exists()).toBe(true);
   });
 
   // -------------------------------------------------------------------------
