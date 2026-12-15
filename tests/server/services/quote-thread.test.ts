@@ -1559,6 +1559,86 @@ describe('buildQuoteThread with the status history', () => {
     });
   });
 
+  describe("a rep's request", () => {
+    const release = change(
+      'release',
+      'REQUEST_DRAFT',
+      'REQUESTED',
+      'CUSTOMER',
+      '2026-12-11T10:44:32.49Z',
+    );
+    const byRep = (statusHistory: Change[]) =>
+      quotation(statusHistory, { sales: { repName: 'Maja Rep' } });
+
+    it('names the rep who sent it, not the contact, when no message came with it', () => {
+      const { entries } = buildQuoteThread([], byRep([release]));
+
+      expect(log(entries)).toEqual([
+        '2026-12-11T10:44:32.49Z buyer Maja Rep request_sent',
+      ]);
+    });
+
+    it("keeps the message's own author when a message came with it", () => {
+      const { entries } = buildQuoteThread(
+        [
+          message({
+            type: 'FROM_CUSTOMER',
+            authorName: 'Lisa Ek',
+            message: 'Leverans i december',
+            timestamp: '2026-12-11T10:44:31.90Z',
+          }),
+        ],
+        byRep([release]),
+      );
+
+      expect(log(entries)).toEqual([
+        '2026-12-11T10:44:31.90Z buyer Lisa Ek request_sent Leverans i december',
+      ]);
+    });
+
+    it('names the rep as Geins gives it, without the spaces around it', () => {
+      const { entries } = buildQuoteThread(
+        [],
+        quotation([release], { sales: { repName: '  Maja Rep ' } }),
+      );
+
+      expect(entries[0]!.authorName).toBe('Maja Rep');
+    });
+
+    it("names the contact for the contact's own answer to it", () => {
+      const { entries } = buildQuoteThread(
+        [],
+        byRep([
+          release,
+          change(
+            'accept',
+            'PENDING',
+            'ACCEPTED',
+            'CUSTOMER',
+            '2026-12-12T09:00:00Z',
+          ),
+        ]),
+      );
+
+      expect(log(entries)).toEqual([
+        '2026-12-11T10:44:32.49Z buyer Maja Rep request_sent',
+        '2026-12-12T09:00:00Z buyer Anna Berg accepted',
+      ]);
+    });
+
+    it.each([
+      ['no attribution', null],
+      ['an attribution with no rep', { repName: null }],
+      ['an attribution with a blank rep', { repName: ' ' }],
+    ])("names the buyer on a buyer's own request, with %s", (_, sales) => {
+      const { entries } = buildQuoteThread([], quotation([release], { sales }));
+
+      expect(log(entries)).toEqual([
+        '2026-12-11T10:44:32.49Z buyer Anna Berg request_sent',
+      ]);
+    });
+  });
+
   it('reads a history that starts partway, with the messages from before it', () => {
     const { entries } = buildQuoteThread(
       [

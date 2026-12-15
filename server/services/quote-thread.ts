@@ -66,6 +66,8 @@ interface RawPerson {
 export interface RawThreadQuotation {
   orderId?: string | null;
   customer?: RawPerson | null;
+  /** The rep who made the request; a buyer's own request names none. */
+  sales?: { repName?: string | null } | null;
   statusHistory?: RawQuotationStatusChange[] | null;
   revisions?: RawQuotationRevision[] | null;
 }
@@ -329,8 +331,8 @@ function entriesFromMessages(
 
 /**
  * A history row nobody wrote anything with. The buyer's side is named after
- * the quotation's buyer; the seller's side by the side alone, since the
- * quotation's owner need not be who acted.
+ * the quotation's buyer, or a request after the rep who made it; the seller's
+ * side by the side alone, since the quotation's owner need not be who acted.
  */
 function entryFromHistory(
   h: HistoryEvent,
@@ -341,10 +343,22 @@ function entryFromHistory(
     id: `history-${h.index}`,
     at: h.row.timestamp,
     side: h.side,
-    authorName: h.side === 'buyer' ? nameOf(quotation.customer) : undefined,
+    authorName: h.side === 'buyer' ? buyerSideName(h, quotation) : undefined,
     event: h.event,
     version: versionOf(h.row.quotationNumber),
   });
+}
+
+/** The history records the buyer's side as acting even for a rep's request. */
+function buyerSideName(
+  h: HistoryEvent,
+  quotation: RawThreadQuotation,
+): string | undefined {
+  const rep =
+    h.event.type === 'request_sent'
+      ? quotation.sales?.repName?.trim()
+      : undefined;
+  return rep || nameOf(quotation.customer);
 }
 
 /** Oldest first; entries of the same instant keep their order. */
