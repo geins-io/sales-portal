@@ -6,7 +6,7 @@ import {
   waitForHydration,
 } from './helpers';
 import { apiGet } from './api-call';
-import { openOwnCompany } from './sales-rep';
+import { loadedOn, openOwnCompany } from './sales-rep';
 
 /**
  * A sales rep signs in through the ordinary login form. `H` signs in as a rep
@@ -46,7 +46,7 @@ test.describe('Sales rep sign-in: a rep-only login', () => {
   }) => {
     await login(page, repCredentials.H);
 
-    await settledOn(page, PICKER);
+    await loadedOn(page, PICKER);
     const me = await signedInAs(page);
     expect(me.salesRep?.buysForOwnCompany).toBe(false);
     expect(me.salesRep?.organization?.name).toBeTruthy();
@@ -58,7 +58,7 @@ test.describe('Sales rep sign-in: a rep-only login', () => {
 
   test('reaches no store, cart, checkout or portal page', async ({ page }) => {
     await login(page, repCredentials.H);
-    await settledOn(page, PICKER);
+    await loadedOn(page, PICKER);
 
     for (const path of [
       '/se/sv/',
@@ -75,7 +75,7 @@ test.describe('Sales rep sign-in: a rep-only login', () => {
 
   test('signs out from choosing a customer', async ({ page }) => {
     await login(page, repCredentials.H);
-    await settledOn(page, PICKER);
+    await loadedOn(page, PICKER);
 
     await page.locator('[data-testid="sales-rep-sign-out"]').first().click();
 
@@ -92,7 +92,7 @@ test.describe('Sales rep sign-in: a rep who also buys', () => {
     page,
   }) => {
     await login(page, repCredentials.I);
-    await settledOn(page, PICKER);
+    await loadedOn(page, PICKER);
 
     const me = await signedInAs(page);
     expect(me.salesRep?.buysForOwnCompany).toBe(true);

@@ -9,7 +9,7 @@ import {
   waitForHydration,
 } from './helpers';
 import { apiGet } from './api-call';
-import { PORTAL, openCompany } from './sales-rep';
+import { PORTAL, loadedOn, openCompany } from './sales-rep';
 import type {
   SalesRepCompaniesResponse,
   SalesRepCompany,
@@ -125,7 +125,7 @@ test.describe("Sales rep working for a customer's company", () => {
   }) => {
     test.slow();
     await login(page, repCredentials.H);
-    await settledOn(page, PICKER);
+    await loadedOn(page, PICKER);
     const companies = await companiesOf(page);
     const first = companies.find((c) => c.name === FIRST);
     const second = companies.find((c) => c.name === SECOND);
@@ -181,7 +181,7 @@ test.describe("Sales rep working for a customer's company", () => {
     page,
   }) => {
     await login(page, repCredentials.H);
-    await settledOn(page, PICKER);
+    await loadedOn(page, PICKER);
     const [company] = await companiesOf(page);
 
     await workFor(page, company!);
@@ -196,7 +196,7 @@ test.describe("Sales rep working for a customer's company", () => {
     page,
   }) => {
     await login(page, repCredentials.H);
-    await settledOn(page, PICKER);
+    await loadedOn(page, PICKER);
     const [company] = await companiesOf(page);
     await workFor(page, company!);
 
@@ -217,7 +217,7 @@ test.describe("Sales rep working for a customer's company", () => {
     page,
   }) => {
     await login(page, repCredentials.H);
-    await settledOn(page, PICKER);
+    await loadedOn(page, PICKER);
     const [company] = await companiesOf(page);
 
     // Two tabs; the start page itself has none.

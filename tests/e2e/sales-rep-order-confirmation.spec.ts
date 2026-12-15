@@ -7,7 +7,7 @@ import {
   waitForHydration,
 } from './helpers';
 import { apiGet } from './api-call';
-import { openCompany, openOwnCompany } from './sales-rep';
+import { PORTAL, loadedOn, openCompany, openOwnCompany } from './sales-rep';
 import type { SalesRepProfile } from '../../shared/types/sales-rep';
 
 /**
@@ -69,8 +69,7 @@ test.describe('Order confirmation for a sales rep', () => {
     }) => {
       test.slow();
       await login(page, repCredentials.H);
-      await expect(page).toHaveURL(new RegExp(`${PICKER}$`));
-      await waitForHydration(page);
+      await loadedOn(page, PICKER);
       await openCompany(
         page,
         page
@@ -130,9 +129,17 @@ test.describe('Order confirmation for a sales rep', () => {
     test("sees the buyer's confirmation", async ({ page }) => {
       test.slow();
       await login(page, repCredentials.I);
-      await expect(page).toHaveURL(new RegExp(`${PICKER}$`));
-      await waitForHydration(page);
+      await loadedOn(page, PICKER);
+      // The start page reads the own company once hydrated. Leaving before it
+      // answers cuts the read, and WebKit reports that as a page error.
+      const startPageRead = page.waitForResponse(
+        (response) =>
+          response.url().includes('/api/sales-rep/own-company') &&
+          response.request().method() === 'GET' &&
+          new URL(response.request().frame().url()).pathname === PORTAL,
+      );
       await openOwnCompany(page);
+      await startPageRead;
       const order = await anExistingOrder(page);
 
       await expectNoConsoleErrors(page, () => openConfirmation(page, order));

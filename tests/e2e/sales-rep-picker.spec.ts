@@ -28,6 +28,8 @@ import type {
 const PICKER = '/se/sv/sales-rep/choose-customer';
 const OPEN = '/se/sv/sales-rep/open';
 const START = /\/se\/sv\/?$/;
+/** A Geins read the server allows 20 s. */
+const PAGE_TIMEOUT = 20_000;
 
 // Every test signs its rep in itself, in one fresh browser.
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -50,8 +52,7 @@ async function companiesOf(
 /** Signed in on the picker, with the rep's first page of companies. */
 async function onPicker(page: Page): Promise<SalesRepCompany[]> {
   await login(page, repCredentials.H);
-  await expect(page).toHaveURL(new RegExp(`${PICKER}$`));
-  await waitForHydration(page);
+  await loadedOn(page, PICKER);
   const { count, companies } = await companiesOf(page);
   expect(count, 'the test rep needs more than one company').toBeGreaterThan(1);
   await expect(page.getByTestId('sales-rep-picker-all')).toBeVisible();
@@ -150,11 +151,12 @@ test.describe('Sales rep company picker', () => {
     await page.getByTestId('sales-rep-sign-out').first().click();
     await page.waitForURL((url) => !url.pathname.includes('/sales-rep/'));
     await onPicker(page);
+    // The recent list is read in the browser, after the page has loaded.
     await expect(
       page
         .getByTestId('sales-rep-picker-recent')
         .locator(`[data-company-id="${picked!.id}"]`),
-    ).toBeVisible();
+    ).toBeVisible({ timeout: PAGE_TIMEOUT });
     await expect(
       page
         .getByTestId('sales-rep-picker-all')
@@ -219,8 +221,7 @@ test.describe('Sales rep company picker: a rep who also buys', () => {
   }) => {
     await login(page, repCredentials.I);
     // A goto during the sign-in redirect's hydration is interrupted by a reload.
-    await expect(page).toHaveURL(new RegExp(`${PICKER}$`));
-    await waitForHydration(page);
+    await loadedOn(page, PICKER);
     await openOwnCompany(page);
 
     await page.goto(`${OPEN}?company=3`);

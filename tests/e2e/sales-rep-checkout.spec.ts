@@ -7,7 +7,7 @@ import {
   waitForHydration,
 } from './helpers';
 import { apiGet } from './api-call';
-import { openCompany, openOwnCompany } from './sales-rep';
+import { loadedOn, openCompany, openOwnCompany } from './sales-rep';
 import type { SalesRepProfile } from '../../shared/types/sales-rep';
 import type { CompanyBuyer } from '../../shared/types/company';
 
@@ -86,7 +86,7 @@ test.describe('Checkout as a sales rep', () => {
     }) => {
       test.slow();
       await login(page, repCredentials.H);
-      await settledOn(page, PICKER);
+      await loadedOn(page, PICKER);
       await openCompany(
         page,
         page
@@ -155,7 +155,7 @@ test.describe('Checkout as a sales rep', () => {
     test("sees the buyer's checkout", async ({ page }) => {
       test.slow();
       await login(page, repCredentials.I);
-      await settledOn(page, PICKER);
+      await loadedOn(page, PICKER);
       await openOwnCompany(page);
       expect((await salesRepOf(page))?.sessionCompany).toBeNull();
 
