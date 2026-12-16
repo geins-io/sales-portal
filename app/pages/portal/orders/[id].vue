@@ -113,6 +113,13 @@ useAwaitedOrder<{ order: OrderDetailType }>({
 
 const itemCount = computed(() => order.value?.cart?.items?.length ?? 0);
 
+const placedBy = computed(() => {
+  const repOrder = order.value?.repOrder;
+  return repOrder
+    ? [repOrder.rep, repOrder.organisation].filter(Boolean).join(', ')
+    : null;
+});
+
 // Colleagues share the company's orders but not each other's quotations, so
 // the link shows only once the buyer's own read of the quotation answers.
 const quotationId = computed(() =>
@@ -366,6 +373,8 @@ const orderTotals = computed<SummaryRow[]>(() =>
               :goods-label="order?.goodsLabel"
               :desired-delivery-date="order?.desiredDeliveryDate"
               :payment-method="order && orderPaymentLabel(order)"
+              :placed-by="placedBy"
+              :chosen-contact="order?.repOrder?.contact"
             />
 
             <!-- Order message: shown only when the order carries one. Grey

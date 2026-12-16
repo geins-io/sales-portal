@@ -502,8 +502,18 @@ export type OrderDetailItem = Omit<
   configuration?: LineConfigurationSummary;
 };
 
-export type OrderDetailType = Omit<OrderSummaryType, 'cart'> & {
+/** A rep's order for a contact person: who placed it, and for whom. */
+export interface RepOrderForContact {
+  rep: string;
+  organisation: string | null;
+  /** Null when the company's buyer list does not have the contact. */
+  contact: string | null;
+}
+
+/** The order's attribution reaches the page only as `repOrder`. */
+export type OrderDetailType = Omit<OrderSummaryType, 'cart' | 'sales'> & {
   cart?: Omit<SdkCartType, 'items'> & { items: OrderDetailItem[] };
+  repOrder?: RepOrderForContact;
 };
 
 // ---------------------------------------------------------------------------

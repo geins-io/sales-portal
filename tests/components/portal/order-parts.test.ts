@@ -480,6 +480,74 @@ describe('OrderAddresses', () => {
     ).toBe(false);
   });
 
+  it('ends the additional information with who placed the order and the chosen contact', () => {
+    const wrapper = mountComponent(OrderAddresses, {
+      props: {
+        customerOrderNumber: 'PO-7',
+        paymentMethod: 'Invoice',
+        placedBy: 'Rep Eight, Agent AB',
+        chosenContact: 'Anna Nilsson',
+      },
+      global: { stubs },
+    });
+
+    expect(text(wrapper, 'additional-placed-by')).toBe(
+      'portal.orders.detail.additional_info.placed_by: Rep Eight, Agent AB',
+    );
+    expect(text(wrapper, 'additional-chosen-contact')).toBe(
+      'portal.orders.detail.additional_info.chosen_contact: Anna Nilsson',
+    );
+    const lines = wrapper
+      .findAll('[data-testid="order-additional-info"] p[data-testid]')
+      .map((line) => line.attributes('data-testid'));
+    expect(lines.slice(-2)).toEqual([
+      'additional-placed-by',
+      'additional-chosen-contact',
+    ]);
+  });
+
+  it('shows who placed the order even when it is the only information', () => {
+    const wrapper = mountComponent(OrderAddresses, {
+      props: { placedBy: 'Rep Eight' },
+      global: { stubs },
+    });
+
+    expect(text(wrapper, 'additional-placed-by')).toBe(
+      'portal.orders.detail.additional_info.placed_by: Rep Eight',
+    );
+    expect(
+      wrapper.find('[data-testid="additional-chosen-contact"]').exists(),
+    ).toBe(false);
+  });
+
+  it('shows the chosen contact even when it is the only information', () => {
+    const wrapper = mountComponent(OrderAddresses, {
+      props: { chosenContact: 'Anna Nilsson' },
+      global: { stubs },
+    });
+
+    expect(text(wrapper, 'additional-chosen-contact')).toBe(
+      'portal.orders.detail.additional_info.chosen_contact: Anna Nilsson',
+    );
+    expect(wrapper.find('[data-testid="additional-placed-by"]').exists()).toBe(
+      false,
+    );
+  });
+
+  it('has neither line on an order a rep did not place for a contact', () => {
+    const wrapper = mountComponent(OrderAddresses, {
+      props: { customerOrderNumber: 'PO-7', placedBy: null, chosenContact: '' },
+      global: { stubs },
+    });
+
+    expect(wrapper.find('[data-testid="additional-placed-by"]').exists()).toBe(
+      false,
+    );
+    expect(
+      wrapper.find('[data-testid="additional-chosen-contact"]').exists(),
+    ).toBe(false);
+  });
+
   it('renders nothing without addresses or information', () => {
     const wrapper = mountComponent(OrderAddresses, {
       props: {},

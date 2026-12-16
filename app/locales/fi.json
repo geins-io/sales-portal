@@ -724,7 +724,9 @@
           "your_reference": "Viitteenne",
           "goods_label": "Rahtimerkintä",
           "desired_delivery_date": "Toivottu toimituspäivä",
-          "payment_method": "Maksutapa"
+          "payment_method": "Maksutapa",
+          "placed_by": "Tilaaja",
+          "chosen_contact": "Valittu yhteyshenkilö"
         },
         "billing_address": "Laskutustiedot",
         "shipping_address": "Toimitusosoite",

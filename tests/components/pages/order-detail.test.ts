@@ -1982,6 +1982,62 @@ describe('OrderDetail', () => {
       ).toBe(false);
     });
 
+    describe("a rep's order for a contact person", () => {
+      const mountWith = (repOrder: unknown) => {
+        mockData.value = makeOrder({ repOrder });
+        return shallowMountComponent(OrderDetail, {
+          global: { stubs: defaultStubs },
+        });
+      };
+      const line = (wrapper: ReturnType<typeof mountWith>, id: string) =>
+        wrapper.find(`[data-testid="${id}"]`);
+
+      it('names the rep with their organisation, and the chosen contact', () => {
+        const wrapper = mountWith({
+          rep: 'Rep Eight',
+          organisation: 'Agent AB',
+          contact: 'Anna Nilsson',
+        });
+
+        expect(line(wrapper, 'additional-placed-by').text()).toBe(
+          'portal.orders.detail.additional_info.placed_by: Rep Eight, Agent AB',
+        );
+        expect(line(wrapper, 'additional-chosen-contact').text()).toBe(
+          'portal.orders.detail.additional_info.chosen_contact: Anna Nilsson',
+        );
+      });
+
+      it('names the rep alone without an organisation', () => {
+        const wrapper = mountWith({
+          rep: 'Rep Eight',
+          organisation: null,
+          contact: 'Anna Nilsson',
+        });
+
+        expect(line(wrapper, 'additional-placed-by').text()).toBe(
+          'portal.orders.detail.additional_info.placed_by: Rep Eight',
+        );
+      });
+
+      it('has no contact line for a contact the company does not list', () => {
+        const wrapper = mountWith({
+          rep: 'Rep Eight',
+          organisation: 'Agent AB',
+          contact: null,
+        });
+
+        expect(line(wrapper, 'additional-placed-by').exists()).toBe(true);
+        expect(line(wrapper, 'additional-chosen-contact').exists()).toBe(false);
+      });
+
+      it('has neither line on any other order', () => {
+        const wrapper = mountWith(undefined);
+
+        expect(line(wrapper, 'additional-placed-by').exists()).toBe(false);
+        expect(line(wrapper, 'additional-chosen-contact').exists()).toBe(false);
+      });
+    });
+
     it('hides the additional info section when every field is absent', () => {
       // The payment method lives in this block too, so it goes as well.
       mockData.value = makeOrder({ paymentDetails: [] });

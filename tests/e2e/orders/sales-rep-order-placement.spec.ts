@@ -138,6 +138,18 @@ async function expectReadable(page: Page, publicId: string): Promise<void> {
     .toBe(200);
 }
 
+/**
+ * Opens the order's page and answers the lines of its additional
+ * information, in order.
+ */
+async function additionalInfoOf(page: Page, publicId: string) {
+  await page.goto(`/se/sv/portal/orders/${publicId}`);
+  await waitForHydration(page);
+  const box = page.getByTestId('order-additional-info');
+  await expect(box).toBeVisible({ timeout: PAGE_TIMEOUT });
+  return box.locator('p[data-testid]');
+}
+
 test.describe.serial('A rep places an order for a customer', () => {
   test('with a contact person, who gets the confirmation', async ({ page }) => {
     const { contact, publicId } = await placeOrder(page, true);
@@ -154,6 +166,21 @@ test.describe.serial('A rep places an order for a customer', () => {
     await page.reload();
     await waitForHydration(page);
     await expect(line).toHaveText(expected);
+
+    // The order's page ends its additional information with both.
+    const lines = await additionalInfoOf(page, publicId);
+    await expect(lines.nth(-2)).toHaveAttribute(
+      'data-testid',
+      'additional-placed-by',
+    );
+    await expect(lines.nth(-2)).toHaveText(
+      `Lagd av: ${rep.name}, ${rep.organization.name}`,
+    );
+    await expect(lines.nth(-1)).toHaveAttribute(
+      'data-testid',
+      'additional-chosen-contact',
+    );
+    await expect(lines.nth(-1)).toHaveText(`Vald kontaktperson: ${contact}`);
   });
 
   test('without a contact person, the rep gets it', async ({ page }) => {
@@ -170,5 +197,11 @@ test.describe.serial('A rep places an order for a customer', () => {
     await page.reload();
     await waitForHydration(page);
     await expect(line).toHaveText(expected);
+
+    // The order's page is as any other order's.
+    const lines = await additionalInfoOf(page, publicId);
+    await expect(lines.first()).toBeVisible();
+    await expect(page.getByTestId('additional-placed-by')).toHaveCount(0);
+    await expect(page.getByTestId('additional-chosen-contact')).toHaveCount(0);
   });
 });

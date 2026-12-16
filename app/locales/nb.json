@@ -724,7 +724,9 @@
           "your_reference": "Deres referanse",
           "goods_label": "Godsmerke",
           "desired_delivery_date": "Ønsket leveringsdato",
-          "payment_method": "Betalingsmåte"
+          "payment_method": "Betalingsmåte",
+          "placed_by": "Lagt inn av",
+          "chosen_contact": "Valgt kontaktperson"
         },
         "billing_address": "Fakturaopplysninger",
         "shipping_address": "Leveringsadresse",

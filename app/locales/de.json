@@ -724,7 +724,9 @@
           "your_reference": "Ihre Referenz",
           "goods_label": "Versandkennzeichen",
           "desired_delivery_date": "Wunschlieferdatum",
-          "payment_method": "Zahlungsart"
+          "payment_method": "Zahlungsart",
+          "placed_by": "Bestellt von",
+          "chosen_contact": "Gewählter Ansprechpartner"
         },
         "billing_address": "Rechnungsdaten",
         "shipping_address": "Lieferadresse",

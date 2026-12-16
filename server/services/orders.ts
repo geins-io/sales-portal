@@ -9,6 +9,7 @@ import type {
   OrderDetailType,
   OrderListItem,
   OrderListPage,
+  RepOrderForContact,
 } from '#shared/types/commerce';
 import type { ListOrdersInput } from '../schemas/api-input';
 import {
@@ -36,7 +37,7 @@ export function toOrderDetail(
   order: OrderSummaryType,
   isConfigurable: (product: ConfigurableCandidate) => boolean,
 ): OrderDetailType {
-  const { cart } = order;
+  const { cart, sales: _sales, ...summary } = order;
   const toRow = (row: SdkCartItemType): OrderDetailItem => {
     if (!row) return row;
     const { configurationId: _id, configuration, ...item } = row;
@@ -58,9 +59,38 @@ export function toOrderDetail(
   };
   // A cart or its rows the SDK answered null for stay null.
   return {
-    ...order,
+    ...summary,
     cart: cart && { ...cart, items: cart.items && cart.items.map(toRow) },
   };
+}
+
+/**
+ * The rep who placed the order for a contact person: the order names a rep,
+ * came from no quotation (a rep's quotation is placed by the buyer who
+ * accepts it), and has a customer, which is 0 when the rep named no contact.
+ */
+export function repOrderForContact(
+  order: OrderSummaryType,
+): Omit<RepOrderForContact, 'contact'> | null {
+  const rep = order.sales?.repName?.trim();
+  const { customerId } = order;
+  if (!rep || order.quotationNumber || !customerId || customerId === '0') {
+    return null;
+  }
+  return { rep, organisation: order.sales?.organizationName?.trim() || null };
+}
+
+/** The contact's name, from the company's buyer that is the order's customer. */
+async function contactName(
+  customerId: string,
+  event: H3Event,
+): Promise<string | null> {
+  const company = await getCompany(event).catch(() => null);
+  const buyer = company?.buyers?.find(
+    (candidate) => String(candidate.internalId) === customerId,
+  );
+  if (!buyer) return null;
+  return [buyer.firstName, buyer.lastName].join(' ').trim() || null;
 }
 
 export async function getOrder(
@@ -75,11 +105,16 @@ export async function getOrder(
     OrderError,
   );
   if (!order) return undefined;
-  return inPageLanguage(
-    toOrderDetail(order, configurableCheck(event)),
-    event,
-    requestContext?.userToken,
-  );
+  const placed = repOrderForContact(order);
+  const [detail, contact] = await Promise.all([
+    inPageLanguage(
+      toOrderDetail(order, configurableCheck(event)),
+      event,
+      requestContext?.userToken,
+    ),
+    placed ? contactName(String(order.customerId), event) : null,
+  ]);
+  return placed ? { ...detail, repOrder: { ...placed, contact } } : detail;
 }
 
 /**

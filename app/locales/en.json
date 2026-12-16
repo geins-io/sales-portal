@@ -724,7 +724,9 @@
           "your_reference": "Your reference",
           "goods_label": "Goods label",
           "desired_delivery_date": "Desired delivery date",
-          "payment_method": "Payment method"
+          "payment_method": "Payment method",
+          "placed_by": "Placed by",
+          "chosen_contact": "Chosen contact person"
         },
         "billing_address": "Invoice details",
         "shipping_address": "Delivery address",
