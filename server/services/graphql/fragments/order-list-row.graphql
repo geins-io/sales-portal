@@ -6,6 +6,10 @@ fragment OrderListRow on OrderType {
   createdAt
   customerId
   customerEmail
+  quotationNumber
+  sales {
+    repName
+  }
   orderTotal {
     sellingPriceIncVat
     sellingPriceIncVatFormatted

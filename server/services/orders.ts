@@ -189,15 +189,21 @@ function withTotalWritten(order: OrderListItem, locale: string): OrderListItem {
   };
 }
 
+/** A row of the order list as Geins answers it. */
+interface RawOrderListRow extends OrderListItem {
+  quotationNumber?: string | null;
+  sales?: { repName?: string | null } | null;
+}
+
 /** A page of orders as Geins answers it. */
 interface RawOrderPage {
   count?: number | null;
-  orders?: OrderListItem[] | null;
+  orders?: RawOrderListRow[] | null;
 }
 
 /**
  * Reads a page of orders together with the company buyer roster, and puts
- * each order's buyer name and written total on it.
+ * on each order who placed it and its written total.
  */
 async function readOrderPage(
   queryFile: string,
@@ -237,13 +243,18 @@ async function readOrderPage(
     if (buyer.internalId) nameByInternalId.set(String(buyer.internalId), name);
     if (buyer.id) nameByEmail.set(buyer.id.toLowerCase(), name);
   }
-  const orders = (page?.orders ?? []).map((order) => {
+  const orders = (page?.orders ?? []).map((raw) => {
+    const { quotationNumber, sales, ...order } = raw;
+    // A rep placed the order when it carries the rep and no quotation; an
+    // order from a rep's quotation was placed by the buyer who accepted it.
+    const repName = !quotationNumber ? sales?.repName?.trim() : undefined;
     const internalId =
       order.customerId !== undefined && order.customerId !== null
         ? String(order.customerId)
         : null;
     const email = order.customerEmail?.toLowerCase();
     const placedBy =
+      repName ||
       (internalId && nameByInternalId.get(internalId)) ||
       (email && nameByEmail.get(email)) ||
       null;
@@ -263,10 +274,64 @@ interface RawSalesRepOrder {
   sumIncVat?: number | null;
 }
 
+/** A page of `salesRepQuotations` as the finalized-quotations read selects it. */
+interface RawFinalizedQuotationPage {
+  count?: number | null;
+  quotationCarts?: Array<{
+    quotation?: {
+      orderId?: string | null;
+      customer?: { firstName?: string | null; lastName?: string | null } | null;
+    } | null;
+  } | null> | null;
+}
+
+const FINALIZED_QUOTATIONS_PAGE = 100;
+
+/**
+ * The buyer's name by the id of the order each of the rep's finalized
+ * quotations became, read page by page; an empty name for a buyer the
+ * quotation does not name.
+ */
+async function readBuyersOfFinalizedQuotations(
+  sdk: Awaited<ReturnType<typeof getTenantSDK>>,
+  token: string,
+  companyId: string,
+): Promise<Map<string, string>> {
+  const buyerByOrderId = new Map<string, string>();
+  for (let skip = 0; ; skip += FINALIZED_QUOTATIONS_PAGE) {
+    const result = await wrapServiceCall(
+      () =>
+        sdk.core.graphql.query({
+          queryAsString: loadQuery(
+            'sales-rep/sales-rep-finalized-quotations.graphql',
+          ),
+          variables: { companyId, skip, take: FINALIZED_QUOTATIONS_PAGE },
+          userToken: token,
+        }),
+      'quotes',
+    );
+    const page = unwrapGraphQL(result) as RawFinalizedQuotationPage | null;
+    const carts = page?.quotationCarts ?? [];
+    for (const cart of carts) {
+      const quotation = cart?.quotation;
+      if (!quotation?.orderId) continue;
+      const { firstName, lastName } = quotation.customer ?? {};
+      buyerByOrderId.set(
+        quotation.orderId,
+        [firstName, lastName].join(' ').trim(),
+      );
+    }
+    if (!carts.length || skip + carts.length >= (page?.count ?? 0)) {
+      return buyerByOrderId;
+    }
+  }
+}
+
 /**
  * One page of the orders the rep placed for the company of the customer
  * session `token`, in the list's shape, with `search` only those whose order
- * number matches. Every row is the rep's, so each names the rep.
+ * number matches. A row the buyer placed from the rep's quotation names the
+ * buyer; every other row names the rep.
  */
 export async function listSalesRepOrders(
   event: H3Event,
@@ -276,7 +341,7 @@ export async function listSalesRepOrders(
   const { token, companyId } = session;
   const sdk = await getTenantSDK(event);
   const { languageId } = getRequestChannelVariables(sdk, event);
-  const [result, rep] = await Promise.all([
+  const [result, rep, buyerByOrderId] = await Promise.all([
     // The field takes no channel, language or market arguments.
     wrapServiceCall(
       () =>
@@ -289,12 +354,16 @@ export async function listSalesRepOrders(
       OrderError,
     ),
     getSalesRep(event, token).catch(() => null),
+    // Without it every row names the rep, as before the buyer could be told.
+    readBuyersOfFinalizedQuotations(sdk, token, companyId).catch(
+      () => new Map<string, string>(),
+    ),
   ]);
   const raw = unwrapGraphQL(result) as {
     count?: number | null;
     orders?: RawSalesRepOrder[] | null;
   } | null;
-  const placedBy = rep?.name || null;
+  const repName = rep?.name || null;
   const orders = (raw?.orders ?? []).map((order): OrderListItem => ({
     ...withTotalWritten(
       {
@@ -310,7 +379,9 @@ export async function listSalesRepOrders(
       },
       languageId,
     ),
-    placedBy,
+    placedBy: buyerByOrderId.has(String(order.id))
+      ? buyerByOrderId.get(String(order.id)) || null
+      : repName,
   }));
   return { orders, total: raw?.count ?? 0 };
 }

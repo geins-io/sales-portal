@@ -36,8 +36,8 @@ function formatDate(dateStr: string | null | undefined): string {
 }
 
 function getPlacedBy(order: { placedBy?: string | null }): string {
-  // placedBy is the resolved buyer name from the customerId / email
-  // join against the CompanyBuyer roster. Orders that cannot be
+  // placedBy is the rep's name for an order a rep placed, otherwise the
+  // buyer resolved from the CompanyBuyer roster. Orders that cannot be
   // resolved stay unresolved and render "-" rather than falling back
   // to billingAddress, which is the company contact and would show
   // the same wrong name on every such row.

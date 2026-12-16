@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import type { H3Event } from 'h3';
+import { Kind, parse, type SelectionNode } from 'graphql';
 import { OrderError } from '@geins/core';
 
 // Mock the SDK module
@@ -835,6 +838,154 @@ describe('orders service', () => {
 
       expect(result.orders[0]!.placedBy).toBeNull();
     });
+
+    describe('who placed it, when a rep sold to the company', () => {
+      const rep = { repId: 7, repName: 'Rita Lund' };
+
+      /** The one row's name, for an order Geins answers with `fields`. */
+      async function placedByOf(fields: Record<string, unknown>) {
+        mockGraphqlQuery.mockResolvedValueOnce(
+          companyPage([{ id: 1, status: 'Placed', ...fields }]),
+        );
+        const result = await ordersService.listOrders(query, mockEvent);
+        return result.orders[0]!.placedBy;
+      }
+
+      it('names the buyer for an order from their own checkout', async () => {
+        expect(await placedByOf({ customerId: 101, sales: null })).toBe(
+          'Anna Nilsson',
+        );
+      });
+
+      it('names the rep, not the contact, for an order a rep placed for a contact', async () => {
+        expect(
+          await placedByOf({
+            customerId: 101,
+            sales: rep,
+            quotationNumber: null,
+          }),
+        ).toBe('Rita Lund');
+      });
+
+      it('names the rep for an order a rep placed without a contact', async () => {
+        expect(
+          await placedByOf({ customerId: 0, customerEmail: null, sales: rep }),
+        ).toBe('Rita Lund');
+      });
+
+      it("names the buyer for an order from the seller's quotation", async () => {
+        expect(
+          await placedByOf({ customerId: 202, quotationNumber: 'Q-1001' }),
+        ).toBe('Bea Karlsson');
+      });
+
+      it("names the buyer who ordered from the rep's quotation, not the rep", async () => {
+        expect(
+          await placedByOf({
+            customerId: 202,
+            sales: rep,
+            quotationNumber: 'Q-1002',
+          }),
+        ).toBe('Bea Karlsson');
+      });
+
+      it("names the customer when the rep's name is empty, else no one", async () => {
+        expect(
+          await placedByOf({
+            customerId: 101,
+            sales: { repId: 7, repName: '' },
+          }),
+        ).toBe('Anna Nilsson');
+        expect(
+          await placedByOf({
+            customerId: 0,
+            sales: { repId: 7, repName: ' ' },
+          }),
+        ).toBeNull();
+        expect(await placedByOf({ customerId: 0, sales: { repId: 7 } })).toBe(
+          null,
+        );
+      });
+
+      it("writes the rep's name without the blank around it", async () => {
+        expect(
+          await placedByOf({
+            customerId: 0,
+            sales: { repId: 7, repName: ' Rita Lund ' },
+          }),
+        ).toBe('Rita Lund');
+      });
+
+      it('takes an empty quotation number for none', async () => {
+        expect(
+          await placedByOf({
+            customerId: 101,
+            sales: rep,
+            quotationNumber: '',
+          }),
+        ).toBe('Rita Lund');
+      });
+
+      it('answers the row without the rep and quotation it was decided by', async () => {
+        mockGraphqlQuery.mockResolvedValueOnce(
+          companyPage([
+            {
+              id: 1,
+              status: 'Placed',
+              customerId: 0,
+              sales: rep,
+              quotationNumber: null,
+            },
+          ]),
+        );
+
+        const result = await ordersService.listOrders(query, mockEvent);
+
+        expect(result.orders[0]).toEqual({
+          id: 1,
+          status: 'Placed',
+          customerId: 0,
+          placedBy: 'Rita Lund',
+        });
+      });
+    });
+  });
+
+  describe('the order list row Geins is asked for', () => {
+    /** The fields `selection` (dotted for nested ones) the fragment reads. */
+    function fieldsOf(document: string): string[] {
+      const names: string[] = [];
+      const walk = (selections: readonly SelectionNode[], prefix: string) => {
+        for (const selection of selections) {
+          if (selection.kind !== Kind.FIELD) continue;
+          const name = `${prefix}${selection.name.value}`;
+          names.push(name);
+          if (selection.selectionSet) {
+            walk(selection.selectionSet.selections, `${name}.`);
+          }
+        }
+      };
+      for (const definition of parse(document).definitions) {
+        if (definition.kind === Kind.FRAGMENT_DEFINITION) {
+          walk(definition.selectionSet.selections, '');
+        }
+      }
+      return names;
+    }
+
+    it("reads the rep's name and the quotation number, for who placed it", () => {
+      const fragment = readFileSync(
+        resolve(
+          import.meta.dirname,
+          '../../../server/services/graphql/fragments/order-list-row.graphql',
+        ),
+        'utf8',
+      );
+
+      expect(fieldsOf(fragment)).toEqual(
+        expect.arrayContaining(['sales.repName', 'quotationNumber']),
+      );
+    });
   });
 
   describe('listOrders for a rep in a customer session', () => {
@@ -878,8 +1029,9 @@ describe('orders service', () => {
 
       await ordersService.listOrders({ ...query, skip: 40 }, mockEvent);
 
-      // The field takes no channel, language or market.
-      expect(mockGraphqlQuery).toHaveBeenCalledTimes(1);
+      // The field takes no channel, language or market. The other read is
+      // the finalized quotations, for who placed each row.
+      expect(mockGraphqlQuery).toHaveBeenCalledTimes(2);
       expect(mockGraphqlQuery).toHaveBeenCalledWith({
         queryAsString: 'query:sales-rep/sales-rep-orders.graphql',
         variables: { companyId: '2', skip: 40, take: 20 },
@@ -1019,6 +1171,251 @@ describe('orders service', () => {
       });
     });
 
+    describe('who placed each row', () => {
+      const ORDERS = 'query:sales-rep/sales-rep-orders.graphql';
+      const FINALIZED =
+        'query:sales-rep/sales-rep-finalized-quotations.graphql';
+
+      /** A finalized quotation as the read selects it. */
+      const finalized = (
+        orderId: string | null,
+        customer: Record<string, unknown> | null = {
+          firstName: 'Sales Portal Test User 6',
+          lastName: 'Testing',
+        },
+      ) => ({ quotation: { orderId, customer } });
+
+      /**
+       * Answers the order page, and each page of finalized quotations in
+       * turn, or `quotations` as the error that read fails with.
+       */
+      function answer(
+        orders: Array<Record<string, unknown>>,
+        quotations: Array<Record<string, unknown> | null> | Error,
+      ) {
+        let page = 0;
+        mockGraphqlQuery.mockImplementation(
+          async ({ queryAsString }: { queryAsString: string }) => {
+            if (queryAsString === ORDERS) {
+              return { salesRepOrders: { count: orders.length, orders } };
+            }
+            if (quotations instanceof Error) throw quotations;
+            if (page > 5) throw new Error('read past the last page');
+            return { salesRepQuotations: quotations[page++] ?? null };
+          },
+        );
+      }
+
+      const namesOf = (
+        orders: Array<{ id?: number | null; placedBy?: string | null }>,
+      ) => orders.map(({ id, placedBy }) => ({ id, placedBy }));
+
+      afterEach(() => {
+        mockGraphqlQuery.mockReset();
+      });
+
+      it("reads the rep's finalized quotations for the session's company, on the session's token", async () => {
+        answer([repOrder()], [{ count: 0, quotationCarts: [] }]);
+
+        await ordersService.listOrders(query, mockEvent);
+
+        expect(mockGraphqlQuery).toHaveBeenCalledWith({
+          queryAsString: FINALIZED,
+          variables: { companyId: '2', skip: 0, take: 100 },
+          userToken: 'session-token',
+        });
+        expect(wrapServiceCall).toHaveBeenCalledWith(
+          expect.any(Function),
+          'quotes',
+        );
+      });
+
+      it("names the buyer on the order they placed from the rep's quotation, the rep on the rest", async () => {
+        answer(
+          [
+            repOrder({ id: 1271 }),
+            repOrder({ id: 1270 }),
+            repOrder({ id: 1268 }),
+          ],
+          [
+            {
+              count: 2,
+              quotationCarts: [finalized('1270'), finalized('1100')],
+            },
+          ],
+        );
+
+        const result = await ordersService.listOrders(query, mockEvent);
+
+        expect(namesOf(result.orders)).toEqual([
+          { id: 1271, placedBy: 'Test Rep' },
+          { id: 1270, placedBy: 'Sales Portal Test User 6 Testing' },
+          { id: 1268, placedBy: 'Test Rep' },
+        ]);
+      });
+
+      it('reads every page of finalized quotations, not only the first', async () => {
+        answer(
+          [repOrder({ id: 1270 }), repOrder({ id: 1268 })],
+          [
+            { count: 101, quotationCarts: [finalized('1268')] },
+            { count: 101, quotationCarts: [finalized('1270')] },
+          ],
+        );
+
+        const result = await ordersService.listOrders(query, mockEvent);
+
+        const reads = mockGraphqlQuery.mock.calls
+          .map(([request]) => request)
+          .filter(({ queryAsString }) => queryAsString === FINALIZED);
+        expect(reads.map(({ variables }) => variables)).toEqual([
+          { companyId: '2', skip: 0, take: 100 },
+          { companyId: '2', skip: 100, take: 100 },
+        ]);
+        expect(namesOf(result.orders)).toEqual([
+          { id: 1270, placedBy: 'Sales Portal Test User 6 Testing' },
+          { id: 1268, placedBy: 'Sales Portal Test User 6 Testing' },
+        ]);
+      });
+
+      it('stops at a page that comes back empty, short of the count', async () => {
+        answer(
+          [repOrder({ id: 1270 })],
+          [
+            { count: 300, quotationCarts: [finalized('1270')] },
+            { count: 300, quotationCarts: [] },
+            { count: 300, quotationCarts: [finalized('9999')] },
+          ],
+        );
+
+        const result = await ordersService.listOrders(query, mockEvent);
+
+        expect(
+          mockGraphqlQuery.mock.calls.filter(
+            ([{ queryAsString }]) => queryAsString === FINALIZED,
+          ),
+        ).toHaveLength(2);
+        expect(result.orders[0]!.placedBy).toBe(
+          'Sales Portal Test User 6 Testing',
+        );
+      });
+
+      it('names the rep on every row when the quotations cannot be read', async () => {
+        answer(
+          [repOrder({ id: 1270 }), repOrder({ id: 1268 })],
+          new Error('down'),
+        );
+
+        const result = await ordersService.listOrders(query, mockEvent);
+
+        expect(namesOf(result.orders)).toEqual([
+          { id: 1270, placedBy: 'Test Rep' },
+          { id: 1268, placedBy: 'Test Rep' },
+        ]);
+      });
+
+      it('names the rep on every row when Geins answers no quotation page', async () => {
+        answer([repOrder({ id: 1270 })], [null]);
+
+        const result = await ordersService.listOrders(query, mockEvent);
+
+        expect(namesOf(result.orders)).toEqual([
+          { id: 1270, placedBy: 'Test Rep' },
+        ]);
+      });
+
+      it("shows no name, not the rep's, for a buyer the quotation names without a name", async () => {
+        answer(
+          [repOrder({ id: 1270 }), repOrder({ id: 1269 })],
+          [
+            {
+              count: 2,
+              quotationCarts: [
+                finalized('1270', { firstName: ' ', lastName: null }),
+                finalized('1269', null),
+              ],
+            },
+          ],
+        );
+
+        const result = await ordersService.listOrders(query, mockEvent);
+
+        expect(namesOf(result.orders)).toEqual([
+          { id: 1270, placedBy: null },
+          { id: 1269, placedBy: null },
+        ]);
+      });
+
+      it('names a buyer with only a first name, without the blank around it', async () => {
+        answer(
+          [repOrder({ id: 1270 })],
+          [
+            {
+              count: 1,
+              quotationCarts: [finalized('1270', { firstName: 'Cleo' })],
+            },
+          ],
+        );
+
+        const result = await ordersService.listOrders(query, mockEvent);
+
+        expect(result.orders[0]!.placedBy).toBe('Cleo');
+      });
+
+      it('passes over a finalized quotation without an order, or without a quotation, and reads the rest', async () => {
+        answer(
+          [repOrder({ id: 1270 }), repOrder({ id: 1268 })],
+          [
+            {
+              count: 4,
+              quotationCarts: [
+                finalized(null),
+                { quotation: null },
+                null,
+                finalized('1268'),
+              ],
+            },
+          ],
+        );
+
+        const result = await ordersService.listOrders(query, mockEvent);
+
+        expect(namesOf(result.orders)).toEqual([
+          { id: 1270, placedBy: 'Test Rep' },
+          { id: 1268, placedBy: 'Sales Portal Test User 6 Testing' },
+        ]);
+      });
+
+      it('keeps what the earlier pages named when a later page comes back as none', async () => {
+        answer(
+          [repOrder({ id: 1270 })],
+          [{ count: 101, quotationCarts: [finalized('1270')] }, null],
+        );
+
+        const result = await ordersService.listOrders(query, mockEvent);
+
+        expect(result.orders[0]!.placedBy).toBe(
+          'Sales Portal Test User 6 Testing',
+        );
+      });
+
+      it('stops at a page without quotations, short of the count', async () => {
+        answer(
+          [repOrder({ id: 1270 })],
+          [{ count: 300, quotationCarts: null }],
+        );
+
+        const result = await ordersService.listOrders(query, mockEvent);
+
+        expect(
+          mockGraphqlQuery.mock.calls.filter(
+            ([{ queryAsString }]) => queryAsString === FINALIZED,
+          ),
+        ).toHaveLength(1);
+        expect(result.orders[0]!.placedBy).toBe('Test Rep');
+      });
+    });
+
     it("reads the company's orders, as a buyer does, for a rep at their own company", async () => {
       vi.mocked(buildRequestContext).mockReturnValue({
         languageId: 'sv-SE',
@@ -1117,6 +1514,37 @@ describe('orders service', () => {
       ).toEqual([
         { id: 1216, placedBy: 'Bea Karlsson' },
         { id: 1215, placedBy: 'Anna Nilsson' },
+      ]);
+    });
+
+    it('names the rep for an order a rep placed, as the list does', async () => {
+      mockGraphqlQuery.mockResolvedValueOnce({
+        companyOrders: {
+          count: 2,
+          orders: [
+            {
+              id: 1268,
+              status: 'Placed',
+              customerId: 0,
+              sales: { repId: 7, repName: 'Rita Lund' },
+              quotationNumber: null,
+            },
+            {
+              id: 1267,
+              status: 'Placed',
+              customerId: 101,
+              sales: { repId: 7, repName: 'Rita Lund' },
+              quotationNumber: null,
+            },
+          ],
+        },
+      });
+
+      const result = await ordersService.getOrderOverview(mockEvent);
+
+      expect(result.orders.map(({ placedBy }) => placedBy)).toEqual([
+        'Rita Lund',
+        'Rita Lund',
       ]);
     });
 
