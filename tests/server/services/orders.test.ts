@@ -167,6 +167,136 @@ describe('orders service', () => {
       ).resolves.toBeUndefined();
     });
 
+    describe("a rep's order for a contact person", () => {
+      const REP_SALES = {
+        repId: 8,
+        repName: 'Rep Eight',
+        organizationId: 3,
+        organizationName: 'Agent AB',
+        districtId: 5,
+      };
+      const repOrder = (overrides: Record<string, unknown> = {}) => ({
+        id: '1262',
+        publicId: 'abc-123',
+        status: 'pending',
+        customerId: '101',
+        sales: REP_SALES,
+        ...overrides,
+      });
+      const read = async (order: Record<string, unknown>) => {
+        mockOrderGet.mockResolvedValueOnce(order);
+        return ordersService.getOrder({ publicOrderId: 'abc-123' }, mockEvent);
+      };
+      const getCompanyMock = async () =>
+        vi.mocked(
+          (await import('../../../server/services/company')).getCompany,
+        );
+
+      it('names the rep, their organisation and the contact, and drops the attribution', async () => {
+        const result = await read(repOrder());
+
+        expect(result?.repOrder).toEqual({
+          rep: 'Rep Eight',
+          organisation: 'Agent AB',
+          contact: 'Anna Nilsson',
+        });
+        expect(result).not.toHaveProperty('sales');
+        expect(await getCompanyMock()).toHaveBeenCalledTimes(1);
+        expect(await getCompanyMock()).toHaveBeenCalledWith(mockEvent);
+      });
+
+      it('names the rep alone when the organisation is not read', async () => {
+        const result = await read(
+          repOrder({ sales: { ...REP_SALES, organizationName: null } }),
+        );
+
+        expect(result?.repOrder).toEqual({
+          rep: 'Rep Eight',
+          organisation: null,
+          contact: 'Anna Nilsson',
+        });
+      });
+
+      it('trims the names, and a blank organisation is none', async () => {
+        const result = await read(
+          repOrder({
+            sales: {
+              ...REP_SALES,
+              repName: '  Rep Eight ',
+              organizationName: '  ',
+            },
+          }),
+        );
+
+        expect(result?.repOrder).toMatchObject({
+          rep: 'Rep Eight',
+          organisation: null,
+        });
+      });
+
+      it('writes the contact from the names they have', async () => {
+        const result = await read(repOrder({ customerId: '303' }));
+
+        expect(result?.repOrder?.contact).toBe('Cleo');
+      });
+
+      it('names no contact the company does not list', async () => {
+        const result = await read(repOrder({ customerId: '999' }));
+
+        expect(result?.repOrder).toEqual({
+          rep: 'Rep Eight',
+          organisation: 'Agent AB',
+          contact: null,
+        });
+      });
+
+      it('names no contact when the company has no buyer list', async () => {
+        (await getCompanyMock()).mockResolvedValueOnce({
+          buyers: null,
+        } as never);
+
+        const result = await read(repOrder());
+
+        expect(result?.repOrder?.contact).toBeNull();
+      });
+
+      it('names no contact when the company cannot be read', async () => {
+        (await getCompanyMock()).mockRejectedValueOnce(new Error('no company'));
+
+        const result = await read(repOrder());
+
+        expect(result?.repOrder).toEqual({
+          rep: 'Rep Eight',
+          organisation: 'Agent AB',
+          contact: null,
+        });
+      });
+
+      it.each([
+        ['a rep without a contact person', { customerId: '0' }],
+        ["an order from a rep's quotation", { quotationNumber: 'Q-1001-00' }],
+        ["a buyer's own order", { sales: undefined }],
+        [
+          'an order attributed to a district only',
+          { sales: { districtId: 5 } },
+        ],
+        [
+          'an order whose rep has no name',
+          { sales: { ...REP_SALES, repName: '  ' } },
+        ],
+        ['an order without a customer', { customerId: undefined }],
+      ])(
+        'leaves %s as it was, without reading the company',
+        async (_, overrides) => {
+          const result = await read(repOrder(overrides));
+
+          expect(result).not.toHaveProperty('repOrder');
+          expect(result).not.toHaveProperty('sales');
+          expect(await getCompanyMock()).not.toHaveBeenCalled();
+        },
+      );
+    });
+
     describe('the rows as the order reads them', () => {
       const SUMMARY = [
         { label: 'Adapter', value: 'S45' },

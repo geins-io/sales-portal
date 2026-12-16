@@ -724,7 +724,9 @@
           "your_reference": "Er referens",
           "goods_label": "Godsmärke",
           "desired_delivery_date": "Önskat leveransdatum",
-          "payment_method": "Betalsätt"
+          "payment_method": "Betalsätt",
+          "placed_by": "Lagd av",
+          "chosen_contact": "Vald kontaktperson"
         },
         "billing_address": "Fakturauppgifter",
         "shipping_address": "Leveransadress",

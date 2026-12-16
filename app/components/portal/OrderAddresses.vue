@@ -13,6 +13,10 @@ const props = defineProps<{
   paymentMethod?: string | null;
   /** The payment terms, from the quotation an order came from. */
   paymentTerms?: string | null;
+  /** The rep who placed the order for a contact person, as written. */
+  placedBy?: string | null;
+  /** The contact person the rep chose. */
+  chosenContact?: string | null;
 }>();
 
 const { t } = useI18n();
@@ -45,7 +49,9 @@ const hasAdditionalInfo = computed(
       props.goodsLabel ||
       props.desiredDeliveryDate ||
       props.paymentMethod ||
-      props.paymentTerms
+      props.paymentTerms ||
+      props.placedBy ||
+      props.chosenContact
     ),
 );
 
@@ -138,6 +144,22 @@ const deliveryDate = computed(() => {
         class="text-muted-foreground text-sm"
       >
         {{ t('portal.quotations.payment_terms') }}: {{ paymentTerms }}
+      </p>
+      <p
+        v-if="placedBy"
+        data-testid="additional-placed-by"
+        class="text-muted-foreground text-sm"
+      >
+        {{ t('portal.orders.detail.additional_info.placed_by') }}:
+        {{ placedBy }}
+      </p>
+      <p
+        v-if="chosenContact"
+        data-testid="additional-chosen-contact"
+        class="text-muted-foreground text-sm"
+      >
+        {{ t('portal.orders.detail.additional_info.chosen_contact') }}:
+        {{ chosenContact }}
       </p>
     </div>
   </div>
