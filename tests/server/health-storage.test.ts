@@ -7,18 +7,22 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mockNuxtImport } from '@nuxt/test-utils/runtime';
 import type { H3Event } from 'h3';
 
-const { runtimeConfigMock, storageMock, useStorageMock } = vi.hoisted(() => ({
-  runtimeConfigMock: {
-    current: {} as Record<string, unknown>,
-  },
-  storageMock: {
-    setItem: vi.fn<(key: string, value: string) => Promise<void>>(),
-    getItem: vi.fn<(key: string) => Promise<unknown>>(),
-    removeItem: vi.fn<(key: string) => Promise<void>>(),
-    keys: vi.fn<() => Promise<string[]>>(),
-  },
-  useStorageMock: vi.fn<(base: string) => unknown>(),
-}));
+const { runtimeConfigMock, mountedDriver, storageMock, useStorageMock } =
+  vi.hoisted(() => ({
+    runtimeConfigMock: {
+      current: {} as Record<string, unknown>,
+    },
+    /** Name of the driver `useStorage().getMount('kv')` reports. */
+    mountedDriver: { current: 'redis' as string | undefined },
+    storageMock: {
+      setItem: vi.fn<(key: string, value: string) => Promise<void>>(),
+      getItem: vi.fn<(key: string) => Promise<unknown>>(),
+      removeItem: vi.fn<(key: string) => Promise<void>>(),
+      keys: vi.fn<() => Promise<string[]>>(),
+      getMount: vi.fn<(base: string) => { driver: { name?: string } }>(),
+    },
+    useStorageMock: vi.fn<(base: string) => unknown>(),
+  }));
 
 mockNuxtImport(
   'useRuntimeConfig',
@@ -60,6 +64,10 @@ describe('GET /api/health storage check', () => {
     storageMock.getItem.mockReset().mockImplementation(async () => stored);
     storageMock.removeItem.mockReset().mockResolvedValue();
     storageMock.keys.mockReset().mockResolvedValue(['a', 'b', 'c']);
+    mountedDriver.current = 'redis';
+    storageMock.getMount
+      .mockReset()
+      .mockImplementation(() => ({ driver: { name: mountedDriver.current } }));
     vi.stubGlobal(
       'defineEventHandler',
       (handler: (event: H3Event) => unknown) => handler,
@@ -96,6 +104,7 @@ describe('GET /api/health storage check', () => {
     await storageCheck();
 
     expect(useStorageMock).toHaveBeenCalledWith('kv');
+    expect(storageMock.getMount).toHaveBeenCalledWith('kv');
   });
 
   it('does not enumerate the store', async () => {
@@ -119,12 +128,20 @@ describe('GET /api/health storage check', () => {
     expect(check.message).toBe('Storage read/write mismatch');
   });
 
-  it('reports the fs driver when no storage is configured', async () => {
-    delete runtimeConfigMock.current.storage;
+  it('reports the driver mounted on kv, not the configured one', async () => {
+    mountedDriver.current = 'memory';
 
     const check = await storageCheck();
 
-    expect(check.details).toEqual({ driver: 'fs' });
+    expect(check.details).toEqual({ driver: 'memory' });
+  });
+
+  it('reports an unknown driver when the mount has no driver name', async () => {
+    mountedDriver.current = undefined;
+
+    const check = await storageCheck();
+
+    expect(check.details).toEqual({ driver: 'unknown' });
   });
 
   it('reports degraded when the store throws', async () => {

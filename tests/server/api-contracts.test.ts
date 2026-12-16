@@ -194,6 +194,7 @@ const mockStorage = {
   getItem: vi.fn(),
   setItem: vi.fn(),
   removeItem: vi.fn(),
+  getMount: vi.fn(() => ({ driver: { name: 'memory' } })),
 };
 
 // Mock response object for h3 events
