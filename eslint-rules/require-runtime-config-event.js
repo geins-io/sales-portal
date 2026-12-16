@@ -21,7 +21,11 @@ export default {
     schema: [],
   },
   create(context) {
-    const filename = context.filename || context.getFilename();
+    // Forward slashes, so the check below also matches Windows paths.
+    const filename = (context.filename || context.getFilename()).replaceAll(
+      '\\',
+      '/',
+    );
 
     // Only apply to files in server/ directory
     if (!filename.includes('/server/')) {
