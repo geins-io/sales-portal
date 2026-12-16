@@ -33,12 +33,15 @@ vi.mock('../../server/utils/logger', () => ({
 
 // Mock useStorage to provide an in-memory store for tests
 const mockStore = new Map<string, unknown>();
+const mockSetItem = vi.fn(
+  async (key: string, value: unknown, _options?: { ttl?: number }) => {
+    mockStore.set(key, value);
+  },
+);
 const mockUseStorage = vi.fn(() => ({
   getItem: async <T>(key: string): Promise<T | null> =>
     (mockStore.get(key) as T) ?? null,
-  setItem: async (key: string, value: unknown) => {
-    mockStore.set(key, value);
-  },
+  setItem: mockSetItem,
   removeItem: async (key: string) => {
     mockStore.delete(key);
   },
@@ -71,6 +74,31 @@ describe('RateLimiter', () => {
       await rateLimiter.check('192.168.1.1');
 
       expect(mockUseStorage).toHaveBeenCalledWith('kv');
+    });
+
+    it('should keep the key for one window, in seconds', async () => {
+      mockSetItem.mockClear();
+
+      await rateLimiter.check('192.168.1.1');
+
+      expect(mockSetItem).toHaveBeenCalledWith(
+        'rate-limit:test:192.168.1.1',
+        [Date.now()],
+        { ttl: 60 },
+      );
+    });
+
+    it('should round a window shorter than a second up to a 1 second TTL', async () => {
+      const shortLimiter = new RateLimiter({
+        limit: 3,
+        windowMs: 250,
+        prefix: 'short',
+      });
+      mockSetItem.mockClear();
+
+      await shortLimiter.check('192.168.1.1');
+
+      expect(mockSetItem.mock.calls[0]![2]).toEqual({ ttl: 1 });
     });
 
     it('should allow requests under the limit', async () => {
@@ -196,6 +224,20 @@ describe('RateLimiter', () => {
   });
 
   describe('refund', () => {
+    it('should keep the key for one window when it rewrites it', async () => {
+      await rateLimiter.check('192.168.1.1');
+      await rateLimiter.check('192.168.1.1');
+      mockSetItem.mockClear();
+
+      await rateLimiter.refund('192.168.1.1');
+
+      expect(mockSetItem).toHaveBeenCalledWith(
+        'rate-limit:test:192.168.1.1',
+        expect.any(Array),
+        { ttl: 60 },
+      );
+    });
+
     it('should give back the slot the last check took', async () => {
       await rateLimiter.check('192.168.1.1');
       await rateLimiter.check('192.168.1.1');

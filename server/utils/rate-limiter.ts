@@ -35,6 +35,11 @@ export interface RateLimitResult {
  * Backed by Nitro's `useStorage('kv')`: per-process memory by default, so
  * limits apply per instance; shared across instances when `kv` is on Redis
  * (`NUXT_STORAGE_DRIVER=redis`, see server/plugins/00.storage.ts).
+ *
+ * Every write carries a TTL of one window: once it has passed, every
+ * timestamp in the key is outside the window, so the key counts nothing and
+ * Redis drops it instead of keeping one per client IP for ever. The memory
+ * driver ignores the TTL.
  */
 export class RateLimiter {
   private readonly limit: number;
@@ -45,6 +50,11 @@ export class RateLimiter {
     this.limit = options.limit;
     this.windowMs = options.windowMs;
     this.prefix = options.prefix;
+  }
+
+  /** One window in whole seconds, the TTL of every write (Redis takes >= 1). */
+  private get ttlSeconds(): number {
+    return Math.max(1, Math.ceil(this.windowMs / 1000));
   }
 
   private storageKey(key: string): string {
@@ -81,7 +91,9 @@ export class RateLimiter {
 
     // Add current request timestamp and persist
     recentRequests.push(now);
-    await storage.setItem(storageKey, recentRequests);
+    await storage.setItem(storageKey, recentRequests, {
+      ttl: this.ttlSeconds,
+    });
 
     return {
       allowed: true,
@@ -103,7 +115,9 @@ export class RateLimiter {
       await storage.removeItem(storageKey);
       return;
     }
-    await storage.setItem(storageKey, timestamps.slice(0, -1));
+    await storage.setItem(storageKey, timestamps.slice(0, -1), {
+      ttl: this.ttlSeconds,
+    });
   }
 
   /**
