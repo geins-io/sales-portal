@@ -15,6 +15,8 @@ outOfScopeWithoutRep('H');
 const PICKER = '/se/sv/sales-rep/choose-customer';
 const COMPANY = 'Sonora Lab AB';
 const ORDERS = `${PORTAL}/orders`;
+/** The order a buyer of the company placed from one of the rep's quotations. */
+const FROM_QUOTATION = { id: 1270, buyer: 'Sales Portal Test User 6 Testing' };
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -50,16 +52,21 @@ test.describe('A rep working for a customer', () => {
       .salesRep?.name;
     expect(repName, 'the rep has no name').toBeTruthy();
 
-    // Every row is the rep's, and names the rep.
+    // Every row names the rep, but the order the buyer placed from the rep's
+    // quotation, which names the buyer.
     const all = await readList(page, 'skip=0&take=100');
     expect(
       all.total,
       `the rep placed fewer than 3 orders for ${COMPANY}`,
     ).toBeGreaterThanOrEqual(3);
     expect(all.orders).toHaveLength(Math.min(all.total, 100));
-    expect(new Set(all.orders.map(({ placedBy }) => placedBy))).toEqual(
-      new Set([repName]),
-    );
+    const names = new Map(all.orders.map(({ id, placedBy }) => [id, placedBy]));
+    expect(
+      names.get(FROM_QUOTATION.id),
+      `order ${FROM_QUOTATION.id} does not name the buyer who placed it`,
+    ).toBe(FROM_QUOTATION.buyer);
+    names.delete(FROM_QUOTATION.id);
+    expect(new Set(names.values())).toEqual(new Set([repName]));
 
     // Newest first, as the page says, so the first row is the newest.
     const placedAt = all.orders.map(({ createdAt }) => Date.parse(createdAt!));
