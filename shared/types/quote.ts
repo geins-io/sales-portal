@@ -117,7 +117,6 @@ export interface Quote {
   id: string;
   quoteNumber: string;
   createdBy: string;
-  contactName: string;
   contactEmail: string;
   status: QuoteStatus;
   name?: string;

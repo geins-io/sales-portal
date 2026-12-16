@@ -1330,7 +1330,6 @@ describe('quotes service', () => {
         createdAt: '2026-03-01T10:15:00Z',
         updatedAt: '2026-03-01T10:15:00Z',
         expiresAt: '2026-04-01T00:00:00Z',
-        contactName: 'Lisa Andersson',
         contactEmail: 'lisa@acmecorp.se',
         createdBy: 'owner-1',
         paymentTerms: 'Net 30',
@@ -2023,6 +2022,14 @@ describe('quotes service', () => {
           name: 'Rita Ref',
           phone: '+4671111',
         });
+      });
+
+      it('carries no contact name, so the owner never stands in for the buyer', async () => {
+        const quote = await getMapped({
+          customer: null,
+          owner: { ownerId: 'owner-1', firstName: 'Sam', lastName: 'Seller' },
+        });
+        expect(quote).not.toHaveProperty('contactName');
       });
 
       it('leaves our reference out when it has no name', async () => {

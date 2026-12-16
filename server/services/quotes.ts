@@ -353,7 +353,7 @@ function mapAccepted(
   };
 }
 
-/** The buyer alone: `contactName` falls back to the seller, this must not. */
+/** The buyer alone, never the seller. */
 function mapCustomer(
   customer: RawQuotation['customer'],
 ): QuoteCustomer | undefined {
@@ -459,16 +459,12 @@ function mapQuotationCartToQuote(
   const amount = quoteAmount(q.currency, locale);
   const items = (cart.items ?? []).map((item) => mapLineItem(item, amount));
 
-  const contactFirstName = q.customer?.firstName ?? q.owner?.firstName ?? '';
-  const contactLastName = q.customer?.lastName ?? q.owner?.lastName ?? '';
-  const contactName = `${contactFirstName} ${contactLastName}`.trim();
   const contactEmail = q.billingAddress?.email ?? '';
 
   return {
     id: cart.id,
     quoteNumber: shownNumber(q, choice),
     createdBy: q.owner?.ownerId ?? '',
-    contactName,
     contactEmail,
     status: mapStatus(q.status),
     name: q.name ?? undefined,

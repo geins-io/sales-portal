@@ -25,7 +25,6 @@ export function makeQuote(overrides: Partial<Quote> = {}): Quote {
     id: 'q-001',
     quoteNumber: 'QUO-2026-001',
     createdBy: 'user@example.com',
-    contactName: 'Jane Doe',
     contactEmail: 'jane@example.com',
     status: 'pending',
     lineItems: [

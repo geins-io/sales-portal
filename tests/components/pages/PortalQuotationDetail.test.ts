@@ -1607,7 +1607,7 @@ describe('PortalQuotationDetail', () => {
     it('names our reference and their phone, never the buyer', async () => {
       const wrapper = await mountWith(
         makeQuote({
-          contactName: 'Jane Buyer',
+          customer: { firstName: 'Jane', lastName: 'Buyer' },
           contactEmail: 'jane@buyer.test',
           ourReference: { name: 'Sam Seller', phone: '+4670000' },
         }),
@@ -1623,7 +1623,10 @@ describe('PortalQuotationDetail', () => {
 
     it('has no contact row without our reference', async () => {
       const wrapper = await mountWith(
-        makeQuote({ contactName: 'Jane Buyer', ourReference: undefined }),
+        makeQuote({
+          customer: { firstName: 'Jane', lastName: 'Buyer' },
+          ourReference: undefined,
+        }),
       );
 
       expect(wrapper.find('[data-testid="sale-contact"]').exists()).toBe(false);
