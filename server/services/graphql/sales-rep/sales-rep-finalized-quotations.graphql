@@ -1,0 +1,21 @@
+# The order each of the rep's finalized quotations became, and the buyer who
+# placed it.
+query SalesRepFinalizedQuotations($companyId: ID!, $skip: Int, $take: Int) {
+  salesRepQuotations(
+    companyId: $companyId
+    filter: { statuses: [FINALIZED] }
+    skip: $skip
+    take: $take
+  ) {
+    count
+    quotationCarts {
+      quotation {
+        orderId
+        customer {
+          firstName
+          lastName
+        }
+      }
+    }
+  }
+}
