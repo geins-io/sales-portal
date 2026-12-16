@@ -39,7 +39,7 @@ HMAC is computed as `HMAC-SHA256(signed_payload, shared_secret)` and compared us
 
 ### Delivery ID deduplication (`x-webhook-id`)
 
-Each delivery includes a unique `x-webhook-id` header (UUID recommended). The receiver stores processed IDs in KV (`webhook:processed:<id>`) and rejects duplicates with `409 Conflict`. This prevents duplicate processing from retries.
+Each delivery includes a unique `x-webhook-id` header (UUID recommended). The receiver stores processed IDs in KV (`webhook:processed:<id>`) and rejects duplicates with `409 Conflict`. This prevents duplicate processing from retries. Each ID is kept for 24 hours (`WEBHOOK_DEDUP_TTL_SECONDS`), well past the 5-minute timestamp window, so the keys don't accumulate in a Redis `kv`.
 
 ### Body size limit (64 KB)
 
