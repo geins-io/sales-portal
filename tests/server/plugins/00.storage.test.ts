@@ -5,7 +5,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const {
   mount,
   redisDriver,
-  warn,
   storageConfig,
   mockUseRuntimeConfig,
   mockUseStorage,
@@ -15,7 +14,6 @@ const {
   return {
     mount,
     redisDriver: vi.fn((options: unknown) => ({ name: 'redis', options })),
-    warn: vi.fn(),
     storageConfig,
     mockUseRuntimeConfig: vi.fn(() => ({ storage: storageConfig.current })),
     mockUseStorage: vi.fn(() => ({ mount })),
@@ -50,7 +48,7 @@ vi.mock('nitropack/runtime/internal/storage', async (importOriginal) => {
 });
 vi.mock('unstorage/drivers/redis', () => ({ default: redisDriver }));
 vi.mock('../../../server/utils/logger', () => ({
-  logger: { warn, info: vi.fn() },
+  logger: { info: vi.fn() },
 }));
 
 vi.stubGlobal('defineNitroPlugin', (fn: () => void) => fn);
@@ -69,10 +67,9 @@ describe('00.storage', () => {
   beforeEach(() => {
     mount.mockClear();
     redisDriver.mockClear();
-    warn.mockClear();
   });
 
-  it('should leave kv in memory for any driver but redis', async () => {
+  it('should leave kv in memory for the memory driver', async () => {
     await runPlugin({
       driver: 'memory',
       redisUrl: 'redis://cache:6379',
@@ -82,11 +79,24 @@ describe('00.storage', () => {
     expect(mount).not.toHaveBeenCalled();
   });
 
-  it('should leave kv in memory and warn when redis has no connection string', async () => {
-    await runPlugin({ driver: 'redis', redisUrl: '', redisPassword: 'p' });
+  it('should leave kv in memory when no driver is set', async () => {
+    await runPlugin({ driver: '', redisUrl: '', redisPassword: '' });
 
     expect(mount).not.toHaveBeenCalled();
-    expect(warn).toHaveBeenCalledOnce();
+  });
+
+  it('should refuse to start on an unknown driver', async () => {
+    await expect(
+      runPlugin({ driver: 'fs', redisUrl: '', redisPassword: '' }),
+    ).rejects.toThrow(/Unknown NUXT_STORAGE_DRIVER "fs"/);
+    expect(mount).not.toHaveBeenCalled();
+  });
+
+  it('should refuse to start when redis has no connection string', async () => {
+    await expect(
+      runPlugin({ driver: 'redis', redisUrl: '', redisPassword: 'p' }),
+    ).rejects.toThrow(/NUXT_STORAGE_REDIS_URL is empty/);
+    expect(mount).not.toHaveBeenCalled();
   });
 
   it('should mount kv on Sentinel Redis from the Litium Cloud string and password, under the app prefix', async () => {

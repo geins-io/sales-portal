@@ -103,7 +103,7 @@ See [`.env.example`](.env.example) for all available configuration. Key variable
 | ------------------------------ | ---------------------------------- | ----------- |
 | `NUXT_MERCHANT_API_URL`        | Merchant-api GraphQL URL           | SDK default |
 | `NUXT_GEINS_TENANT_API_URL`    | Geins Tenant API URL               | (see file)  |
-| `NUXT_STORAGE_DRIVER`          | `redis` or in-memory KV storage    | `memory`    |
+| `NUXT_STORAGE_DRIVER`          | KV storage (`memory`/`redis`)      | `memory`    |
 | `NUXT_STORAGE_REDIS_URL`       | Redis connection: URL or Sentinels | —           |
 | `NUXT_STORAGE_REDIS_PASSWORD`  | Redis password (Litium Cloud)      | —           |
 | `NUXT_HEALTH_CHECK_SECRET`     | Secret for detailed `/api/health`  | —           |

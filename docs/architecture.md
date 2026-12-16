@@ -498,7 +498,7 @@ See [`.env.example`](https://github.com/geins-io/sales-portal/blob/main/.env.exa
 | -------------------------------- | ---------------------------------------------------------- | ----------------------- |
 | `NUXT_MERCHANT_API_URL`          | Merchant-api GraphQL URL the Geins SDK talks to            | empty = the SDK default |
 | `NUXT_GEINS_TENANT_API_URL`      | Geins Tenant API URL (server-only)                         | —                       |
-| `NUXT_STORAGE_DRIVER`            | KV storage: `redis`, anything else keeps it in memory      | `memory`                |
+| `NUXT_STORAGE_DRIVER`            | KV storage: `memory` or `redis` (see below)                | `memory`                |
 | `NUXT_STORAGE_REDIS_URL`         | Redis URL or Litium Cloud Sentinel string (see below)      | —                       |
 | `NUXT_STORAGE_REDIS_PASSWORD`    | Redis password when not in the connection string           | —                       |
 | `NUXT_HEALTH_CHECK_SECRET`       | Secret for detailed `/api/health` metrics                  | —                       |
@@ -517,7 +517,8 @@ See [`.env.example`](https://github.com/geins-io/sales-portal/blob/main/.env.exa
 - `NUXT_STORAGE_DRIVER=redis` mounts `kv` on Redis at startup, keys prefixed `sales-portal:`.
   `NUXT_STORAGE_REDIS_URL` is a `redis://`/`rediss://` URL (Azure) or the Sentinel string Litium
   Cloud injects, `host:26379,host:26379,serviceName=mymaster`, with the password in
-  `NUXT_STORAGE_REDIS_PASSWORD`. Without a connection string `kv` stays in memory, per instance.
+  `NUXT_STORAGE_REDIS_PASSWORD`. `memory` (or empty) keeps `kv` in memory, per instance; any other
+  driver, or `redis` without a connection string, stops the server from starting.
 - `RUNNING_IN_LITIUM_CLOUD=true`: the host comes from `X-Forwarded-Host`, every request counts as
   https, and the client IP is the first `X-Forwarded-For` entry.
 - `LITIUMCLOUD_HEALTH_TOKEN` is the `x-api-key` the Litium Cloud probes send; it replaces

@@ -98,8 +98,7 @@ async function getEnvironment(event: H3Event): Promise<string> {
  * Check storage connectivity (KV store)
  *
  * Reports the driver actually mounted on `kv` (`memory` or `redis`), not the
- * configured one: `NUXT_STORAGE_DRIVER=redis` without a connection string
- * stays in memory (see server/plugins/00.storage.ts).
+ * configured one: the mount is what writes go to (server/plugins/00.storage.ts).
  *
  * Note: Storage check is optional - a failing store reports 'degraded' rather
  * than 'unhealthy' since the app can function without KV storage for many use

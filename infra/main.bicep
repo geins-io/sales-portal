@@ -40,7 +40,7 @@ param geinsTenantApiUrl string = ''
 @secure()
 param healthCheckSecret string = ''
 
-@description('KV storage driver: redis, or anything else for in-memory')
+@description('KV storage driver: memory (or empty) or redis')
 param storageDriver string = ''
 
 @description('Redis URL for production storage')

@@ -288,8 +288,9 @@ export default defineNuxtConfig({
     },
 
     // KV storage (`useStorage('kv')`): tenant configs, rate limits, webhook dedup.
-    // `redis` with a connection string mounts Redis at startup
-    // (server/plugins/00.storage.ts); anything else keeps it in memory.
+    // `redis` mounts Redis at startup (server/plugins/00.storage.ts); `memory`
+    // or empty keeps it in memory. Any other value, or `redis` without a
+    // connection string, stops the server from starting.
     // redisUrl: a redis:// or rediss:// URL (Azure), or the .NET format Litium
     // Cloud injects, `host:26379,host:26379,serviceName=mymaster` (Sentinel).
     // redisPassword: Litium Cloud's separately injected password.

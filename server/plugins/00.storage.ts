@@ -10,25 +10,34 @@ import { parseRedisConnectionString } from '../utils/redis-connection';
 const KV_REDIS_BASE = 'sales-portal';
 
 /**
- * Mounts `kv` on Redis when `NUXT_STORAGE_DRIVER=redis` and a connection string
- * is set (`NUXT_STORAGE_REDIS_URL`, password in `NUXT_STORAGE_REDIS_PASSWORD`
- * or the URL). Any other driver keeps `kv` on the root memory driver, per
- * instance. Runs before the other plugins, so no request reaches `kv` first.
+ * Mounts `kv` on Redis when `NUXT_STORAGE_DRIVER=redis` (connection string in
+ * `NUXT_STORAGE_REDIS_URL`, password in `NUXT_STORAGE_REDIS_PASSWORD` or the
+ * URL). `memory`, or no driver at all, keeps `kv` on the root memory driver,
+ * per instance. Runs before the other plugins, so no request reaches `kv`
+ * first.
  *
- * An invalid connection string throws and stops the server from starting:
- * a misconfigured shared store should not silently fall back to memory.
+ * Any other misconfiguration throws and stops the server from starting: an
+ * unknown driver, `redis` without a connection string, or an invalid one. A
+ * silent fallback to memory looks like a working deployment until a restart
+ * wipes everything written to `kv`.
  */
 export default defineNitroPlugin(() => {
   // Runs once at startup, before any request: there is no event to pass.
   // eslint-disable-next-line sales-portal/require-runtime-config-event
   const { storage } = useRuntimeConfig();
-  if (storage.driver !== 'redis') return;
+  const driver = storage.driver || 'memory';
+  if (driver === 'memory') return;
+
+  if (driver !== 'redis') {
+    throw new Error(
+      `Unknown NUXT_STORAGE_DRIVER "${driver}": expected "memory" or "redis"`,
+    );
+  }
 
   if (!storage.redisUrl) {
-    logger.warn(
-      'NUXT_STORAGE_DRIVER is redis but NUXT_STORAGE_REDIS_URL is empty; KV storage stays in memory',
+    throw new Error(
+      'NUXT_STORAGE_DRIVER is redis but NUXT_STORAGE_REDIS_URL is empty: set the connection string, or the driver to memory',
     );
-    return;
   }
 
   const options = parseRedisConnectionString(

@@ -45,7 +45,7 @@ These are **sensitive values** that must be kept secret. They are encrypted by G
 
 - **AZURE\_\*** secrets are created by running `pnpm infra:setup` - the script outputs the values
 - **REDIS_URL** is only used with `STORAGE_DRIVER=redis`: a `redis://` or `rediss://` URL. With
-  `redis` and no URL, KV storage stays in memory
+  `redis` and no URL, the app refuses to start
 - **SENTRY_AUTH_TOKEN** is only used at **build time** for uploading source maps
 
 ---
@@ -56,16 +56,16 @@ These are **sensitive values** that must be kept secret. They are encrypted by G
 
 These are **non-sensitive configuration values** visible in the repository settings.
 
-| Variable               | Default                     | Description                                | Options                                    |
-| ---------------------- | --------------------------- | ------------------------------------------ | ------------------------------------------ |
-| `MERCHANT_API_URL`     | _(empty)_ = the SDK default | Merchant-api GraphQL URL the SDK talks to  | Any valid URL; empty adds no app setting   |
-| `GEINS_TENANT_API_URL` | _(empty)_                   | Geins Tenant API URL (server-only)         | Any valid URL                              |
-| `STORAGE_DRIVER`       | _(empty)_ = in memory       | Backend for KV storage (tenant config)     | `redis` (anything else: in memory)         |
-| `ENABLE_ANALYTICS`     | `false`                     | Enable client-side analytics               | `true`, `false`                            |
-| `CONFIGURATOR_BACKEND` | _(empty)_ = `merchant-api`  | Test override for the configurator backend | `fixture` (CI e2e only), `merchant-api`    |
-| `LOG_LEVEL`            | `info`                      | Server log verbosity                       | `debug`, `info`, `warn`, `error`, `silent` |
-| `SENTRY_ORG`           | _(empty)_                   | Sentry organization slug                   | Your Sentry org name                       |
-| `SENTRY_PROJECT`       | _(empty)_                   | Sentry project slug                        | Your Sentry project name                   |
+| Variable               | Default                     | Description                                | Options                                     |
+| ---------------------- | --------------------------- | ------------------------------------------ | ------------------------------------------- |
+| `MERCHANT_API_URL`     | _(empty)_ = the SDK default | Merchant-api GraphQL URL the SDK talks to  | Any valid URL; empty adds no app setting    |
+| `GEINS_TENANT_API_URL` | _(empty)_                   | Geins Tenant API URL (server-only)         | Any valid URL                               |
+| `STORAGE_DRIVER`       | _(empty)_ = in memory       | Backend for KV storage (tenant config)     | `memory`, `redis` (anything else: no start) |
+| `ENABLE_ANALYTICS`     | `false`                     | Enable client-side analytics               | `true`, `false`                             |
+| `CONFIGURATOR_BACKEND` | _(empty)_ = `merchant-api`  | Test override for the configurator backend | `fixture` (CI e2e only), `merchant-api`     |
+| `LOG_LEVEL`            | `info`                      | Server log verbosity                       | `debug`, `info`, `warn`, `error`, `silent`  |
+| `SENTRY_ORG`           | _(empty)_                   | Sentry organization slug                   | Your Sentry org name                        |
+| `SENTRY_PROJECT`       | _(empty)_                   | Sentry project slug                        | Your Sentry project name                    |
 
 ### Notes on Variables
 
