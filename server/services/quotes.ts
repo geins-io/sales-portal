@@ -75,6 +75,14 @@ interface RawCartItem {
   };
 }
 
+/** `QuotationOwnerType`: the type of both `owner` and `ourReference`. */
+interface QuotationPerson {
+  ownerId?: string;
+  firstName?: string | null;
+  lastName?: string | null;
+  phone?: string | null;
+}
+
 interface RawQuotation {
   quotationNumber?: string;
   externalReference?: { number?: string | null } | null;
@@ -88,12 +96,8 @@ interface RawQuotation {
   validFrom?: string;
   validTo?: string;
   company?: { companyId?: string; name?: string; vatNumber?: string };
-  owner?: {
-    ownerId?: string;
-    firstName?: string | null;
-    lastName?: string | null;
-    phone?: string | null;
-  };
+  owner?: QuotationPerson;
+  ourReference?: QuotationPerson | null;
   customer?: {
     customerId?: string;
     internalCustomerId?: string;
@@ -330,10 +334,12 @@ function fullName(person: {
   return [person.firstName, person.lastName].filter(Boolean).join(' ');
 }
 
-function mapSeller(owner: RawQuotation['owner']): Quote['seller'] {
-  if (!owner) return undefined;
-  const name = fullName(owner);
-  return name ? { name, phone: owner.phone || undefined } : undefined;
+function mapOurReference(
+  person: RawQuotation['ourReference'],
+): Quote['ourReference'] {
+  if (!person) return undefined;
+  const name = fullName(person);
+  return name ? { name, phone: person.phone || undefined } : undefined;
 }
 
 /** Who accepted and when; the API leaves `approvedAt` empty for now. */
@@ -520,7 +526,7 @@ function mapQuotationCartToQuote(
     company: q.company ? mapCompany(q.company) : undefined,
     requiresConfirmation: q.settings?.requireConfirmation === true,
     hasExternalNumber: hasExternalNumber(q),
-    seller: mapSeller(q.owner),
+    ourReference: mapOurReference(q.ourReference),
     ...mapAccepted(q.customer),
     ...(q.orderId ? { orderId: q.orderId } : {}),
     customer: mapCustomer(q.customer),
@@ -575,6 +581,7 @@ function mapQuotationCartToListItem(
     quoteNumber: shownNumber(q, choice),
     name: q.name ?? undefined,
     ownerName: fullName(q.owner ?? {}),
+    ourReferenceName: fullName(q.ourReference ?? {}),
     customerName: fullName(q.customer ?? {}),
     status: mapStatus(q.status),
     total: total?.sellingPriceIncVat ?? 0,

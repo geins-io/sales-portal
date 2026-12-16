@@ -23,6 +23,11 @@ fragment QuotationCore on CartQuotationType {
     lastName
     phone
   }
+  ourReference {
+    firstName
+    lastName
+    phone
+  }
   customer {
     customerId
     internalCustomerId

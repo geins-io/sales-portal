@@ -654,7 +654,11 @@ describe('PortalQuotations page', () => {
       beforeEach(() => {
         mockData.value = {
           quotes: [
-            makeQuote({ ownerName: 'Sam Seller', customerName: 'Jane Doe' }),
+            makeQuote({
+              ownerName: 'Owen Owner',
+              ourReferenceName: 'Sam Seller',
+              customerName: 'Jane Doe',
+            }),
           ],
           total: 1,
         };
@@ -664,15 +668,17 @@ describe('PortalQuotations page', () => {
         useAuthStore().salesRep = null;
       });
 
-      it("shows a buyer our reference: the quotation's owner", () => {
+      it("shows a buyer our reference: the quotation's ourReference, never the owner", () => {
         const wrapper = mountPage();
 
         expect(header(wrapper)).toContain('portal.quotations.our_reference');
         expect(header(wrapper)).not.toContain('portal.quotations.customer');
         expect(row(wrapper)).toContain('Sam Seller');
         expect(row(wrapper)).not.toContain('Jane Doe');
+        expect(row(wrapper)).not.toContain('Owen Owner');
         expect(card(wrapper)).toContain('Sam Seller');
         expect(card(wrapper)).not.toContain('Jane Doe');
+        expect(card(wrapper)).not.toContain('Owen Owner');
       });
 
       it("shows a rep the customer: the quotation's contact person", () => {
@@ -708,7 +714,9 @@ describe('PortalQuotations page', () => {
 
         it('shows a rep "—" for a quotation with no customer, on both layouts', () => {
           mockData.value = {
-            quotes: [makeQuote({ ownerName: 'Sam Seller', customerName: '' })],
+            quotes: [
+              makeQuote({ ourReferenceName: 'Sam Seller', customerName: '' }),
+            ],
             total: 1,
           };
           useAuthStore().salesRep = rep({ sessionCompany: COMPANY });
@@ -716,9 +724,15 @@ describe('PortalQuotations page', () => {
           expect(cells(mountPage())).toEqual(['—', '—']);
         });
 
-        it('shows a buyer "—" for a quotation with no owner, on both layouts', () => {
+        it('shows a buyer "—" for a quotation without ourReference, even with an owner', () => {
           mockData.value = {
-            quotes: [makeQuote({ ownerName: '', customerName: 'Jane Doe' })],
+            quotes: [
+              makeQuote({
+                ownerName: 'Owen Owner',
+                ourReferenceName: '',
+                customerName: 'Jane Doe',
+              }),
+            ],
             total: 1,
           };
 

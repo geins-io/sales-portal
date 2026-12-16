@@ -150,7 +150,8 @@ export function makeQuoteListItem(
   return {
     id: 'q-001',
     quoteNumber: 'Q-2024-001',
-    ownerName: 'Sam Seller',
+    ownerName: 'Owen Owner',
+    ourReferenceName: 'Sam Seller',
     customerName: 'Jane Doe',
     status: 'pending',
     total: 1500,

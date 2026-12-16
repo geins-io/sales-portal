@@ -246,6 +246,7 @@ describe('quotes service', () => {
             quoteNumber: 'Q-20260101001',
             name: 'Office order',
             ownerName: 'Lisa Andersson',
+            ourReferenceName: '',
             customerName: 'Lisa Andersson',
             status: 'pending',
             total: 10039,
@@ -299,6 +300,41 @@ describe('quotes service', () => {
         ownerName: 'Per Ek',
         customerName: 'Anna Berg',
       });
+    });
+
+    it('names our reference from ourReference, never from the owner', async () => {
+      mockGraphqlQuery.mockResolvedValueOnce(
+        pageOf([
+          makeRawQuotationCart({
+            owner: { firstName: 'Per', lastName: 'Ek' },
+            ourReference: { firstName: 'Rita', lastName: 'Ref' },
+          }),
+          makeRawQuotationCart({
+            owner: { firstName: 'Per', lastName: 'Ek' },
+            ourReference: null,
+          }),
+          makeRawQuotationCart({
+            owner: { firstName: 'Per', lastName: 'Ek' },
+            ourReference: { firstName: null, lastName: 'Ref' },
+          }),
+        ]),
+      );
+
+      const { quotes } = await quotesService.listQuotes(
+        { tab: 'all', skip: 0, take: 20 },
+        mockEvent,
+      );
+
+      expect(
+        quotes.map(({ ownerName, ourReferenceName }) => ({
+          ownerName,
+          ourReferenceName,
+        })),
+      ).toEqual([
+        { ownerName: 'Per Ek', ourReferenceName: 'Rita Ref' },
+        { ownerName: 'Per Ek', ourReferenceName: '' },
+        { ownerName: 'Per Ek', ourReferenceName: 'Ref' },
+      ]);
     });
 
     it('never names the owner as the customer, or the other way round', async () => {
@@ -1967,7 +2003,7 @@ describe('quotes service', () => {
         },
       );
 
-      it('names the seller from the owner, never the buyer', async () => {
+      it('names our reference from ourReference, never the owner or the buyer', async () => {
         const quote = await getMapped({
           owner: {
             ownerId: 'owner-1',
@@ -1975,27 +2011,42 @@ describe('quotes service', () => {
             lastName: 'Seller',
             phone: '+4670000',
           },
+          ourReference: {
+            ownerId: 'ref-1',
+            firstName: 'Rita',
+            lastName: 'Ref',
+            phone: '+4671111',
+          },
           customer: { firstName: 'Bo', lastName: 'Buyer', approvedAt: null },
         });
-        expect(quote.seller).toEqual({ name: 'Sam Seller', phone: '+4670000' });
+        expect(quote.ourReference).toEqual({
+          name: 'Rita Ref',
+          phone: '+4671111',
+        });
       });
 
-      it('leaves the seller out when the owner has no name', async () => {
+      it('leaves our reference out when it has no name', async () => {
         const quote = await getMapped({
-          owner: {
-            ownerId: 'owner-1',
+          ourReference: {
+            ownerId: 'ref-1',
             firstName: '',
             lastName: null,
             phone: '+46',
           },
         });
-        expect(quote.seller).toBeUndefined();
+        expect(quote.ourReference).toBeUndefined();
       });
 
-      it('has no seller when the quotation carries no owner', async () => {
-        const quote = await getMapped({ owner: undefined });
-        expect(quote.seller).toBeUndefined();
-      });
+      it.each([
+        ['null', null],
+        ['missing', undefined],
+      ])(
+        'has no our reference when ourReference is %s, even with an owner',
+        async (_, ourReference) => {
+          const quote = await getMapped({ ourReference });
+          expect(quote.ourReference).toBeUndefined();
+        },
+      );
 
       it('says nothing about accepting when the quotation carries no customer', async () => {
         const quote = await getMapped({ customer: undefined });
@@ -2005,11 +2056,11 @@ describe('quotes service', () => {
         });
       });
 
-      it('gives a seller without a phone no phone', async () => {
+      it('gives our reference without a phone no phone', async () => {
         const quote = await getMapped({
-          owner: { firstName: 'Sam', lastName: '', phone: '' },
+          ourReference: { firstName: 'Rita', lastName: '', phone: '' },
         });
-        expect(quote.seller).toEqual({ name: 'Sam', phone: undefined });
+        expect(quote.ourReference).toEqual({ name: 'Rita', phone: undefined });
       });
 
       it('says when and by whom it was accepted, once the API sets it', async () => {

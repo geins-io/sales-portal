@@ -18,6 +18,10 @@ fragment QuotationListRow on CartType {
       firstName
       lastName
     }
+    ourReference {
+      firstName
+      lastName
+    }
   }
   summary {
     total {

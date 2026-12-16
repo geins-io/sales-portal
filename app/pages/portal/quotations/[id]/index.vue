@@ -502,7 +502,9 @@ const metaRows = computed<MetaRow[]>(() => {
     testId: 'sale-contact',
     icon: User,
     label: t('portal.quotations.our_reference'),
-    lines: q.seller ? [q.seller.name, q.seller.phone ?? ''] : [],
+    lines: q.ourReference
+      ? [q.ourReference.name, q.ourReference.phone ?? '']
+      : [],
   });
   return rows;
 });
