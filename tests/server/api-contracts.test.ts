@@ -189,12 +189,19 @@ vi.mock('../../server/utils/logger', () => ({
   }),
 }));
 
-// Mock storage
+// Mock storage. `useStorage('kv')` and `useStorage()` are different objects,
+// as in unstorage: the `kv` view's getMount() resolves the root mount (always
+// memory), so only the root can say what `kv` is mounted on. Giving the view
+// no getMount makes a health check that asks the wrong one fail here.
 const mockStorage = {
   getItem: vi.fn(),
   setItem: vi.fn(),
   removeItem: vi.fn(),
-  getMount: vi.fn(() => ({ driver: { name: 'memory' } })),
+};
+const mockRootStorage = {
+  getMount: vi.fn((base: string) =>
+    base === 'kv' ? { driver: { name: 'memory' } } : undefined,
+  ),
 };
 
 // Mock response object for h3 events
@@ -207,7 +214,9 @@ const createMockRes = () => ({
 });
 
 // Stub Nuxt globals
-vi.stubGlobal('useStorage', () => mockStorage);
+vi.stubGlobal('useStorage', (base?: string) =>
+  base === undefined ? mockRootStorage : mockStorage,
+);
 vi.stubGlobal('useRuntimeConfig', () => ({
   public: {
     appVersion: '1.0.0',
