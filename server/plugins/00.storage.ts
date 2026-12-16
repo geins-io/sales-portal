@@ -19,6 +19,8 @@ const KV_REDIS_BASE = 'sales-portal';
  * a misconfigured shared store should not silently fall back to memory.
  */
 export default defineNitroPlugin(() => {
+  // Runs once at startup, before any request: there is no event to pass.
+  // eslint-disable-next-line sales-portal/require-runtime-config-event
   const { storage } = useRuntimeConfig();
   if (storage.driver !== 'redis') return;
 
