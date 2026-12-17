@@ -129,9 +129,13 @@ vi.mock('#app/composables/head', () => ({
 // resolver (configured by getVitestConfigFromNuxt), so it honours the tsconfig
 // path alias `nuxt-schema-org -> .pnpm/.../nuxt-schema-org` without embedding
 // the hash in source. The `/schema` subpath export is the stable entry point;
-// we strip the dist suffix and append the composable path below.
+// we strip the dist suffix and append the composable path below. require.resolve
+// returns a native path, so Windows backslashes are turned into the forward
+// slashes the suffix match and the mocked module id both expect.
 const { schemaOrgComposablePath } = vi.hoisted(() => {
-  const schemaEntry = require.resolve('nuxt-schema-org/schema');
+  const schemaEntry = require
+    .resolve('nuxt-schema-org/schema')
+    .replaceAll('\\', '/');
   const pkgRoot = schemaEntry.replace(/\/dist\/schema\.[^/]+$/, '');
   return {
     schemaOrgComposablePath: `${pkgRoot}/dist/runtime/app/composables/useSchemaOrg`,

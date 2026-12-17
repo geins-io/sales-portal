@@ -311,7 +311,10 @@ vi.mock('@unhead/schema-org/vue', () => ({
 // Resolve the path dynamically so the mock isn't tied to a specific pnpm store hash.
 const { schemaOrgComposablePath } = vi.hoisted(() => {
   const nodeModule = require.resolve('nuxt-schema-org/schema'); // exported subpath
-  const pkgRoot = nodeModule.replace(/\/dist\/schema\..*$/, '');
+  // Forward slashes: require.resolve answers with backslashes on Windows.
+  const pkgRoot = nodeModule
+    .replaceAll('\\', '/')
+    .replace(/\/dist\/schema\..*$/, '');
   return {
     schemaOrgComposablePath: `${pkgRoot}/dist/runtime/app/composables/useSchemaOrg`,
   };

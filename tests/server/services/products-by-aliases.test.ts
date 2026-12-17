@@ -222,11 +222,11 @@ describe('buildStoredAliasLookup', () => {
 
   it('selects price, stock and SKUs with the same fragments as the product page', () => {
     const dir = resolve(__dirname, '../../../server/services/graphql');
-    const cardFragment = readFileSync(
-      `${dir}/fragments/product-card.graphql`,
-      'utf8',
-    );
-    const productPage = readFileSync(`${dir}/products/product.graphql`, 'utf8');
+    // A Windows checkout (core.autocrlf) has CRLF line endings.
+    const read = (file: string) =>
+      readFileSync(`${dir}/${file}`, 'utf8').replace(/\r\n/g, '\n');
+    const cardFragment = read('fragments/product-card.graphql');
+    const productPage = read('products/product.graphql');
     const selection = (src: string, field: string) =>
       src
         .match(new RegExp(`\\n\\s*${field}\\s*\\{([^}]*)\\}`))?.[1]

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { isLoopbackAddress } from '../e2e/target-defaults.mjs';
 
 /**
@@ -50,7 +51,7 @@ function printedHasRepCredentials(
     E2E_PASSWORD_I: '',
     ...pair,
   };
-  const script = `import(${JSON.stringify(MODULE)}).then((m) => console.log(m.hasRepCredentials(${JSON.stringify(rep)})))`;
+  const script = `import(${JSON.stringify(pathToFileURL(MODULE).href)}).then((m) => console.log(m.hasRepCredentials(${JSON.stringify(rep)})))`;
 
   return execFileSync(process.execPath, ['--input-type=module', '-e', script], {
     encoding: 'utf8',

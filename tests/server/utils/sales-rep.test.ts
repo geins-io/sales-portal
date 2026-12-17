@@ -322,7 +322,7 @@ describe('requireOwnSignIn', () => {
   it('is called only by the routes that act for the rep itself', async () => {
     const { readFileSync, readdirSync } = await import('node:fs');
     const callers = readdirSync('server', { recursive: true })
-      .map((file) => `server/${String(file)}`)
+      .map((file) => `server/${String(file).replaceAll('\\', '/')}`)
       .filter(
         (file) =>
           file.endsWith('.ts') &&

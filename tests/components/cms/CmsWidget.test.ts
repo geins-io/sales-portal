@@ -132,6 +132,15 @@ describe('CmsWidget', () => {
       return { ...props, widget: { ...props.widget, images } };
     };
 
+    // CmsWidget imports the real modules before the stubs replace them. Load
+    // them here, so the wait below times rendering, not their first import.
+    beforeAll(() =>
+      Promise.all([
+        import('../../../app/components/cms/widgets/ImageWidget.vue'),
+        import('../../../app/components/cms/widgets/BannerWidget.vue'),
+      ]),
+    );
+
     // The widgets are async components: wait for the stub to render.
     async function mountProbe(type: string) {
       const wrapper = mountComponent(CmsWidget, {

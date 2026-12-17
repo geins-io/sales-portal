@@ -259,6 +259,11 @@ const companyBuyer = (id: string, active = true) => ({
   restrictToDedicatedPriceLists: false,
 });
 
+// Load the real module graph (Sentry, @geins/types, the Geins SDK) once while
+// the file is collected: cold, it takes seconds, and inside a test it runs
+// against the 5 s test timeout on a busy or slow runner.
+await import('../../../server/utils/feature-access');
+
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------

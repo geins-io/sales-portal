@@ -122,10 +122,11 @@ vi.mock('#app/composables/fetch', () => ({
 vi.stubGlobal('useFetch', useFetchMock);
 vi.stubGlobal('definePageMeta', vi.fn());
 
-// Format a number the same way the page does, so the expected total string
-// matches regardless of the test runner's default locale.
+// Format a number the same way the page does: with its format locale, which
+// is the mocked i18n locale 'en' (the tenant has no tag for it). An explicit
+// tag keeps the expectation off the runner's own locale.
 function asTotal(value: number): string {
-  return value.toLocaleString(undefined, {
+  return value.toLocaleString('en', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
