@@ -21,7 +21,8 @@ function collectGraphqlFiles(dir: string, base = '.'): Record<string, string> {
     if (entry.isDirectory()) {
       Object.assign(result, collectGraphqlFiles(fullPath, relPath));
     } else if (entry.name.endsWith('.graphql')) {
-      result[relPath] = readFileSync(fullPath, 'utf-8');
+      // A Windows checkout (core.autocrlf) has CRLF; queries are the same either way.
+      result[relPath] = readFileSync(fullPath, 'utf-8').replace(/\r\n/g, '\n');
     }
   }
   return result;
