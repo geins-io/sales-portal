@@ -1556,7 +1556,7 @@ describe('PortalQuotationDetail', () => {
     it('lists the rows in the prototype order, only those with a value', async () => {
       const wrapper = await mountWith(
         makeQuote({
-          seller: { name: 'Sam Seller', phone: '+4670000' },
+          ourReference: { name: 'Sam Seller', phone: '+4670000' },
           acceptedAt: '2026-10-28T09:00:00Z',
           acceptedBy: 'Bo Buyer',
           status: 'accepted',
@@ -1588,7 +1588,7 @@ describe('PortalQuotationDetail', () => {
 
     it('keeps the testids the e2e and the old view used', async () => {
       const wrapper = await mountWith(
-        makeQuote({ seller: { name: 'Sam Seller' } }),
+        makeQuote({ ourReference: { name: 'Sam Seller' } }),
       );
 
       for (const id of [
@@ -1604,12 +1604,12 @@ describe('PortalQuotationDetail', () => {
       );
     });
 
-    it('names the seller and their phone, never the buyer', async () => {
+    it('names our reference and their phone, never the buyer', async () => {
       const wrapper = await mountWith(
         makeQuote({
-          contactName: 'Jane Buyer',
+          customer: { firstName: 'Jane', lastName: 'Buyer' },
           contactEmail: 'jane@buyer.test',
-          seller: { name: 'Sam Seller', phone: '+4670000' },
+          ourReference: { name: 'Sam Seller', phone: '+4670000' },
         }),
       );
 
@@ -1621,9 +1621,12 @@ describe('PortalQuotationDetail', () => {
       expect(contact.text()).not.toContain('jane@buyer.test');
     });
 
-    it('has no contact row without a seller', async () => {
+    it('has no contact row without our reference', async () => {
       const wrapper = await mountWith(
-        makeQuote({ contactName: 'Jane Buyer', seller: undefined }),
+        makeQuote({
+          customer: { firstName: 'Jane', lastName: 'Buyer' },
+          ourReference: undefined,
+        }),
       );
 
       expect(wrapper.find('[data-testid="sale-contact"]').exists()).toBe(false);
@@ -1698,13 +1701,13 @@ describe('PortalQuotationDetail', () => {
           orderId: '1155',
           orderPublicId: 'pub-1155',
           acceptedAt: '2026-10-28T09:00:00Z',
-          seller: { name: 'Sam Seller' },
+          ourReference: { name: 'Sam Seller' },
           ...overrides,
         });
       const orderRow = (wrapper: Wrapper) =>
         wrapper.find('[data-testid="quote-meta-order"]');
 
-      it('comes after the acceptance and before the seller', async () => {
+      it('comes after the acceptance and before our reference', async () => {
         const keys = metaKeys(await mountWith(finalized()));
 
         expect(keys.slice(keys.indexOf('accepted'))).toEqual([

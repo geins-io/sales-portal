@@ -131,7 +131,7 @@ const writeError = ref<string | null>(null);
 
 const { canRequestQuotes } = useFeatureAccess();
 /** A draft the buyer may work on; without quote requests it is only viewed. */
-// A buyer sees our reference, the seller who owns it; a rep, the customer.
+// A buyer sees our reference, never the owner; a rep, the customer.
 const authStore = useAuthStore();
 const personHeading = computed(() =>
   t(
@@ -141,7 +141,8 @@ const personHeading = computed(() =>
   ),
 );
 const personOf = (quote: QuoteListItem) =>
-  (authStore.inCustomerSession ? quote.customerName : quote.ownerName) || '—';
+  (authStore.inCustomerSession ? quote.customerName : quote.ourReferenceName) ||
+  '—';
 
 const editableDraft = (quote: QuoteListItem) =>
   quote.status === 'request_draft' && canRequestQuotes();

@@ -75,6 +75,14 @@ interface RawCartItem {
   };
 }
 
+/** `QuotationOwnerType`: the type of both `owner` and `ourReference`. */
+interface QuotationPerson {
+  ownerId?: string;
+  firstName?: string | null;
+  lastName?: string | null;
+  phone?: string | null;
+}
+
 interface RawQuotation {
   quotationNumber?: string;
   externalReference?: { number?: string | null } | null;
@@ -88,12 +96,8 @@ interface RawQuotation {
   validFrom?: string;
   validTo?: string;
   company?: { companyId?: string; name?: string; vatNumber?: string };
-  owner?: {
-    ownerId?: string;
-    firstName?: string | null;
-    lastName?: string | null;
-    phone?: string | null;
-  };
+  owner?: QuotationPerson;
+  ourReference?: QuotationPerson | null;
   customer?: {
     customerId?: string;
     internalCustomerId?: string;
@@ -330,10 +334,12 @@ function fullName(person: {
   return [person.firstName, person.lastName].filter(Boolean).join(' ');
 }
 
-function mapSeller(owner: RawQuotation['owner']): Quote['seller'] {
-  if (!owner) return undefined;
-  const name = fullName(owner);
-  return name ? { name, phone: owner.phone || undefined } : undefined;
+function mapOurReference(
+  person: RawQuotation['ourReference'],
+): Quote['ourReference'] {
+  if (!person) return undefined;
+  const name = fullName(person);
+  return name ? { name, phone: person.phone || undefined } : undefined;
 }
 
 /** Who accepted and when; the API leaves `approvedAt` empty for now. */
@@ -347,7 +353,7 @@ function mapAccepted(
   };
 }
 
-/** The buyer alone: `contactName` falls back to the seller, this must not. */
+/** The buyer alone, never the seller. */
 function mapCustomer(
   customer: RawQuotation['customer'],
 ): QuoteCustomer | undefined {
@@ -453,16 +459,12 @@ function mapQuotationCartToQuote(
   const amount = quoteAmount(q.currency, locale);
   const items = (cart.items ?? []).map((item) => mapLineItem(item, amount));
 
-  const contactFirstName = q.customer?.firstName ?? q.owner?.firstName ?? '';
-  const contactLastName = q.customer?.lastName ?? q.owner?.lastName ?? '';
-  const contactName = `${contactFirstName} ${contactLastName}`.trim();
   const contactEmail = q.billingAddress?.email ?? '';
 
   return {
     id: cart.id,
     quoteNumber: shownNumber(q, choice),
     createdBy: q.owner?.ownerId ?? '',
-    contactName,
     contactEmail,
     status: mapStatus(q.status),
     name: q.name ?? undefined,
@@ -520,7 +522,7 @@ function mapQuotationCartToQuote(
     company: q.company ? mapCompany(q.company) : undefined,
     requiresConfirmation: q.settings?.requireConfirmation === true,
     hasExternalNumber: hasExternalNumber(q),
-    seller: mapSeller(q.owner),
+    ourReference: mapOurReference(q.ourReference),
     ...mapAccepted(q.customer),
     ...(q.orderId ? { orderId: q.orderId } : {}),
     customer: mapCustomer(q.customer),
@@ -575,6 +577,7 @@ function mapQuotationCartToListItem(
     quoteNumber: shownNumber(q, choice),
     name: q.name ?? undefined,
     ownerName: fullName(q.owner ?? {}),
+    ourReferenceName: fullName(q.ourReference ?? {}),
     customerName: fullName(q.customer ?? {}),
     status: mapStatus(q.status),
     total: total?.sellingPriceIncVat ?? 0,

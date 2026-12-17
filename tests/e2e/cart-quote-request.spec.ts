@@ -35,7 +35,6 @@ function makeQuote(name: string) {
     id: QUOTE_ID,
     quoteNumber: '2611-2-0098-00',
     createdBy: 'buyer@example.com',
-    contactName: 'E2E Buyer',
     contactEmail: 'buyer@example.com',
     status: 'request_draft',
     name,

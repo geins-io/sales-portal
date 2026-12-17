@@ -391,17 +391,17 @@ test.describe('Portal Quotations', () => {
     await expect(
       page.locator('[data-testid="quote-meta-status"]'),
     ).toBeVisible();
-    // The contact row is the seller. A request the buyer sent has no owner
-    // until a seller takes it, so the row follows the quotation's data.
+    // The contact row is our reference, never the owner. The merchant sets it
+    // or leaves it unset, so the row follows the quotation's data.
     const id = new URL(page.url()).pathname.split('/').pop();
     const response = await apiGet(page.request, `/api/quotes/${id}`);
     expect(response.ok(), `/api/quotes/${id} did not answer 200`).toBe(true);
     const { quote } = (await response.json()) as {
-      quote: { seller?: { name: string } | null };
+      quote: { ourReference?: { name: string } | null };
     };
     const saleContact = page.locator('[data-testid="sale-contact"]');
-    if (quote.seller) {
-      await expect(saleContact).toContainText(quote.seller.name);
+    if (quote.ourReference) {
+      await expect(saleContact).toContainText(quote.ourReference.name);
     } else {
       await expect(saleContact).toHaveCount(0);
     }

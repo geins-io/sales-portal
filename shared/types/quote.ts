@@ -117,7 +117,6 @@ export interface Quote {
   id: string;
   quoteNumber: string;
   createdBy: string;
-  contactName: string;
   contactEmail: string;
   status: QuoteStatus;
   name?: string;
@@ -154,8 +153,8 @@ export interface Quote {
   requiresConfirmation?: boolean;
   /** Whether an external system numbered it, whichever number is shown. */
   hasExternalNumber: boolean;
-  /** The seller who owns the quotation. */
-  seller?: { name: string; phone?: string };
+  /** The seller's reference person, only when the merchant set one; never the owner. */
+  ourReference?: { name: string; phone?: string };
   /** When the buyer accepted, once the API sets it. */
   acceptedAt?: string;
   acceptedBy?: string;
@@ -203,8 +202,10 @@ export interface QuoteListItem {
   id: string;
   quoteNumber: string;
   name?: string;
-  /** The seller who owns it; never the customer. */
+  /** The seller who owns it; internal, never shown to a buyer. */
   ownerName: string;
+  /** The seller's reference person; '' when the merchant set none. Never the owner. */
+  ourReferenceName: string;
   /** The customer's contact person; never the owner. */
   customerName: string;
   status: QuoteStatus;
