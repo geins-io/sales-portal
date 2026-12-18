@@ -1,0 +1,17 @@
+mutation setCartForQuotation(
+  $id: String!
+  $forQuotation: Boolean!
+  $channelId: String
+  $languageId: String
+  $marketId: String
+) {
+  setCartForQuotation(
+    id: $id
+    forQuotation: $forQuotation
+    channelId: $channelId
+    languageId: $languageId
+    marketId: $marketId
+  ) {
+    id
+  }
+}
