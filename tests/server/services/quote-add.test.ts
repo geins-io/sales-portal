@@ -452,8 +452,17 @@ describe('adding to a request draft', () => {
   describe('createDraftWith', () => {
     const LINE = { skuId: 700, quantity: 3 };
 
+    /** The mutations sent, by the file each was read from. */
+    const sent = () =>
+      mockGraphqlMutation.mock.calls.map(
+        ([{ queryAsString }]) => queryAsString,
+      );
+
     beforeEach(() => {
       mockCreateCart.mockResolvedValue({ id: 'separate-cart' });
+      mockGraphqlMutation.mockResolvedValueOnce({
+        setCartForQuotation: { id: 'separate-cart' },
+      });
     });
 
     it('places the line in a cart of its own, then makes the draft from that cart', async () => {
@@ -477,6 +486,45 @@ describe('adding to a request draft', () => {
       expect(quote).toMatchObject({ id: 'draft-001', name: 'Etapp 2' });
     });
 
+    // A cart for quotation keeps a line that is out of stock.
+    it('marks its cart for quotation before the line goes in', async () => {
+      const place = vi.fn(async () => LINE);
+      mockGraphqlMutation.mockResolvedValueOnce({
+        createQuotationRequest: quotation([plain('l1', 700, 3)]),
+      });
+
+      await service.createDraftWith('Etapp 2', place, mockEvent);
+
+      expect(sent()).toEqual([
+        'query:quotes/set-cart-for-quotation.graphql',
+        'query:quotes/create-quotation-request.graphql',
+      ]);
+      const [{ variables, userToken }] = mockGraphqlMutation.mock.calls[0]!;
+      expect(variables).toEqual({
+        id: 'separate-cart',
+        forQuotation: true,
+        channelId: '1|se',
+        languageId: 'sv-SE',
+        marketId: 'se',
+      });
+      expect(userToken).toBe('test-user-token');
+      expect(mockGraphqlMutation.mock.invocationCallOrder[0]).toBeLessThan(
+        place.mock.invocationCallOrder[0]!,
+      );
+    });
+
+    it('places no line and makes no draft when Geins does not mark the cart', async () => {
+      mockGraphqlMutation.mockReset();
+      mockGraphqlMutation.mockResolvedValueOnce({ setCartForQuotation: null });
+      const place = vi.fn(async () => LINE);
+
+      await expect(
+        service.createDraftWith('Etapp 2', place, mockEvent),
+      ).rejects.toMatchObject({ code: 'EXTERNAL_API_ERROR' });
+      expect(place).not.toHaveBeenCalled();
+      expect(sent()).toEqual(['query:quotes/set-cart-for-quotation.graphql']);
+    });
+
     it('makes no draft when the line could not be placed', async () => {
       const place = vi.fn(async () => {
         throw new Error('dropped');
@@ -485,7 +533,7 @@ describe('adding to a request draft', () => {
       await expect(
         service.createDraftWith('Etapp 2', place, mockEvent),
       ).rejects.toThrow('dropped');
-      expect(mockGraphqlMutation).not.toHaveBeenCalled();
+      expect(sent()).toEqual(['query:quotes/set-cart-for-quotation.graphql']);
     });
 
     it('fails when the new draft does not hold the line', async () => {
@@ -561,7 +609,7 @@ describe('adding to a request draft', () => {
       ).rejects.toMatchObject({ code: 'QUOTE_ADD_FAILED' });
     });
 
-    // Geins answers a line short of stock with a 200 and no line.
+    // Geins can answer a line it did not take with a 200.
     it('fails when the cart did not take the line', async () => {
       mockAddItem.mockResolvedValueOnce({ items: [] });
 

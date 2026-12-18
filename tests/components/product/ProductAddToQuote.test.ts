@@ -195,6 +195,29 @@ describe('ProductAddToQuote', () => {
       expect(wrapper.find(NEW).exists()).toBe(true);
     });
 
+    // A long list scrolls on its own; "new request" stays below it in view.
+    it('keeps the drafts in a list of their own, with the new request after it', async () => {
+      buyerHas(
+        ...Array.from({ length: 30 }, (_, i) =>
+          listed(`d${i}`, '2026-11-10T08:00:00Z'),
+        ),
+      );
+      const wrapper = mount();
+
+      await openMenu(wrapper);
+
+      const list = wrapper.find('[data-testid="add-to-quote-list"]');
+      expect(list.findAll(DRAFT)).toHaveLength(30);
+      expect(list.find(NEW).exists()).toBe(false);
+      const menu = wrapper.find('[data-testid="add-to-quote-menu"]').element;
+      const order = [...menu.querySelectorAll('[data-testid]')].map((el) =>
+        el.getAttribute('data-testid'),
+      );
+      expect(order.indexOf('add-to-quote-new')).toBeGreaterThan(
+        order.indexOf('add-to-quote-list'),
+      );
+    });
+
     it('reads the drafts again each time it opens', async () => {
       const wrapper = mount();
 

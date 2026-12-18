@@ -149,46 +149,59 @@ async function createWith(name: string) {
           <ChevronDown class="ml-auto size-4" />
         </Button>
       </DropdownMenuTrigger>
+      <!-- Only the drafts scroll: "new request" stays in view below them. -->
       <DropdownMenuContent
         align="start"
-        class="w-(--reka-dropdown-menu-trigger-width)"
+        :collision-padding="16"
+        class="flex max-h-[min(var(--reka-dropdown-menu-content-available-height),18rem)] w-(--reka-dropdown-menu-trigger-width) flex-col overflow-hidden"
         data-testid="add-to-quote-menu"
       >
-        <DropdownMenuLabel class="text-muted-foreground text-xs font-normal">
+        <DropdownMenuLabel
+          class="text-muted-foreground shrink-0 text-xs font-normal"
+        >
           {{ t('product.quote_menu.label') }}
         </DropdownMenuLabel>
-        <DropdownMenuItem v-if="loading" disabled>
-          {{ t('common.loading') }}
-        </DropdownMenuItem>
-        <template v-else>
-          <DropdownMenuItem
-            v-for="draft in drafts"
-            :key="draft.id"
-            data-testid="add-to-quote-draft"
-            @select="add({ quoteId: draft.id })"
-          >
-            <span class="min-w-0 flex-1 truncate">{{ draft.name }}</span>
-            <span class="text-muted-foreground shrink-0 text-xs tabular-nums">
-              {{ t('product.quote_menu.items', { count: draft.itemCount }) }}
-            </span>
+        <div
+          class="min-h-0 flex-1 overflow-y-auto"
+          data-testid="add-to-quote-list"
+        >
+          <DropdownMenuItem v-if="loading" disabled>
+            {{ t('common.loading') }}
           </DropdownMenuItem>
-          <p
-            v-if="loadFailed"
-            class="text-muted-foreground px-2 py-1.5 text-sm"
-            data-testid="add-to-quote-load-failed"
-          >
-            {{ t('product.quote_menu.load_failed') }}
-          </p>
-          <p
-            v-else-if="!drafts.length"
-            class="text-muted-foreground px-2 py-1.5 text-sm"
-            data-testid="add-to-quote-empty"
-          >
-            {{ t('product.quote_menu.no_drafts') }}
-          </p>
-        </template>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem data-testid="add-to-quote-new" @select="startNew">
+          <template v-else>
+            <DropdownMenuItem
+              v-for="draft in drafts"
+              :key="draft.id"
+              data-testid="add-to-quote-draft"
+              @select="add({ quoteId: draft.id })"
+            >
+              <span class="min-w-0 flex-1 truncate">{{ draft.name }}</span>
+              <span class="text-muted-foreground shrink-0 text-xs tabular-nums">
+                {{ t('product.quote_menu.items', { count: draft.itemCount }) }}
+              </span>
+            </DropdownMenuItem>
+            <p
+              v-if="loadFailed"
+              class="text-muted-foreground px-2 py-1.5 text-sm"
+              data-testid="add-to-quote-load-failed"
+            >
+              {{ t('product.quote_menu.load_failed') }}
+            </p>
+            <p
+              v-else-if="!drafts.length"
+              class="text-muted-foreground px-2 py-1.5 text-sm"
+              data-testid="add-to-quote-empty"
+            >
+              {{ t('product.quote_menu.no_drafts') }}
+            </p>
+          </template>
+        </div>
+        <DropdownMenuSeparator class="shrink-0" />
+        <DropdownMenuItem
+          class="shrink-0"
+          data-testid="add-to-quote-new"
+          @select="startNew"
+        >
           <Plus class="size-4" />
           {{ t('product.quote_menu.new_request') }}
         </DropdownMenuItem>

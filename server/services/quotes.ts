@@ -1423,11 +1423,37 @@ export async function addToDraft(
   return quote;
 }
 
+/** Mark a cart as collecting a quotation request, so it keeps lines out of stock. */
+async function markForQuotation(cartId: string, event: H3Event): Promise<void> {
+  const sdk = await getTenantSDK(event);
+  const requestContext = buildRequestContext(event);
+  const result = await wrapServiceCall(
+    () =>
+      sdk.core.graphql.mutation({
+        queryAsString: loadQuery('quotes/set-cart-for-quotation.graphql'),
+        variables: {
+          id: cartId,
+          forQuotation: true,
+          ...getRequestChannelVariables(sdk, event),
+        },
+        userToken: requestContext?.userToken,
+      }),
+    'quotes',
+  );
+  if (!unwrapGraphQL(result)) {
+    throw createAppError(
+      ErrorCode.EXTERNAL_API_ERROR,
+      `Geins did not mark cart ${cartId} for quotation`,
+    );
+  }
+}
+
 /**
  * A new `REQUEST_DRAFT` holding one line. Geins makes a draft only from a cart,
- * so the line goes into a cart of its own: the buyer's cart is never read or
- * changed. `place` puts the line in that cart and fails when the cart did not
- * take it, so no draft is made without it.
+ * so the line goes into a cart of its own, marked for quotation so a product
+ * out of stock is taken: the buyer's cart is never read or changed. `place`
+ * puts the line in that cart and fails when the cart did not take it, so no
+ * draft is made without it.
  */
 export async function createDraftWith(
   name: string,
@@ -1435,6 +1461,7 @@ export async function createDraftWith(
   event: H3Event,
 ): Promise<Quote> {
   const { id: cartId } = await createCart(event);
+  await markForQuotation(cartId, event);
   const line = await place(cartId);
   const quote = await createQuoteRequest(cartId, name, event);
   assertHolds(quote, line, line.quantity);
@@ -1442,8 +1469,8 @@ export async function createDraftWith(
 }
 
 /**
- * A plain line in the cart `place` was handed. Geins answers a line short of
- * stock with a 200 and no line, so the answer is checked.
+ * A plain line in the cart `place` was handed. Geins can answer a line it did
+ * not take with a 200, so the answer is checked.
  */
 export async function placePlainLine(
   cartId: string,
