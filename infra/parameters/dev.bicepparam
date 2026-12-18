@@ -13,7 +13,7 @@ param ghcrUsername = ''
 param ghcrToken = ''
 
 // Application settings - Development defaults
-param storageDriver = 'fs'
+param storageDriver = 'memory'
 param redisUrl = ''
 param enableAnalytics = false
 param logLevel = 'debug'

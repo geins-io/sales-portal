@@ -91,7 +91,7 @@ Key environment variables:
 | ----------------------- | ----------------------------------------------- | ----------------------- |
 | `NODE_ENV`              | Environment mode                                | `development`           |
 | `NUXT_MERCHANT_API_URL` | Merchant-api GraphQL URL                        | empty = the SDK default |
-| `NUXT_STORAGE_DRIVER`   | KV storage driver                               | `fs`                    |
+| `NUXT_STORAGE_DRIVER`   | KV storage: `memory` or `redis`                 | `memory`                |
 | `LOG_LEVEL`             | Logging verbosity (`silent` to disable logging) | `info`                  |
 
 See [Environment Variables](/architecture#environment-variables) for the full list.

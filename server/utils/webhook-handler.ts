@@ -36,9 +36,22 @@ export interface WebhookRequest {
   contentLength: number;
 }
 
+/**
+ * How long a processed delivery ID is kept, in seconds. Long enough to outlast
+ * any retry of the same delivery (a signed one is refused anyway once its
+ * timestamp is 5 minutes old); without a limit the keys would pile up for
+ * ever in a Redis `kv`. The memory driver ignores it, and loses them on
+ * restart.
+ */
+export const WEBHOOK_DEDUP_TTL_SECONDS = 24 * 60 * 60;
+
 export interface KvStorage {
   getItem<T>(key: string): Promise<T | null>;
-  setItem(key: string, value: unknown): Promise<void>;
+  setItem(
+    key: string,
+    value: unknown,
+    options?: { ttl?: number },
+  ): Promise<void>;
   removeItem(key: string): Promise<void>;
 }
 
@@ -216,7 +229,7 @@ export async function processConfigRefresh(
   // 12. Store webhook ID for deduplication (only when one was supplied)
   if (webhookId) {
     const dedupKey = `${KV_STORAGE_KEYS.WEBHOOK_PROCESSED_PREFIX}${webhookId}`;
-    await kvStorage.setItem(dedupKey, true);
+    await kvStorage.setItem(dedupKey, true, { ttl: WEBHOOK_DEDUP_TTL_SECONDS });
   }
 
   logger.info(

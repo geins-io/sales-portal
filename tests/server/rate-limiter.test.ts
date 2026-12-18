@@ -33,12 +33,15 @@ vi.mock('../../server/utils/logger', () => ({
 
 // Mock useStorage to provide an in-memory store for tests
 const mockStore = new Map<string, unknown>();
+const mockSetItem = vi.fn(
+  async (key: string, value: unknown, _options?: { ttl?: number }) => {
+    mockStore.set(key, value);
+  },
+);
 const mockUseStorage = vi.fn(() => ({
   getItem: async <T>(key: string): Promise<T | null> =>
     (mockStore.get(key) as T) ?? null,
-  setItem: async (key: string, value: unknown) => {
-    mockStore.set(key, value);
-  },
+  setItem: mockSetItem,
   removeItem: async (key: string) => {
     mockStore.delete(key);
   },
@@ -71,6 +74,31 @@ describe('RateLimiter', () => {
       await rateLimiter.check('192.168.1.1');
 
       expect(mockUseStorage).toHaveBeenCalledWith('kv');
+    });
+
+    it('should keep the key for one window, in seconds', async () => {
+      mockSetItem.mockClear();
+
+      await rateLimiter.check('192.168.1.1');
+
+      expect(mockSetItem).toHaveBeenCalledWith(
+        'rate-limit:test:192.168.1.1',
+        [Date.now()],
+        { ttl: 60 },
+      );
+    });
+
+    it('should round a window shorter than a second up to a 1 second TTL', async () => {
+      const shortLimiter = new RateLimiter({
+        limit: 3,
+        windowMs: 250,
+        prefix: 'short',
+      });
+      mockSetItem.mockClear();
+
+      await shortLimiter.check('192.168.1.1');
+
+      expect(mockSetItem.mock.calls[0]![2]).toEqual({ ttl: 1 });
     });
 
     it('should allow requests under the limit', async () => {
@@ -196,6 +224,20 @@ describe('RateLimiter', () => {
   });
 
   describe('refund', () => {
+    it('should keep the key for one window when it rewrites it', async () => {
+      await rateLimiter.check('192.168.1.1');
+      await rateLimiter.check('192.168.1.1');
+      mockSetItem.mockClear();
+
+      await rateLimiter.refund('192.168.1.1');
+
+      expect(mockSetItem).toHaveBeenCalledWith(
+        'rate-limit:test:192.168.1.1',
+        expect.any(Array),
+        { ttl: 60 },
+      );
+    });
+
     it('should give back the slot the last check took', async () => {
       await rateLimiter.check('192.168.1.1');
       await rateLimiter.check('192.168.1.1');
@@ -525,6 +567,61 @@ describe('getClientIp', () => {
 
       expect(getClientIp(event)).toBe(SOCKET);
     });
+  });
+
+  describe('in Litium Cloud (RUNNING_IN_LITIUM_CLOUD=true)', () => {
+    beforeEach(() => {
+      vi.stubEnv('RUNNING_IN_LITIUM_CLOUD', 'true');
+      // The edge decides, not the hop count: a stale setting must not apply.
+      withHops(1);
+    });
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it('should take the first entry, not the one a later proxy appended', () => {
+      const event = createMockEvent(
+        { 'x-forwarded-for': '203.0.113.9, 10.0.0.5:5000' },
+        SOCKET,
+      );
+
+      expect(getClientIp(event)).toBe('203.0.113.9');
+    });
+
+    it('should strip the port from the first entry', () => {
+      const event = createMockEvent(
+        { 'x-forwarded-for': '[2001:db8::1]:52066, 10.0.0.5' },
+        SOCKET,
+      );
+
+      expect(getClientIp(event)).toBe('2001:db8::1');
+    });
+
+    it('should fall back to the socket address when the first entry is not an IP', () => {
+      const event = createMockEvent(
+        { 'x-forwarded-for': 'shop.example.com, 203.0.113.9' },
+        SOCKET,
+      );
+
+      expect(getClientIp(event)).toBe(SOCKET);
+    });
+
+    it('should use the socket address when no header is sent', () => {
+      expect(getClientIp(createMockEvent({}, SOCKET))).toBe(SOCKET);
+    });
+  });
+
+  it('should keep the hop rule when RUNNING_IN_LITIUM_CLOUD is not exactly true', () => {
+    vi.stubEnv('RUNNING_IN_LITIUM_CLOUD', '1');
+    withHops(1);
+    const event = createMockEvent(
+      { 'x-forwarded-for': '203.0.113.9, 5.150.209.218:52066' },
+      SOCKET,
+    );
+
+    expect(getClientIp(event)).toBe('5.150.209.218');
+    vi.unstubAllEnvs();
   });
 
   it('should return unknown when no IP can be determined', () => {

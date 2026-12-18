@@ -3,6 +3,7 @@ import { createHmac } from 'node:crypto';
 
 import {
   processConfigRefresh,
+  WEBHOOK_DEDUP_TTL_SECONDS,
   type WebhookRequest,
   type KvStorage,
   type CacheStorage,
@@ -376,6 +377,7 @@ describe('processConfigRefresh', () => {
     expect(kvSetItem).toHaveBeenCalledWith(
       `webhook:processed:${webhookId}`,
       true,
+      { ttl: WEBHOOK_DEDUP_TTL_SECONDS },
     );
   });
 

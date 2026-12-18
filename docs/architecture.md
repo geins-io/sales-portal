@@ -498,15 +498,33 @@ See [`.env.example`](https://github.com/geins-io/sales-portal/blob/main/.env.exa
 | -------------------------------- | ---------------------------------------------------------- | ----------------------- |
 | `NUXT_MERCHANT_API_URL`          | Merchant-api GraphQL URL the Geins SDK talks to            | empty = the SDK default |
 | `NUXT_GEINS_TENANT_API_URL`      | Geins Tenant API URL (server-only)                         | —                       |
-| `NUXT_STORAGE_DRIVER`            | KV storage driver (`memory`/`fs`/`redis`)                  | `memory`                |
-| `NUXT_STORAGE_REDIS_URL`         | Redis connection URL                                       | —                       |
+| `NUXT_STORAGE_DRIVER`            | KV storage: `memory` or `redis` (see below)                | `memory`                |
+| `NUXT_STORAGE_REDIS_URL`         | Redis URL or Litium Cloud Sentinel string (see below)      | —                       |
+| `NUXT_STORAGE_REDIS_PASSWORD`    | Redis password when not in the connection string           | —                       |
 | `NUXT_HEALTH_CHECK_SECRET`       | Secret for detailed `/api/health` metrics                  | —                       |
 | `NUXT_HEALTH_RSS_DEGRADED_MB`    | RSS above this reports `degraded`                          | `500`                   |
 | `NUXT_HEALTH_RSS_UNHEALTHY_MB`   | RSS above this reports `unhealthy` (503)                   | `1200`                  |
 | `NUXT_WEBHOOK_SECRET`            | Webhook signature verification secret                      | —                       |
 | `NUXT_SENTRY_DSN`                | Sentry DSN (server-only)                                   | —                       |
 | `LOG_LEVEL`                      | Logging verbosity (`debug`/`info`/`warn`/`error`/`silent`) | `info`                  |
+| `OTEL_EXPORTER_OTLP_ENDPOINT`    | Sends server logs over OTLP instead of the console         | —                       |
+| `OTEL_LOGS_EXPORTER`             | `none` keeps logs on the console with an endpoint set      | —                       |
 | `NUXT_PUBLIC_FEATURES_ANALYTICS` | Enable analytics scripts                                   | `false`                 |
+| `RUNNING_IN_LITIUM_CLOUD`        | `true` behind the Litium Cloud edge (see below)            | —                       |
+| `LITIUMCLOUD_HEALTH_TOKEN`       | Litium Cloud probe key for the detailed `/api/health`      | —                       |
+| `TENANT_LOOKUP_HOSTNAME`         | Testing aid: look every request up as this hostname        | —                       |
+
+- `NUXT_STORAGE_DRIVER=redis` mounts `kv` on Redis at startup, keys prefixed `sales-portal:`.
+  `NUXT_STORAGE_REDIS_URL` is a `redis://`/`rediss://` URL (Azure) or the Sentinel string Litium
+  Cloud injects, `host:26379,host:26379,serviceName=mymaster`, with the password in
+  `NUXT_STORAGE_REDIS_PASSWORD`. `memory` (or empty) keeps `kv` in memory, per instance; any other
+  driver, or `redis` without a connection string, stops the server from starting.
+- `RUNNING_IN_LITIUM_CLOUD=true`: the host comes from `X-Forwarded-Host`, the scheme from
+  `X-Forwarded-Proto` (https unless it says `http`), and the client IP from `X-Forwarded-For`.
+  Litium CDN replaces all three with values of its own, so they are trusted as is.
+- `LITIUMCLOUD_HEALTH_TOKEN` is the `x-api-key` the Litium Cloud probes send; it replaces
+  `NUXT_HEALTH_CHECK_SECRET` there.
+- `OTEL_EXPORTER_OTLP_ENDPOINT`: see [OTLP Log Export](#otlp-log-export-litium-cloud).
 
 ### Runtime Configuration
 
@@ -792,6 +810,21 @@ Configure via environment variables:
 - `APPINSIGHTS_INSTRUMENTATIONKEY`: Instrumentation key (legacy)
 - `LOG_LEVEL`: Minimum log level (debug, info, warn, error, silent)
 
+### OTLP Log Export (Litium Cloud)
+
+When `OTEL_EXPORTER_OTLP_ENDPOINT` (or `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT`) is set, as the Litium Cloud
+collector sidecar does with `http://localhost:4318`, server logs are sent as OTLP/HTTP (JSON) and no longer
+printed (`server/utils/otel-logs.ts`):
+
+- `logger.ts` lines use the instrumentation scope `app`. Context keys become attributes unchanged; the error
+  becomes `exception.type`/`exception.message`/`exception.stacktrace`; metrics become `metrics.<name>`.
+  `LOG_LEVEL` still filters first.
+- `server/plugins/00.otel-logs.ts` forwards every `console.*` call, ours and our dependencies', under the scope
+  `console`. Direct writes to `process.stdout`/`stderr` still reach the container console.
+- On shutdown (SIGTERM/SIGINT) the console is restored and pending records are flushed.
+- `OTEL_LOGS_EXPORTER=none` keeps the console output while an endpoint is set. Without an endpoint nothing
+  changes.
+
 ---
 
 ## Development Guidelines
@@ -996,7 +1029,7 @@ Pre-configured rate limiters in `server/utils/rate-limiter.ts`:
 - Register: 3 requests/min per IP
 - Token refresh: 10 requests/min per IP
 
-Rate limiter uses `useStorage('kv')` — scales to Redis in production.
+Rate limiter uses `useStorage('kv')`, shared across instances when `kv` is on Redis (`NUXT_STORAGE_DRIVER=redis`).
 
 ### Tenant CSS Sanitization
 

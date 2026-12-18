@@ -39,7 +39,7 @@ HMAC is computed as `HMAC-SHA256(signed_payload, shared_secret)` and compared us
 
 ### Delivery ID deduplication (`x-webhook-id`)
 
-Each delivery includes a unique `x-webhook-id` header (UUID recommended). The receiver stores processed IDs in KV (`webhook:processed:<id>`) and rejects duplicates with `409 Conflict`. This prevents duplicate processing from retries.
+Each delivery includes a unique `x-webhook-id` header (UUID recommended). The receiver stores processed IDs in KV (`webhook:processed:<id>`) and rejects duplicates with `409 Conflict`. This prevents duplicate processing from retries. Each ID is kept for 24 hours (`WEBHOOK_DEDUP_TTL_SECONDS`), well past the 5-minute timestamp window, so the keys don't accumulate in a Redis `kv`.
 
 ### Body size limit (64 KB)
 
@@ -125,9 +125,12 @@ Body:
 **Negative:**
 
 - Rate limiting (10 req/min per IP) keys on the client address App Service appends to
-  `X-Forwarded-For` (`NUXT_TRUSTED_PROXY_HOPS`); entries the client sends itself are ignored
+  `X-Forwarded-For` (`NUXT_TRUSTED_PROXY_HOPS`); entries the client sends itself are ignored.
+  In Litium Cloud the edge sets the header and its first entry is used
 - Requires coordination with Geins to configure the shared secret
 - Single shared secret (not per-tenant) — compromise means all tenants are affected
-- Rate limiter uses KV storage (`useStorage('kv')`), currently a per-process memory store, so
-  limits apply per instance; sharing them across instances requires a shared storage driver
-- Dedup storage grows over time (consider TTL-based cleanup in future)
+- Rate limiter uses KV storage (`useStorage('kv')`): a per-process memory store by default, so
+  limits apply per instance, and shared across instances when `kv` is on Redis
+  (`NUXT_STORAGE_DRIVER=redis`)
+- Processed delivery IDs expire after 24 hours on Redis; the memory driver ignores the TTL, so there
+  they last until the instance restarts

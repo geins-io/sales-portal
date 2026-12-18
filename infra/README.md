@@ -223,7 +223,7 @@ These secrets can be configured per GitHub Environment if needed:
 | ---------------------- | --------------------------------------------------- | ------------------------- |
 | `MERCHANT_API_URL`     | Merchant-api GraphQL URL; unset adds no app setting | (empty = the SDK default) |
 | `GEINS_TENANT_API_URL` | Geins Tenant API URL (server-only)                  | (empty)                   |
-| `STORAGE_DRIVER`       | Storage driver (`fs` or `redis`)                    | `fs`                      |
+| `STORAGE_DRIVER`       | KV storage driver (`memory` or `redis`)             | (empty = in memory)       |
 | `ENABLE_ANALYTICS`     | Enable analytics                                    | `false`                   |
 | `CONFIGURATOR_BACKEND` | Test override for the configurator backend          | (empty = `merchant-api`)  |
 | `LOG_LEVEL`            | Log level (`silent` to disable)                     | `info`                    |
