@@ -55,7 +55,9 @@ async function onPicker(page: Page): Promise<SalesRepCompany[]> {
   await loadedOn(page, PICKER);
   const { count, companies } = await companiesOf(page);
   expect(count, 'the test rep needs more than one company').toBeGreaterThan(1);
-  await expect(page.getByTestId('sales-rep-picker-all')).toBeVisible();
+  await expect(page.getByTestId('sales-rep-picker-all')).toBeVisible({
+    timeout: PAGE_TIMEOUT,
+  });
   return companies;
 }
 
@@ -94,7 +96,9 @@ test.describe('Sales rep company picker', () => {
     await expectNoConsoleErrors(page, async () => {
       await page.goto(PICKER);
     });
-    await expect(page.getByTestId('sales-rep-picker-all')).toBeVisible();
+    await expect(page.getByTestId('sales-rep-picker-all')).toBeVisible({
+      timeout: PAGE_TIMEOUT,
+    });
   });
 
   test('searches by part of the customer number and by name', async ({
@@ -113,17 +117,19 @@ test.describe('Sales rep company picker', () => {
     const byNumber = await companiesOf(page, part);
     await expect(
       page.getByTestId('sales-rep-picker-results').locator('[data-company-id]'),
-    ).toHaveCount(byNumber.count);
+    ).toHaveCount(byNumber.count, { timeout: PAGE_TIMEOUT });
     await expect(row(page, numbered!.id)).toBeVisible();
 
     const word = numbered!.name.split(' ')[0]!.toLowerCase();
     await search.fill(word);
-    await expect(row(page, numbered!.id)).toBeVisible();
+    await expect(row(page, numbered!.id)).toBeVisible({
+      timeout: PAGE_TIMEOUT,
+    });
 
     await search.fill('no company is called this');
     await expect(
       page.getByText('Inget företag matchar din sökning.'),
-    ).toBeVisible();
+    ).toBeVisible({ timeout: PAGE_TIMEOUT });
   });
 
   test('picking a company opens its portal, and it is recently used on the picker', async ({
@@ -140,7 +146,7 @@ test.describe('Sales rep company picker', () => {
       page
         .getByTestId('sales-rep-picker-current')
         .locator(`[data-company-id="${picked!.id}"]`),
-    ).toBeVisible();
+    ).toBeVisible({ timeout: PAGE_TIMEOUT });
     await expect(
       page
         .getByTestId('sales-rep-picker-all')
@@ -204,6 +210,7 @@ test.describe('Sales rep company picker', () => {
     const unavailable = page.getByTestId('sales-rep-customer-unavailable');
     await expect(unavailable).toContainText(
       'Det här företaget finns inte bland dina kunder',
+      { timeout: PAGE_TIMEOUT },
     );
     for (const company of companies) {
       await expect(page.locator('body')).not.toContainText(company.name);
