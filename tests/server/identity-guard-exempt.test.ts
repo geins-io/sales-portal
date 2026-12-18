@@ -31,6 +31,7 @@ function files(dir: string): string[] {
 
 function routeOf(file: string): string {
   return `/api/${relative(API, file)
+    .replaceAll('\\', '/')
     .replace(WRITE, '')
     .replace(/\/index$/, '')}`;
 }

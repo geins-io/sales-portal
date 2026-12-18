@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { beforeAll, describe, it, expect, vi } from 'vitest';
 import type { H3Event } from 'h3';
 import type {
   Configuration,
@@ -264,6 +264,21 @@ describe('the CPQ verification walk against the fixture', () => {
   /** The session steps 1 to 6 drive, and the last document each step returned. */
   let workbench = '';
   let latest: Configuration;
+
+  // The first import of a route loads the whole server chain behind it, the
+  // Geins SDK included (`utils/auth` → `services/auth` → `@geins/core`). On
+  // Windows that alone has taken over a step's 5 s, so it happens here, once,
+  // under a load-sized timeout, and the steps time only what they test.
+  beforeAll(async () => {
+    await Promise.all([
+      import('../../../../../server/api/configurations/index.post'),
+      import('../../../../../server/api/configurations/[id]/changes.post'),
+      import('../../../../../server/api/configurations/[id].get'),
+      import('../../../../../server/api/configurations/[id]/commit.post'),
+      import('../../../../../server/api/configurations/[id]/renew.post'),
+      import('../../../../../server/api/configurations/[id].delete'),
+    ]);
+  }, 30_000);
 
   it('1. starts a session on the seeded product', async () => {
     clock = START;

@@ -88,6 +88,11 @@ function previewEvent() {
 // downstream. The condition is "a token was sent", not "a customer type
 // resolved" — customer type is not the axis the API filters on.
 
+// Load the real module graph (the Geins SDK services, Sentry) once while the
+// file is collected: cold, it takes seconds, and inside a hook it runs
+// against the hook timeout on a busy or slow runner.
+await import('../../../../server/utils/request-identity');
+
 // ---------------------------------------------------------------------------
 // Page route — cache headers
 // ---------------------------------------------------------------------------

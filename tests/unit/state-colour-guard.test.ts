@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { join, relative, resolve, sep } from 'node:path';
 
 const ROOT = resolve(__dirname, '../..');
 const RAW_PALETTE =
@@ -24,7 +24,7 @@ function files(dir: string): string[] {
 describe('state colours', () => {
   it('come from theme tokens everywhere outside the staff surfaces', () => {
     const offenders = files(join(ROOT, 'app'))
-      .map((path) => relative(ROOT, path))
+      .map((path) => relative(ROOT, path).split(sep).join('/'))
       .filter((path) => !ALLOWED.has(path))
       .filter((path) =>
         RAW_PALETTE.test(readFileSync(join(ROOT, path), 'utf-8')),

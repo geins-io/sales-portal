@@ -1,15 +1,16 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import {
   mkdtempSync,
   mkdirSync,
   readFileSync,
+  readdirSync,
   rmSync,
   writeFileSync,
   existsSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { COOKIE_NAMES } from '../../shared/constants/storage';
 import {
@@ -25,7 +26,7 @@ import {
  * replaced at every layer (zip, gzip, data:…;base64), the rest stays byte for
  * byte, and verify fails on anything left or anything it could not open.
  *
- * Fixture zips are built and read with the system zip/unzip, so a bug in the
+ * Fixture zips are built and read with the system zip tools, so a bug in the
  * script's own zip code cannot hide behind a matching one here.
  */
 
@@ -60,15 +61,53 @@ function write(path: string, content: string | Buffer) {
   return full;
 }
 
-/** Zips `files` with the system zip; extra flags such as `-fz` pass through. */
-function zipOf(files: Record<string, string | Buffer>, flags: string[] = []) {
+/**
+ * The system zip tools: Info-ZIP zip/unzip where both are on the PATH (Linux,
+ * CI), otherwise Windows' own bsdtar, which reads and writes zips and has no
+ * code in common with the script either.
+ */
+const infoZip = ['zip', 'unzip'].every(
+  (tool) => !spawnSync(tool, ['-v'], { stdio: 'ignore' }).error,
+);
+const bsdtar = join(
+  process.env.SystemRoot ?? 'C:\\Windows',
+  'System32',
+  'tar.exe',
+);
+if (!infoZip && process.platform !== 'win32') {
+  throw new Error('these tests need zip and unzip on the PATH');
+}
+
+/** Zips `files` with the system zip, as zip64 or encrypted on request. */
+function zipOf(
+  files: Record<string, string | Buffer>,
+  { zip64 = false, password }: { zip64?: boolean; password?: string } = {},
+) {
   const src = mkdtempSync(join(tmpdir(), 'scrub-src-'));
   for (const [name, content] of Object.entries(files)) {
     mkdirSync(join(src, name, '..'), { recursive: true });
     writeFileSync(join(src, name), content);
   }
-  const out = join(src, '..', `${src.split('/').pop()}.zip`);
-  execFileSync('zip', ['-q', '-r', '-X', ...flags, out, '.'], { cwd: src });
+  const out = join(src, '..', `${basename(src)}.zip`);
+  if (infoZip) {
+    const flags = [
+      ...(zip64 ? ['-fz'] : []),
+      ...(password ? ['-P', password] : []),
+    ];
+    execFileSync('zip', ['-q', '-r', '-X', ...flags, out, '.'], { cwd: src });
+  } else {
+    const options = [
+      ...(zip64 ? ['--options', 'zip:zip64'] : []),
+      ...(password
+        ? ['--options', 'zip:encryption=zipcrypt', '--passphrase', password]
+        : []),
+    ];
+    execFileSync(
+      bsdtar,
+      ['--format', 'zip', ...options, '-cf', out, ...readdirSync(src)],
+      { cwd: src },
+    );
+  }
   const bytes = readFileSync(out);
   rmSync(src, { recursive: true, force: true });
   rmSync(out, { force: true });
@@ -80,19 +119,21 @@ function entry(zip: Buffer, name: string): Buffer {
   const path = join(dir, `read-${Math.random().toString(36).slice(2)}.zip`);
   writeFileSync(path, zip);
   try {
-    return execFileSync('unzip', ['-p', path, name], {
-      maxBuffer: 1 << 26,
-    });
+    return infoZip
+      ? execFileSync('unzip', ['-p', path, name], { maxBuffer: 1 << 26 })
+      : execFileSync(bsdtar, ['-xOf', path, name], { maxBuffer: 1 << 26 });
   } finally {
     rmSync(path, { force: true });
   }
 }
 
+/** Whether the system unzip can read every entry and its checksum. */
 function lists(zip: Buffer): boolean {
   const path = join(dir, `list-${Math.random().toString(36).slice(2)}.zip`);
   writeFileSync(path, zip);
   try {
-    execFileSync('unzip', ['-tq', path], { stdio: 'ignore' });
+    if (infoZip) execFileSync('unzip', ['-tq', path], { stdio: 'ignore' });
+    else execFileSync(bsdtar, ['-xOf', path], { stdio: 'ignore' });
     return true;
   } catch {
     return false;
@@ -362,11 +403,14 @@ describe('scrub-artifacts', () => {
     });
 
     it('a zip64 archive', () => {
-      failsOn(zipOf({ 'a.txt': 'hello world' }, ['-fz']), 'big.zip');
+      failsOn(zipOf({ 'a.txt': 'hello world' }, { zip64: true }), 'big.zip');
     });
 
     it('an encrypted zip', () => {
-      failsOn(zipOf({ 'a.txt': 'hello world' }, ['-P', 'pw']), 'locked.zip');
+      failsOn(
+        zipOf({ 'a.txt': 'hello world' }, { password: 'pw' }),
+        'locked.zip',
+      );
     });
 
     it('a data:…;base64 run that does not decode to itself', () => {

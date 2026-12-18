@@ -122,6 +122,11 @@ async function importHandler() {
   return mod.default as (event: H3Event) => Promise<unknown>;
 }
 
+// Load the real module graph (Sentry, @geins/types, the Geins SDK) once while
+// the file is collected: cold, it takes seconds, and inside a test it runs
+// against the 5 s test timeout on a busy or slow runner.
+await importHandler();
+
 describe('server/middleware/01.buyer-market', () => {
   beforeEach(() => {
     vi.resetModules();

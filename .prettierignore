@@ -1,0 +1,4 @@
+# A symlink to AGENTS.md. A checkout without symlink support (Windows' default)
+# writes it as a one-line text file holding the target's name, which prettier
+# then flags; AGENTS.md itself is still checked.
+CLAUDE.md

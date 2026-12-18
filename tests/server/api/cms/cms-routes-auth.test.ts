@@ -68,6 +68,11 @@ function mockEvent() {
   } as unknown as import('h3').H3Event;
 }
 
+// Load the real module graph (the Geins SDK services, Sentry) once while the
+// file is collected: cold, it takes seconds, and inside a hook it runs
+// against the hook timeout on a busy or slow runner.
+await import('../../../../server/utils/request-identity');
+
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------

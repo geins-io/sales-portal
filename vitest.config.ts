@@ -183,6 +183,13 @@ export default defineConfig(async (): Promise<ViteUserConfig> => {
                 './tests/setup-nuxt.ts',
               ],
               globals: true,
+              // @nuxt/test-utils boots the Nuxt app in a beforeAll hook: it
+              // imports and runs every plugin, middleware and route module.
+              // That takes ~3s on Linux CI but 10-30s on Windows (each module
+              // the runner fetches is read back from a temp file, plus slower
+              // native module resolution), past the 10s default. Raised on
+              // Windows only, so a hanging hook still fails fast elsewhere.
+              ...(process.platform === 'win32' ? { hookTimeout: 60_000 } : {}),
               environmentOptions: mergedEnvOptions,
             },
           }),

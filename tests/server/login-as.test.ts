@@ -102,6 +102,11 @@ async function importHandler() {
   return mod.default;
 }
 
+// Load the real module graph (Sentry, @geins/types, the Geins SDK) once while
+// the file is collected: cold, it takes seconds, and inside a test it runs
+// against the 5 s test timeout on a busy or slow runner.
+await importHandler();
+
 function fakeJwt(payload: Record<string, unknown>): string {
   const header = btoa(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
   const body = btoa(JSON.stringify(payload));

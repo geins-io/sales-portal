@@ -151,6 +151,13 @@ interface RenderContext {
   response?: unknown;
 }
 
+// Load the real tenant util (it pulls in Sentry) once while
+// the file is collected: cold, it takes seconds, and inside a test it runs
+// against the 5 s test timeout on a busy or slow runner.
+const { storefrontCacheKey } = await vi.importActual<
+  typeof import('../../../server/utils/tenant')
+>('../../../server/utils/tenant');
+
 describe('server/plugins/02.tenant-context', () => {
   let handler: (event: MockEvent) => Promise<unknown>;
   let renderBefore: (ctx: RenderContext) => unknown;
@@ -319,9 +326,6 @@ describe('server/plugins/02.tenant-context', () => {
 
       await handler(event);
 
-      const { storefrontCacheKey } = await vi.importActual<
-        typeof import('../../../server/utils/tenant')
-      >('../../../server/utils/tenant');
       expect(event.context.tenant).toMatchObject({
         tenantId: 'acct',
         config: tenant,
