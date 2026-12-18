@@ -23,8 +23,17 @@ interface Endpoint {
   port?: number;
 }
 
-/** `host`, `host:port`, `[ipv6]` or `[ipv6]:port`. */
+/**
+ * `host`, `host:port`, `[ipv6]` or `[ipv6]:port`. An `@` means credentials in
+ * a URL whose `redis://` was left out; that is refused without echoing the
+ * value, so the password never reaches the error.
+ */
 function parseEndpoint(value: string): Endpoint {
+  if (value.includes('@')) {
+    throw new Error(
+      'Redis endpoint contains credentials but no redis:// or rediss:// scheme',
+    );
+  }
   const match = /^(?:\[([^\]]+)\]|([^:]+))(?::(.*))?$/.exec(value);
   const host = match?.[1] ?? match?.[2];
   if (!host) throw new Error(`Invalid Redis endpoint "${value}"`);

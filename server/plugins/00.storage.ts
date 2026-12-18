@@ -16,10 +16,12 @@ const KV_REDIS_BASE = 'sales-portal';
  * per instance. Runs before the other plugins, so no request reaches `kv`
  * first.
  *
- * Any other misconfiguration throws and stops the server from starting: an
- * unknown driver, `redis` without a connection string, or an invalid one. A
+ * A misconfiguration throws and stops the server from starting: an unknown
+ * driver, `redis` without a connection string, or one that does not parse. A
  * silent fallback to memory looks like a working deployment until a restart
- * wipes everything written to `kv`.
+ * wipes everything written to `kv`. Nothing connects here, though: the driver
+ * connects on the first `kv` call, so a wrong password or an unreachable host
+ * starts fine and fails there (and in `/api/health`).
  */
 export default defineNitroPlugin(() => {
   // Runs once at startup, before any request: there is no event to pass.

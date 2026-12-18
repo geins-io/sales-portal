@@ -132,4 +132,5 @@ Body:
 - Rate limiter uses KV storage (`useStorage('kv')`): a per-process memory store by default, so
   limits apply per instance, and shared across instances when `kv` is on Redis
   (`NUXT_STORAGE_DRIVER=redis`)
-- Dedup storage grows over time (consider TTL-based cleanup in future)
+- Processed delivery IDs expire after 24 hours on Redis; the memory driver ignores the TTL, so there
+  they last until the instance restarts

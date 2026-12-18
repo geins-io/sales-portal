@@ -143,11 +143,19 @@ describe('parseRedisConnectionString', () => {
       );
     });
 
+    it('should refuse a URL without its scheme', () => {
+      expect(() => parseRedisConnectionString('user:secret@host:6379')).toThrow(
+        /no redis:\/\/ or rediss:\/\/ scheme/,
+      );
+    });
+
     it.each([
       'a:1,b:2,password=hunter2',
       'a:bad,password=hunter2',
       'a,defaultDatabase=x,password=hunter2',
       'password=hunter2',
+      'user:hunter2@host:6379',
+      'hunter2@host',
     ])('should keep the password out of the error for %s', (value) => {
       let message = '';
       try {
