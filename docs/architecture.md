@@ -519,8 +519,9 @@ See [`.env.example`](https://github.com/geins-io/sales-portal/blob/main/.env.exa
   Cloud injects, `host:26379,host:26379,serviceName=mymaster`, with the password in
   `NUXT_STORAGE_REDIS_PASSWORD`. `memory` (or empty) keeps `kv` in memory, per instance; any other
   driver, or `redis` without a connection string, stops the server from starting.
-- `RUNNING_IN_LITIUM_CLOUD=true`: the host comes from `X-Forwarded-Host`, every request counts as
-  https, and the client IP is the first `X-Forwarded-For` entry.
+- `RUNNING_IN_LITIUM_CLOUD=true`: the host comes from `X-Forwarded-Host`, the scheme from
+  `X-Forwarded-Proto` (https unless it says `http`), and the client IP from `X-Forwarded-For`.
+  Litium CDN replaces all three with values of its own, so they are trusted as is.
 - `LITIUMCLOUD_HEALTH_TOKEN` is the `x-api-key` the Litium Cloud probes send; it replaces
   `NUXT_HEALTH_CHECK_SECRET` there.
 - `OTEL_EXPORTER_OTLP_ENDPOINT`: see [OTLP Log Export](#otlp-log-export-litium-cloud).

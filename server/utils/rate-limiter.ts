@@ -160,8 +160,10 @@ function stripPort(entry: string): string {
 /**
  * The client address a limit is keyed on.
  *
- * In Litium Cloud (`RUNNING_IN_LITIUM_CLOUD=true`) the Fastly edge sets
- * `X-Forwarded-For`, so its first entry is the client and is trusted as is.
+ * In Litium Cloud (`RUNNING_IN_LITIUM_CLOUD=true`) Litium CDN (Fastly)
+ * replaces `X-Forwarded-For` with the client IP alone, dropping anything the
+ * client sent (docs.litium.dev, Litium CDN, "Forwarded headers"), so its first
+ * entry is trusted as is.
  *
  * Elsewhere `runtimeConfig.trustedProxyHops` is the trust boundary: the number
  * of proxies in front of the app that append to `X-Forwarded-For`. Azure App

@@ -53,15 +53,29 @@ describe('00.litium-cloud-proxy', () => {
       expect(headers.host).toBe('shop.example.com');
     });
 
-    it('should always report https', () => {
-      const headers = run(hook, {
-        host: 'app.internal',
-        'x-forwarded-host': 'shop.example.com',
-        'x-forwarded-proto': 'http',
-      });
+    it('should keep the scheme the CDN reports', () => {
+      for (const proto of ['http', 'https']) {
+        const headers = run(hook, {
+          host: 'app.internal',
+          'x-forwarded-host': 'shop.example.com',
+          'x-forwarded-proto': proto,
+        });
 
-      expect(headers['x-forwarded-proto']).toBe('https');
+        expect(headers['x-forwarded-proto']).toBe(proto);
+      }
     });
+
+    it.each([undefined, '', 'ftp'])(
+      'should report https when X-Forwarded-Proto is %j',
+      (proto) => {
+        const headers = run(hook, {
+          host: 'app.internal',
+          ...(proto !== undefined && { 'x-forwarded-proto': proto }),
+        });
+
+        expect(headers['x-forwarded-proto']).toBe('https');
+      },
+    );
 
     it('should keep Host when X-Forwarded-Host is absent or empty', () => {
       expect(run(hook, { host: 'shop.example.com' }).host).toBe(
