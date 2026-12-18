@@ -235,7 +235,7 @@ test.describe("A rep's customer session over time", () => {
     );
     await addButton.click();
 
-    await settledOn(page, PICKER);
+    await loadedOn(page, PICKER);
     await expect(page.getByTestId('sales-rep-picker-moved')).toContainText(
       MADE_UP_NAME,
     );
