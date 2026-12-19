@@ -9,6 +9,7 @@ import {
 } from './helpers';
 import { apiGet } from './api-call';
 import { loadedOn, openCompany, openOwnCompany } from './sales-rep';
+import { PAGE_TIMEOUT } from './portal-shared';
 import type { SalesRepProfile } from '../../shared/types/sales-rep';
 
 /**
@@ -129,7 +130,9 @@ test.describe('Sales rep banner', () => {
         `Nuvarande företag: ${FIRST.name}. Välj ett annat kundföretag.`,
       );
       const current = panel.getByTestId('sales-rep-picker-current');
-      await expect(current.locator('h3')).toHaveText('Aktuellt kundföretag');
+      await expect(current.locator('h3')).toHaveText('Aktuellt kundföretag', {
+        timeout: PAGE_TIMEOUT,
+      });
       await expect(current.locator('li')).toHaveCount(1);
       await expect(current.locator('li')).toContainText(FIRST.name);
       await expect(current.locator('li')).toContainText('Nuvarande');

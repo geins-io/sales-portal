@@ -200,9 +200,9 @@ export default defineConfig({
   // Global timeout — extended for real API calls
   timeout: 60000,
 
-  // Expect timeout
+  // As long as the server allows one Geins call (GEINS_REQUEST_TIMEOUT_MS).
   expect: {
-    timeout: 5000,
+    timeout: 20000,
   },
 
   // Shared settings for all tests
