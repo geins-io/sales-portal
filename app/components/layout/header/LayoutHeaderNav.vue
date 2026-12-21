@@ -276,8 +276,9 @@ useEventListener(bar, 'wheel', onWheel, { passive: false });
                 >
                   {{ getMenuLabel(item) }}
                 </NavigationMenuTrigger>
+                <!-- The <nav>'s width: 100vw would count a classic scrollbar. -->
                 <NavigationMenuContent
-                  class="absolute! top-full! left-0! mt-0! w-screen! max-w-none! rounded-none! border-x-0! border-t-0!"
+                  class="absolute! top-full! left-0! mt-0! w-full! max-w-none! rounded-none! border-x-0! border-t-0!"
                   :class="
                     menuLayout === 'catalogue'
                       ? 'animate-none! overflow-visible! border-0! bg-transparent! p-0! shadow-none!'
