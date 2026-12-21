@@ -27,6 +27,18 @@ updates:
       - dependency-name: '@geins/*'
       # The Playwright image tag in the workflows must change in the same PR.
       - dependency-name: '@playwright/test'
+      # Sentry caps @opentelemetry/api below 1.10; the OTel JS 0.300+ line needs 1.10.
+      - dependency-name: '@opentelemetry/api-logs'
+        versions: ['>=0.300.0']
+      - dependency-name: '@opentelemetry/sdk-logs'
+        versions: ['>=0.300.0']
+      - dependency-name: '@opentelemetry/exporter-logs-otlp-http'
+        versions: ['>=0.300.0']
+      # 4.7.1 breaks the minified server build next to Sentry (nuxt/nuxt#37368); the fix ships in the next release.
+      - dependency-name: 'nuxt'
+        versions: ['4.7.1']
+      - dependency-name: '@nuxt/kit'
+        versions: ['4.7.1']
 
   - package-ecosystem: github-actions
     directory: /
