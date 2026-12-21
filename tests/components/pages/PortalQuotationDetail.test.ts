@@ -927,12 +927,13 @@ describe('PortalQuotationDetail', () => {
         },
       ],
       [
-        'pending, no confirmation, no order rights',
+        'pending, no confirmation, order placement off',
         pending(),
         false,
         {
           'decline-btn': 'portal.quotations.decline',
-          'accept-btn': 'portal.quotations.accept_plain',
+          'accept-btn': 'portal.quotations.accept_and_order',
+          'quote-accept-note': 'portal.quotations.note_order',
         },
       ],
       [
@@ -946,13 +947,13 @@ describe('PortalQuotationDetail', () => {
         },
       ],
       [
-        'pending, confirmation, no order rights',
+        'pending, confirmation, order placement off',
         pending(confirm),
         false,
         {
           'decline-btn': 'portal.quotations.decline',
           'accept-btn': 'portal.quotations.accept_confirm',
-          'quote-accept-note': 'portal.quotations.note_confirm',
+          'quote-accept-note': 'portal.quotations.note_confirm_order',
         },
       ],
       [
@@ -962,10 +963,10 @@ describe('PortalQuotationDetail', () => {
         { 'quote-place-order': 'checkout.place_order' },
       ],
       [
-        'accepted, no confirmation, no order rights',
+        'accepted, no confirmation, order placement off',
         makeQuote({ status: 'accepted' }),
         false,
-        {},
+        { 'quote-place-order': 'checkout.place_order' },
       ],
       [
         'accepted, waiting for confirmation',
@@ -980,10 +981,10 @@ describe('PortalQuotationDetail', () => {
         { 'quote-place-order': 'checkout.place_order' },
       ],
       [
-        'confirmed, no order rights',
+        'confirmed, order placement off',
         makeQuote({ status: 'confirmed', ...confirm }),
         false,
-        {},
+        { 'quote-place-order': 'checkout.place_order' },
       ],
       [
         'confirmed without needing it',
@@ -1011,7 +1012,7 @@ describe('PortalQuotationDetail', () => {
           ).map((id) => [id, wrapper.find(`[data-testid="${id}"]`).text()]),
         );
         expect(shown).toEqual(expected);
-        expect(mockCanAccess).toHaveBeenCalledWith('orderPlacement');
+        expect(mockCanAccess).not.toHaveBeenCalledWith('orderPlacement');
       },
     );
 
@@ -1075,14 +1076,6 @@ describe('PortalQuotationDetail', () => {
       ],
       ['decline', pending(), 'decline-btn', 'decline', true],
       [
-        'plain accept without order rights',
-        pending(),
-        'accept-btn',
-        'accept_plain',
-        false,
-        false,
-      ],
-      [
         'accept with confirmation',
         pending({ requiresConfirmation: true }),
         'accept-btn',
@@ -1092,12 +1085,13 @@ describe('PortalQuotationDetail', () => {
         'accept_confirm_order_body',
       ],
       [
-        'accept with confirmation, without order rights',
+        'accept with confirmation, order placement off',
         pending({ requiresConfirmation: true }),
         'accept-btn',
         'accept_confirm',
         false,
         false,
+        'accept_confirm_order_body',
       ],
     ])(
       'asks first before a %s, and does nothing yet',
@@ -1676,7 +1670,7 @@ describe('PortalQuotationDetail', () => {
       ['accepted', {}, 'status_info_accepted_plain'],
       ['confirmed', { requiresConfirmation: true }, 'status_info_confirmed'],
     ] as const)(
-      'tells a buyer who can order a %s quotation that they can, and no one else',
+      'tells the buyer they can order a %s quotation, whether or not order placement is on',
       async (status, overrides, key) => {
         const text = async (canOrder: boolean) => {
           mockCanAccess.mockImplementation(
@@ -1690,7 +1684,7 @@ describe('PortalQuotationDetail', () => {
         };
 
         expect(await text(true)).toBe(`portal.quotations.${key}_order`);
-        expect(await text(false)).toBe(`portal.quotations.${key}`);
+        expect(await text(false)).toBe(`portal.quotations.${key}_order`);
       },
     );
 

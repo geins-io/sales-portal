@@ -283,14 +283,15 @@ describe('PortalQuotationOrder', () => {
       });
     });
 
-    it('sends the buyer back when orderPlacement access is denied', async () => {
+    // Order placement governs the cart only.
+    it('opens for the buyer with order placement off', async () => {
       mockCanAccess.mockImplementation((name) => name !== 'orderPlacement');
 
       const wrapper = await mountWith(orderable());
 
-      expect(mockCanAccess).toHaveBeenCalledWith('orderPlacement');
-      expect(mockNavigateTo).toHaveBeenCalledWith(VIEW_PATH, { replace: true });
-      expect(wrapper.find(PLACE).exists()).toBe(false);
+      expect(mockCanAccess).not.toHaveBeenCalledWith('orderPlacement');
+      expect(mockNavigateTo).not.toHaveBeenCalled();
+      expect(wrapper.find(PLACE).exists()).toBe(true);
     });
   });
 

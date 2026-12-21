@@ -43,8 +43,8 @@ const helperKeys = [
   ...statuses.map((status) => quoteKindLabelKey(status)),
   ...statuses.flatMap((status) =>
     acceptCases.flatMap((o) =>
-      [true, false].map((canPlaceOrders) =>
-        quoteStatusInfoKey(makeQuote({ status, ...o }), canPlaceOrders),
+      [{}, { rep: true }].map((reader) =>
+        quoteStatusInfoKey(makeQuote({ status, ...o }), reader),
       ),
     ),
   ),
@@ -57,16 +57,11 @@ const copyKeys = [
   'decline',
   'decline_title',
   'decline_body',
-  'accept_plain',
-  'accept_plain_title',
-  'accept_plain_body',
   'accept_confirm',
   'accept_confirm_title',
-  'accept_confirm_body',
   'accept_confirm_order_body',
   'accept_and_order',
   'note_order',
-  'note_confirm',
   'note_confirm_order',
   'view_items',
   'status_label',
@@ -92,6 +87,18 @@ describe('quotation response texts', () => {
 
     it('no longer promises an order on accept', () => {
       expect(lookup(locale, 'portal.quotations.accept')).toBeUndefined();
+    });
+
+    // Order placement no longer limits a quotation, so no accept skips the
+    // order step.
+    it.each([
+      'accept_plain',
+      'accept_plain_title',
+      'accept_plain_body',
+      'accept_confirm_body',
+      'note_confirm',
+    ])('no longer has %s', (key) => {
+      expect(lookup(locale, `portal.quotations.${key}`)).toBeUndefined();
     });
   });
 
@@ -151,24 +158,6 @@ describe('quotation response texts', () => {
     ],
     ['accept_and_order', 'Acceptera och lägg order', 'Accept and place order'],
   ])('words %s as in the prototype', (key, sv, en) => {
-    const full = `portal.quotations.${key}`;
-    expect(lookup(loadLocale('sv.json'), full)).toBe(sv);
-    expect(lookup(loadLocale('en.json'), full)).toBe(en);
-  });
-
-  // A buyer who cannot place orders is promised no order step.
-  it.each([
-    [
-      'accept_confirm_body',
-      'Du accepterar offertens priser och villkor. Din säljare bekräftar den sedan.',
-      "You accept the quotation's prices and terms. Your seller then confirms it.",
-    ],
-    [
-      'note_confirm',
-      'Din säljare bekräftar efter att du har accepterat.',
-      'Your seller confirms after you accept.',
-    ],
-  ])('words %s without an order step', (key, sv, en) => {
     const full = `portal.quotations.${key}`;
     expect(lookup(loadLocale('sv.json'), full)).toBe(sv);
     expect(lookup(loadLocale('en.json'), full)).toBe(en);
