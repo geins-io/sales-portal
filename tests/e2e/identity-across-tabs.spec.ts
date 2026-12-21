@@ -27,6 +27,7 @@ const SECOND = 'Example Industri AB';
 /** A product both test companies and the test buyers can buy. */
 const PRODUCT = 'kopparror-12-mm-5-m-en-1057';
 const PRODUCT_PATH = `/se/sv/p/${PRODUCT}`;
+const LOGIN = '/se/sv/login';
 const DIALOG = 'identity-changed';
 
 const buyer = (letter: '' | '_F') => ({
@@ -46,6 +47,11 @@ async function cookieOf(context: BrowserContext, name: string) {
 async function settledOn(page: Page, path: string): Promise<void> {
   await expect(page).toHaveURL(new RegExp(`${path}$`));
   await waitForHydration(page);
+}
+
+/** Where a sign-in page leads back to. */
+function redirectOf(page: Page): string | null {
+  return new URL(page.url()).searchParams.get('redirect');
 }
 
 async function companiesOf(page: Page): Promise<SalesRepCompany[]> {
@@ -343,7 +349,7 @@ test.describe("A buyer's own writes are never refused", () => {
       await page.getByTestId(`register-${field}`).fill(value!);
     }
     await page.getByTestId('register-submit').click();
-    await expect(page).toHaveURL(new RegExp(`${PRODUCT_PATH}$`));
+    await loadedOn(page, PRODUCT_PATH);
 
     const response = await clickAddToCart(page);
 
@@ -398,7 +404,7 @@ test.describe("A buyer's own writes are never refused", () => {
     });
 
     expect(answer).toEqual({ status: 401, code: 'SESSION_EXPIRED' });
-    await expect(page).toHaveURL(/\/login/);
+    await loadedOn(page, LOGIN);
     await expect(page.getByTestId(DIALOG)).toHaveCount(0);
   });
 });
@@ -656,13 +662,8 @@ test.describe('A buyer tab after the buyer changed in another tab', () => {
       const watch = watchTab(page);
       await signOutAndLoad(other);
 
-      await expect(page, `round ${round}: tab B stayed`).toHaveURL(
-        (url) =>
-          url.pathname === '/se/sv/login' &&
-          url.searchParams.get('redirect') === PORTAL,
-        { timeout: 20000 },
-      );
-      await waitForHydration(page);
+      await loadedOn(page, LOGIN);
+      expect(redirectOf(page), `round ${round}: the way back`).toBe(PORTAL);
       await page.waitForTimeout(2000);
       expect(watch.reloads, `round ${round}: navigations of tab B`).toBe(1);
       await expect(page.getByTestId(DIALOG)).toHaveCount(0);
@@ -682,11 +683,8 @@ test.describe('A buyer tab after the buyer changed in another tab', () => {
     const other = await context.newPage();
     await signOutAndLoad(other);
 
-    await expect(page).toHaveURL(
-      (url) =>
-        url.pathname === '/se/sv/login' &&
-        url.searchParams.get('redirect') === PORTAL,
-    );
+    await loadedOn(page, LOGIN);
+    expect(redirectOf(page)).toBe(PORTAL);
     expect(dialogShown(), 'the dialog opened').toBe(false);
   });
 
@@ -812,7 +810,7 @@ for (const rep of ['H', 'I'] as const) {
       });
 
       expect(answer).toEqual({ status: 409, code: 'SALES_REP_CUSTOMER_GONE' });
-      await settledOn(page, PICKER);
+      await loadedOn(page, PICKER);
       await expect(page.getByTestId(DIALOG)).toHaveCount(0);
       await expect(page.getByText(/i en annan flik/)).toHaveCount(0);
     });
@@ -866,7 +864,7 @@ test.describe('A rep tab on the request that finds its customer gone', () => {
     });
 
     expect(answer).toEqual({ status: 409, code: 'SALES_REP_CUSTOMER_GONE' });
-    await settledOn(page, PICKER);
+    await loadedOn(page, PICKER);
     await expect(page.getByTestId(DIALOG)).toHaveCount(0);
   });
 });

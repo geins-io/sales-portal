@@ -7,6 +7,7 @@ import {
 } from './helpers';
 import { apiGet } from './api-call';
 import { loadedOn, openCompany, openOwnCompany } from './sales-rep';
+import { PAGE_TIMEOUT } from './portal-shared';
 
 /**
  * A rep who also buys (`I`) works at its own company as a buyer, or for a
@@ -64,7 +65,9 @@ test.describe('A rep who also buys switches between its own company and a custom
     await (await switchEntry(page, isMobile)).click();
 
     const panel = page.getByTestId('sales-rep-switch-panel');
-    await expect(panel).toContainText('Du arbetar hos');
+    await expect(panel).toContainText('Du arbetar hos', {
+      timeout: PAGE_TIMEOUT,
+    });
     const own = panel.getByTestId('sales-rep-picker-own');
     await expect(own.locator('h3')).toHaveText('Ditt företag');
     await expect(own).toContainText('Nuvarande');
@@ -88,7 +91,7 @@ test.describe('A rep who also buys switches between its own company and a custom
     await page.getByTestId('sales-rep-switch').click();
     await expect(
       panel.getByTestId('sales-rep-picker-current').locator('li'),
-    ).toContainText(CUSTOMER);
+    ).toContainText(CUSTOMER, { timeout: PAGE_TIMEOUT });
     await openOwnCompany(page, panel);
     await expect(page.getByTestId('sales-rep-banner')).toHaveCount(0);
     expect(await sessionCompanyName(page)).toBeNull();
