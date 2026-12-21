@@ -2,6 +2,7 @@ import { test, expect, type Page } from './fixtures';
 import {
   E2E_DATA_PREFIX,
   isConfigurable,
+  readListedQuotes,
   login,
   outOfScope,
   outOfScopeWithoutRep,
@@ -74,12 +75,7 @@ async function quoteRequestsOn(page: Page): Promise<boolean> {
 }
 
 async function listDrafts(page: Page): Promise<ListedDraft[]> {
-  const response = await apiGet(
-    page.request,
-    '/api/quotes?tab=drafts&take=100',
-  );
-  if (!response.ok()) return [];
-  return ((await response.json()) as { quotes?: ListedDraft[] }).quotes ?? [];
+  return (await readListedQuotes<ListedDraft>(page, { tab: 'drafts' })) ?? [];
 }
 
 /**

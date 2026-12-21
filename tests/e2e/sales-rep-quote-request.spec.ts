@@ -2,6 +2,7 @@ import { test, expect, type Page } from './fixtures';
 import {
   E2E_DATA_PREFIX,
   addToCart,
+  readListedQuotes,
   e2eCredentials,
   login,
   outOfScope,
@@ -94,15 +95,12 @@ async function createDraft(page: Page, name: string): Promise<Quote> {
 
 /** Drafts of this spec an earlier run left; a run in progress keeps its own. */
 async function deleteStaleDrafts(page: Page): Promise<void> {
-  const response = await apiGet(
-    page.request,
-    '/api/quotes?tab=drafts&take=100',
-  );
-  if (!response.ok()) return;
-  const { quotes = [] } = (await response.json()) as {
-    quotes?: { id: string; name?: string; createdAt: string }[];
-  };
-  for (const draft of quotes) {
+  const drafts = await readListedQuotes<{
+    id: string;
+    name?: string;
+    createdAt: string;
+  }>(page, { tab: 'drafts' });
+  for (const draft of drafts ?? []) {
     if (
       draft.name?.startsWith(`${E2E_DATA_PREFIX}${NAME_PART}`) &&
       Date.now() - Date.parse(draft.createdAt) > STALE_AFTER

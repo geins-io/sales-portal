@@ -4,6 +4,7 @@ import {
   hasE2ECredentials,
   outOfScope,
   signedInState,
+  listedQuotes,
 } from './helpers';
 import { apiGet } from './api-call';
 
@@ -40,10 +41,7 @@ async function findChain(
   page: Page,
   pick: (rest: Version[]) => Version | undefined,
 ): Promise<Chain | undefined> {
-  const response = await apiGet(page.request, '/api/quotes');
-  expect(response.ok(), '/api/quotes did not answer 200').toBe(true);
-  const { quotes } = (await response.json()) as { quotes: { id: string }[] };
-  for (const listed of quotes) {
+  for await (const listed of listedQuotes(page)) {
     const read = await apiGet(page.request, `/api/quotes/${listed.id}`);
     if (!read.ok()) continue;
     const { quote } = (await read.json()) as {
