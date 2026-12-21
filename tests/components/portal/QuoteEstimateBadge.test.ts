@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { flushPromises } from '@vue/test-utils';
 import { mountComponent } from '../../utils/component';
 import QuoteEstimateBadge from '../../../app/components/portal/QuoteEstimateBadge.vue';
 
@@ -24,6 +25,8 @@ describe('QuoteEstimateBadge', () => {
     });
 
     await wrapper.find('[data-testid="quote-estimate-badge"]').trigger('click');
+    // The popover content is a lazily loaded component.
+    await flushPromises();
 
     expect(note()?.textContent).toContain(
       'portal.quotations.request.estimate_note',

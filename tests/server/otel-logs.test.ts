@@ -99,6 +99,18 @@ describe('OTLP log export', () => {
     expect(exported).toHaveLength(0);
   });
 
+  it('should export when OTEL_LOGS_EXPORTER is not set at all', async () => {
+    vi.stubEnv('OTEL_EXPORTER_OTLP_ENDPOINT', 'http://localhost:4318');
+    vi.stubEnv('OTEL_LOGS_EXPORTER', undefined);
+    const { createLogger, shutdownOtelLogs } = await load();
+
+    createLogger().info('hello');
+    await shutdownOtelLogs();
+
+    expect(process.env.OTEL_LOGS_EXPORTER).toBeUndefined();
+    expect(exported.map((r) => r.body)).toEqual(['hello']);
+  });
+
   it('should export when only the logs-specific endpoint is set', async () => {
     vi.stubEnv(
       'OTEL_EXPORTER_OTLP_LOGS_ENDPOINT',
