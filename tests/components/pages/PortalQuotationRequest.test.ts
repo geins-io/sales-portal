@@ -470,6 +470,8 @@ describe('PortalQuotationRequest', () => {
 
       await badge.trigger('click');
       expect(badge.attributes('aria-expanded')).toBe('true');
+      // The popover content is a lazily loaded component.
+      await flushPromises();
       expect(estimateNote()?.textContent).toContain(
         'portal.quotations.request.estimate_note',
       );

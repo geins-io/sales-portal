@@ -37,7 +37,9 @@ export function getOtelLogger(
   if (closed || !isOtelLogExportEnabled()) return undefined;
   // The exporter reads the endpoint from OTEL_EXPORTER_OTLP_(LOGS_)ENDPOINT and appends /v1/logs itself.
   provider ??= new LoggerProvider({
-    processors: [new BatchLogRecordProcessor(new OTLPLogExporter())],
+    processors: [
+      new BatchLogRecordProcessor({ exporter: new OTLPLogExporter() }),
+    ],
   });
   return provider.getLogger(scope);
 }
