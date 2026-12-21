@@ -108,9 +108,9 @@ async function importHandler() {
 await importHandler();
 
 function fakeJwt(payload: Record<string, unknown>): string {
-  const header = btoa(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
-  const body = btoa(JSON.stringify(payload));
-  return `${header}.${body}.fake-signature`;
+  const part = (value: object) =>
+    Buffer.from(JSON.stringify(value)).toString('base64url');
+  return `${part({ alg: 'HS256', typ: 'JWT' })}.${part(payload)}.fake-signature`;
 }
 
 describe('spoofed-by cookie helpers', () => {
@@ -324,6 +324,34 @@ describe('login-as endpoint', () => {
       'admin@geins.io',
       expect.objectContaining({ httpOnly: false, path: '/' }),
     );
+  });
+
+  it('notes an admin name with å, ä and ö as written', async () => {
+    getQueryMock.mockReturnValue({
+      loginToken: fakeJwt({ SpoofedBy: 'åsa.ärlig@företag.se' }),
+    });
+
+    const handler = await importHandler();
+    await handler(mockEvent);
+
+    expect(setCookieMock).toHaveBeenCalledWith(
+      mockEvent,
+      'geins-spoofed-by',
+      'åsa.ärlig@företag.se',
+      expect.anything(),
+    );
+  });
+
+  it('answers a token whose payload is not JSON like a regular login token', async () => {
+    getQueryMock.mockReturnValue({ loginToken: 'h.bm90IGpzb24.sig' });
+
+    const handler = await importHandler();
+    await handler(mockEvent);
+
+    const spoofedCalls = setCookieMock.mock.calls.filter(
+      (call: unknown[]) => call[1] === 'geins-spoofed-by',
+    );
+    expect(spoofedCalls).toHaveLength(0);
   });
 
   it('sets auth cookie without spoofed-by for regular login token', async () => {
