@@ -183,6 +183,7 @@ async function send() {
       <CheckoutNotice
         v-if="repSession"
         data-testid="quote-request-banner"
+        class="mb-6"
         :icon="FileText"
         :title="
           t('sales_rep.quote_request.notice', {
@@ -205,6 +206,7 @@ async function send() {
       <CheckoutNotice
         v-else
         data-testid="quote-request-banner"
+        class="mb-6"
         :icon="FileText"
         :title="t('portal.quotations.request.banner_title')"
         :body="t('portal.quotations.request.banner_body')"

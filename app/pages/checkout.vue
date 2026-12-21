@@ -339,6 +339,7 @@ async function handlePlaceOrder() {
       <CheckoutNotice
         v-if="repSession"
         data-testid="checkout-sales-rep-notice"
+        class="mb-6"
         :icon="Building2"
         :title="
           t('sales_rep.checkout.notice', { name: repSession.customer.name })

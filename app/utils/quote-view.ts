@@ -117,26 +117,36 @@ export function quoteRows(
 export type QuoteAcceptKind = 'confirm' | 'plain';
 
 export function quoteAcceptKind(
-  quote: Pick<Quote, 'requiresConfirmation'>,
+  quote: Pick<Quote, 'requiresConfirmation' | 'orderCreation'>,
 ): QuoteAcceptKind {
-  return quote.requiresConfirmation ? 'confirm' : 'plain';
+  // Confirmation contradicts a quotation that orders by accept: the accept is
+  // the order, so orderCreation wins.
+  return quote.requiresConfirmation && !quoteOrdersByAccept(quote)
+    ? 'confirm'
+    : 'plain';
 }
 
 type QuoteFlow = Pick<
   Quote,
-  'status' | 'requiresConfirmation' | 'hasExternalNumber'
+  'status' | 'requiresConfirmation' | 'orderCreation'
 >;
 
 /**
- * Temporary rule, until Geins tells on the quotation which flow applies: an
- * external system orders a quotation it numbered once the buyer accepts it,
+ * An external system or the seller creates the order once the buyer accepts,
  * so accepting is ordering, and ACCEPTED means ordered. The server's finalize
  * follows the same rule.
  */
 export function quoteOrdersByAccept(
-  quote: Pick<Quote, 'hasExternalNumber'>,
+  quote: Pick<Quote, 'orderCreation'>,
 ): boolean {
-  return quote.hasExternalNumber;
+  return quote.orderCreation !== 'PLATFORM';
+}
+
+/** The seller creates the order later: no text may say it is placed. */
+export function quoteSellerCreatesOrder(
+  quote: Pick<Quote, 'orderCreation'>,
+): boolean {
+  return quote.orderCreation === 'SELLER';
 }
 
 /**
@@ -154,47 +164,51 @@ export function quoteCanOrder(quote: QuoteFlow): boolean {
 export interface QuoteResponses {
   withdraw: boolean;
   decline: boolean;
-  /** `order` links to the order page; the others accept in a dialog. */
-  accept: 'order' | QuoteAcceptKind | null;
+  /** `order` links to the order page; `confirm` accepts in a dialog. */
+  accept: 'order' | 'confirm' | null;
   /** The dialog's body for an accept in a dialog. */
   acceptBodyKey?: string;
   /** "Place order" on a quotation that is answered and may be ordered now. */
   placeOrder: boolean;
+  /** The label of the `order` link. */
+  acceptLabelKey?: string;
   /** The note under accept. */
   noteKey?: string;
+  /** The note is an info callout, not a grey line. */
+  noteInfo?: boolean;
 }
 
 const K = 'portal.quotations.';
 
 /**
- * `canPlaceOrders` is the buyer's `orderPlacement`: the order page lets no one
- * else in, so without it nothing leads to the order page and no text offers it.
+ * Only for a reader who may answer the quotation. Order placement governs the
+ * cart, not ordering from a quotation.
  */
-export function quoteResponses(
-  quote: QuoteFlow,
-  canPlaceOrders: boolean,
-): QuoteResponses {
+export function quoteResponses(quote: QuoteFlow): QuoteResponses {
   const pending = quote.status === 'pending';
   const responses: QuoteResponses = {
     withdraw: quote.status === 'requested',
     decline: pending,
     accept: null,
-    placeOrder: !pending && canPlaceOrders && quoteCanOrder(quote),
+    placeOrder: !pending && quoteCanOrder(quote),
   };
   if (!pending) return responses;
 
-  const kind = quoteAcceptKind(quote);
-  if (kind === 'plain' && canPlaceOrders) {
-    return { ...responses, accept: 'order', noteKey: `${K}note_order` };
+  if (quoteAcceptKind(quote) === 'plain') {
+    const seller = quoteSellerCreatesOrder(quote);
+    return {
+      ...responses,
+      accept: 'order',
+      acceptLabelKey: `${K}${seller ? 'accept_and_send_order' : 'accept_and_order'}`,
+      noteKey: `${K}${seller ? 'note_seller' : 'note_order'}`,
+      noteInfo: seller,
+    };
   }
-  // An accept there places an order, which this buyer may not.
-  if (!canPlaceOrders && quoteOrdersByAccept(quote)) return responses;
-  const order = canPlaceOrders ? '_order' : '';
   return {
     ...responses,
-    accept: kind,
-    acceptBodyKey: `${K}accept_${kind}${order}_body`,
-    noteKey: kind === 'plain' ? undefined : `${K}note_${kind}${order}`,
+    accept: 'confirm',
+    acceptBodyKey: `${K}accept_confirm_order_body`,
+    noteKey: `${K}note_confirm_order`,
   };
 }
 
@@ -215,18 +229,19 @@ const STATUSES_WITH_INFO = new Set<QuoteStatus>([
  */
 export function quoteStatusInfoKey(
   quote: QuoteFlow,
-  canPlaceOrders: boolean,
   reader: { rep?: boolean } = {},
 ): string | undefined {
   if (quote.status === 'pending' && reader.rep) {
     return `${K}status_info_pending_rep`;
   }
   if (quote.status === 'accepted' && quoteOrdersByAccept(quote)) {
-    return `${K}status_info_accepted_ordered`;
+    return quoteSellerCreatesOrder(quote)
+      ? `${K}status_info_accepted_seller`
+      : `${K}status_info_accepted_ordered`;
   }
   // Pending keeps its own text; its card offers the response.
   const order =
-    quote.status !== 'pending' && canPlaceOrders && quoteCanOrder(quote)
+    quote.status !== 'pending' && !reader.rep && quoteCanOrder(quote)
       ? '_order'
       : '';
   if (quote.status === 'accepted') {

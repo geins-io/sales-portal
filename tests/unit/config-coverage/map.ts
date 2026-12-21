@@ -141,7 +141,6 @@ const CONFIGURATION_ACTION =
 const INDEX_PAGE = 'tests/components/pages/IndexPage.test.ts';
 const ORDER_DETAIL = 'tests/components/pages/order-detail.test.ts';
 const SAVED_LIST_DETAIL = 'tests/components/portal/saved-list-detail.test.ts';
-const QUOTATION_ORDER = 'tests/components/pages/PortalQuotationOrder.test.ts';
 const CART_ROUTE = 'tests/components/pages/cart.test.ts';
 const CHECKOUT_PAGE = 'tests/components/pages/checkout.test.ts';
 const HEADER_ACTIONS =
@@ -2528,18 +2527,12 @@ export const CONFIG_COVERAGE_MAP = {
           kind: 'consumer',
           drives: 'reader',
         },
-        {
-          spec: QUOTATION_ORDER,
-          title: 'sends the buyer back when orderPlacement access is denied',
-          kind: 'consumer',
-          drives: 'reader',
-        },
       ],
       note:
-        'Nine call sites ask: CartDrawer.vue:19, ProductCard.vue:59, ' +
+        'Eight call sites ask: CartDrawer.vue:19, ProductCard.vue:59, ' +
         'ProductDetails.vue:175, saved-lists/[id].vue:53, ' +
         'ConfigurationAction.vue:46, ' +
-        'LayoutHeaderActionButtons.vue:17, quotations/[id]/order.vue:55, ' +
+        'LayoutHeaderActionButtons.vue:17, ' +
         'and the feature middleware on ' +
         'pages/cart.vue:2 and pages/checkout.vue:26. The granted tests in ' +
         'ProductDetails and saved-list-detail run under a blanket ' +

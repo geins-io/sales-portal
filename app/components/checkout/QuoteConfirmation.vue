@@ -6,12 +6,13 @@ import { useAuthStore } from '~/stores/auth';
 /**
  * The top card of the thank-you pages in the quotation flow, in the order
  * confirmation's look: after a quote request was sent (`request`), after an
- * order was placed from a quotation (`order`), and after an accept had an
- * external system place it, before its number is known (`placed`). What it
- * contains renders in the default slot, below the card.
+ * order was placed from a quotation (`order`), after an accept had an
+ * external system place it, before its number is known (`placed`), and after
+ * an accept sent the order to the seller, who creates it later (`sent`). What
+ * it contains renders in the default slot, below the card.
  */
 const props = defineProps<{
-  kind: 'request' | 'order' | 'placed';
+  kind: 'request' | 'order' | 'placed' | 'sent';
   /** The request's quotation number, or the order's number. */
   number: string;
   /** The quotation an order came from, by its number. */
@@ -29,11 +30,19 @@ const { localePath } = useLocaleMarket();
 
 const isRequest = computed(() => props.kind === 'request');
 const key = (name: string) => `portal.quotations.confirm.${name}`;
+const TITLE = {
+  request: 'request_title',
+  order: 'order_title',
+  placed: 'order_title',
+  sent: 'sent_title',
+} as const;
 const BODY = {
   request: 'request_body',
   order: 'order_body',
   placed: 'placed_body',
+  sent: 'sent_body',
 } as const;
+const title = computed(() => TITLE[props.kind]);
 const body = computed(() => BODY[props.kind]);
 
 /** A rep's request in a customer session: who sent it for whom. */
@@ -59,7 +68,7 @@ const repRequest = computed(() => {
       <header class="flex flex-col items-center gap-3 text-center">
         <CircleCheck class="text-primary size-12" aria-hidden="true" />
         <h1 class="text-2xl font-bold sm:text-3xl">
-          {{ t(key(isRequest ? 'request_title' : 'order_title')) }}
+          {{ t(key(title)) }}
         </h1>
         <p class="text-muted-foreground max-w-md text-sm">
           {{ t(key(body)) }}

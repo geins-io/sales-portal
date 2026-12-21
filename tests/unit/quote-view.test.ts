@@ -10,6 +10,7 @@ import {
   quoteLinksConfiguredLines,
   quoteOrdersByAccept,
   quoteResponses,
+  quoteSellerCreatesOrder,
   quoteStatusInfoKey,
   quoteRows,
   quoteVersionLabel,
@@ -381,6 +382,8 @@ describe('quoteCanOrder', () => {
   });
 });
 
+// Order placement governs the cart only: a buyer who may answer a quotation
+// may order from it.
 describe('quoteResponses', () => {
   const k = (key: string) => `portal.quotations.${key}`;
   const none = {
@@ -391,37 +394,28 @@ describe('quoteResponses', () => {
   };
   const confirm = { requiresConfirmation: true };
 
-  it.each([true, false])(
-    'lets a sent request be withdrawn, nothing else (orders: %s)',
-    (canPlaceOrders) => {
-      expect(
-        quoteResponses(makeQuote({ status: 'requested' }), canPlaceOrders),
-      ).toEqual({ ...none, withdraw: true });
-    },
-  );
+  it('lets a sent request be withdrawn, nothing else', () => {
+    expect(quoteResponses(makeQuote({ status: 'requested' }))).toEqual({
+      ...none,
+      withdraw: true,
+    });
+  });
 
   describe('pending', () => {
     it('without confirmation, accepting is ordering: it goes to the order page', () => {
-      expect(quoteResponses(makeQuote({ status: 'pending' }), true)).toEqual({
+      expect(quoteResponses(makeQuote({ status: 'pending' }))).toEqual({
         ...none,
         decline: true,
         accept: 'order',
+        acceptLabelKey: k('accept_and_order'),
         noteKey: k('note_order'),
-      });
-    });
-
-    it('without confirmation and without order rights, only accepts, in a dialog', () => {
-      expect(quoteResponses(makeQuote({ status: 'pending' }), false)).toEqual({
-        ...none,
-        decline: true,
-        accept: 'plain',
-        acceptBodyKey: k('accept_plain_body'),
+        noteInfo: false,
       });
     });
 
     it('with confirmation, says the order follows the seller', () => {
       expect(
-        quoteResponses(makeQuote({ status: 'pending', ...confirm }), true),
+        quoteResponses(makeQuote({ status: 'pending', ...confirm })),
       ).toEqual({
         ...none,
         decline: true,
@@ -430,36 +424,23 @@ describe('quoteResponses', () => {
         noteKey: k('note_confirm_order'),
       });
     });
-
-    it('with confirmation and without order rights, promises no order', () => {
-      expect(
-        quoteResponses(makeQuote({ status: 'pending', ...confirm }), false),
-      ).toEqual({
-        ...none,
-        decline: true,
-        accept: 'confirm',
-        acceptBodyKey: k('accept_confirm_body'),
-        noteKey: k('note_confirm'),
-      });
-    });
   });
 
   it.each([
     ['accepted without confirmation', { status: 'accepted' }],
     ['confirmed', { status: 'confirmed', ...confirm }],
   ] as const)('offers "place order" on %s', (_, overrides) => {
-    expect(quoteResponses(makeQuote(overrides), true)).toEqual({
+    expect(quoteResponses(makeQuote(overrides))).toEqual({
       ...none,
       placeOrder: true,
     });
-    expect(quoteResponses(makeQuote(overrides), false)).toEqual(none);
   });
 
   it.each([
     ['accepted, waiting for the seller', { status: 'accepted', ...confirm }],
     ['confirmed without needing it', { status: 'confirmed' }],
   ] as const)('offers nothing on %s', (_, overrides) => {
-    expect(quoteResponses(makeQuote(overrides), true)).toEqual(none);
+    expect(quoteResponses(makeQuote(overrides))).toEqual(none);
   });
 
   it.each<QuoteStatus>([
@@ -471,11 +452,7 @@ describe('quoteResponses', () => {
     'revised',
     'unknown',
   ])('offers no response on %s', (status) => {
-    for (const canPlaceOrders of [true, false]) {
-      expect(quoteResponses(makeQuote({ status }), canPlaceOrders)).toEqual(
-        none,
-      );
-    }
+    expect(quoteResponses(makeQuote({ status }))).toEqual(none);
   });
 });
 
@@ -489,39 +466,12 @@ describe('quoteStatusInfoKey', () => {
     ['canceled', 'portal.quotations.status_info_canceled'],
     ['expired', 'portal.quotations.status_info_expired'],
     ['revised', 'portal.quotations.status_info_revised'],
-  ])('explains %s', (status, key) => {
-    expect(quoteStatusInfoKey(makeQuote({ status }), false)).toBe(key);
-  });
-
-  it.each<QuoteStatus>([
-    'requested',
-    'pending',
-    'confirmed',
-    'finalized',
-    'rejected',
-    'canceled',
-    'expired',
-    'revised',
   ])(
-    'says nothing about ordering on %s when the quotation cannot be ordered',
-    (status) => {
-      expect(quoteStatusInfoKey(makeQuote({ status }), true)).toBe(
-        `portal.quotations.status_info_${status}`,
-      );
+    'explains %s, saying nothing about ordering when it cannot be ordered',
+    (status, key) => {
+      expect(quoteStatusInfoKey(makeQuote({ status }))).toBe(key);
     },
   );
-
-  it.each([
-    [{}, 'portal.quotations.status_info_accepted_plain'],
-    [
-      { requiresConfirmation: true },
-      'portal.quotations.status_info_accepted_confirm',
-    ],
-  ])('explains an accepted quotation by how it was accepted (%j)', (o, key) => {
-    expect(
-      quoteStatusInfoKey(makeQuote({ status: 'accepted', ...o }), false),
-    ).toBe(key);
-  });
 
   it.each([
     ['accepted', {}, 'portal.quotations.status_info_accepted_plain_order'],
@@ -531,92 +481,74 @@ describe('quoteStatusInfoKey', () => {
       'portal.quotations.status_info_confirmed_order',
     ],
   ] as const)(
-    'tells a buyer who can order that they can, on %s',
+    'tells the buyer they can order on %s, and a rep only the status',
     (status, o, key) => {
       const quote = makeQuote({ status, ...o });
-      expect(quoteStatusInfoKey(quote, true)).toBe(key);
-      expect(quoteStatusInfoKey(quote, false)).toBe(key.replace('_order', ''));
+      expect(quoteStatusInfoKey(quote)).toBe(key);
+      expect(quoteStatusInfoKey(quote, { rep: true })).toBe(
+        key.replace('_order', ''),
+      );
     },
   );
 
-  it.each([[{ requiresConfirmation: true }, 'status_info_accepted_confirm']])(
-    'promises no order on an accepted quotation that cannot be ordered (%j)',
-    (o, key) => {
-      expect(
-        quoteStatusInfoKey(makeQuote({ status: 'accepted', ...o }), true),
-      ).toBe(`portal.quotations.${key}`);
-    },
-  );
+  it('promises no order on an accepted quotation waiting for the seller', () => {
+    const quote = makeQuote({ status: 'accepted', requiresConfirmation: true });
+    expect(quoteStatusInfoKey(quote)).toBe(
+      'portal.quotations.status_info_accepted_confirm',
+    );
+    expect(quoteStatusInfoKey(quote, { rep: true })).toBe(
+      'portal.quotations.status_info_accepted_confirm',
+    );
+  });
 
   it('tells a rep that the customer reviews and answers a sent quotation', () => {
-    for (const canPlaceOrders of [true, false]) {
-      expect(
-        quoteStatusInfoKey(makeQuote({ status: 'pending' }), canPlaceOrders, {
-          rep: true,
-        }),
-      ).toBe('portal.quotations.status_info_pending_rep');
-    }
+    expect(
+      quoteStatusInfoKey(makeQuote({ status: 'pending' }), { rep: true }),
+    ).toBe('portal.quotations.status_info_pending_rep');
   });
 
   it.each<[QuoteStatus, object]>([
     ['requested', {}],
-    ['accepted', {}],
-    ['confirmed', { requiresConfirmation: true }],
+    ['confirmed', {}],
     ['rejected', {}],
     ['revised', {}],
   ])('gives a rep the same text as a buyer on %s', (status, o) => {
     const quote = makeQuote({ status, ...o });
-    for (const canPlaceOrders of [true, false]) {
-      expect(quoteStatusInfoKey(quote, canPlaceOrders, { rep: true })).toBe(
-        quoteStatusInfoKey(quote, canPlaceOrders),
-      );
-    }
+    expect(quoteStatusInfoKey(quote, { rep: true })).toBe(
+      quoteStatusInfoKey(quote),
+    );
   });
 
   it.each<QuoteStatus>(['request_draft', 'unknown'])(
     'has no text for %s',
     (status) => {
-      expect(quoteStatusInfoKey(makeQuote({ status }), true)).toBeUndefined();
+      expect(quoteStatusInfoKey(makeQuote({ status }))).toBeUndefined();
     },
   );
 });
 
-// An external system places the order on a quotation it numbered, once the
-// buyer accepts it, whether or not the seller confirms it first.
-describe('a quotation with an external number', () => {
-  const external = { hasExternalNumber: true };
-  const confirm = { requiresConfirmation: true };
-  const none = {
-    withdraw: false,
-    decline: false,
-    accept: null,
-    placeOrder: false,
-  };
+// ON_ACCEPT: an external system creates the order when the buyer accepts.
+// SELLER: the seller creates it after. Both are ordered by the accept, on the
+// same track; SELLER has its own words.
+describe.each(['ON_ACCEPT', 'SELLER'] as const)(
+  'a quotation that orders by accept: %s',
+  (orderCreation) => {
+    const track = { orderCreation };
+    const k = (key: string) => `portal.quotations.${key}`;
+    const seller = orderCreation === 'SELLER';
+    const none = {
+      withdraw: false,
+      decline: false,
+      accept: null,
+      placeOrder: false,
+    };
 
-  describe('quoteOrdersByAccept', () => {
-    it('is true with an external number, with or without confirmation', () => {
-      expect(quoteOrdersByAccept(makeQuote(external))).toBe(true);
-      expect(
-        quoteOrdersByAccept(
-          makeQuote({ ...external, requiresConfirmation: false }),
-        ),
-      ).toBe(true);
-      expect(quoteOrdersByAccept(makeQuote({ ...external, ...confirm }))).toBe(
-        true,
-      );
+    it('orders by accept', () => {
+      expect(quoteOrdersByAccept(makeQuote(track))).toBe(true);
     });
 
-    it('is false without an external number', () => {
-      expect(quoteOrdersByAccept(makeQuote())).toBe(false);
-      expect(quoteOrdersByAccept(makeQuote({ hasExternalNumber: false }))).toBe(
-        false,
-      );
-    });
-  });
-
-  describe('without confirmation', () => {
     it('orders a pending one', () => {
-      expect(quoteCanOrder(makeQuote({ status: 'pending', ...external }))).toBe(
+      expect(quoteCanOrder(makeQuote({ status: 'pending', ...track }))).toBe(
         true,
       );
     });
@@ -628,126 +560,110 @@ describe('a quotation with an external number', () => {
       'requested',
       'rejected',
     ])('does not order a %s one', (status) => {
-      expect(quoteCanOrder(makeQuote({ status, ...external }))).toBe(false);
+      expect(quoteCanOrder(makeQuote({ status, ...track }))).toBe(false);
     });
 
-    it('offers accepting only through the order page', () => {
+    it('offers accepting only through the order page, in its own words', () => {
       expect(
-        quoteResponses(makeQuote({ status: 'pending', ...external }), true),
+        quoteResponses(makeQuote({ status: 'pending', ...track })),
       ).toEqual({
         ...none,
         decline: true,
         accept: 'order',
-        noteKey: 'portal.quotations.note_order',
+        acceptLabelKey: k(
+          seller ? 'accept_and_send_order' : 'accept_and_order',
+        ),
+        noteKey: k(seller ? 'note_seller' : 'note_order'),
+        noteInfo: seller,
       });
     });
 
-    it('offers a buyer without order rights only to decline', () => {
+    it('offers nothing on an accepted one, which is ordered', () => {
       expect(
-        quoteResponses(makeQuote({ status: 'pending', ...external }), false),
-      ).toEqual({ ...none, decline: true });
+        quoteResponses(makeQuote({ status: 'accepted', ...track })),
+      ).toEqual(none);
     });
 
-    it.each([true, false])(
-      'offers nothing on an accepted one, which is ordered (orders: %s)',
-      (canPlaceOrders) => {
-        expect(
-          quoteResponses(
-            makeQuote({ status: 'accepted', ...external }),
-            canPlaceOrders,
-          ),
-        ).toEqual(none);
-      },
-    );
+    it('says what an accepted one means, to a buyer and a rep', () => {
+      const key = k(
+        seller ? 'status_info_accepted_seller' : 'status_info_accepted_ordered',
+      );
+      const quote = makeQuote({ status: 'accepted', ...track });
+      expect(quoteStatusInfoKey(quote)).toBe(key);
+      expect(quoteStatusInfoKey(quote, { rep: true })).toBe(key);
+    });
 
-    it.each([true, false])(
-      'says an accepted one is ordered (orders: %s)',
-      (canPlaceOrders) => {
-        expect(
-          quoteStatusInfoKey(
-            makeQuote({ status: 'accepted', ...external }),
-            canPlaceOrders,
-          ),
-        ).toBe('portal.quotations.status_info_accepted_ordered');
-      },
-    );
-
-    it.each<QuoteStatus>(['pending', 'finalized'])(
+    it.each<QuoteStatus>(['pending', 'confirmed', 'finalized'])(
       'explains a %s one as any other',
       (status) => {
-        expect(
-          quoteStatusInfoKey(makeQuote({ status, ...external }), true),
-        ).toBe(`portal.quotations.status_info_${status}`);
+        expect(quoteStatusInfoKey(makeQuote({ status, ...track }))).toBe(
+          k(`status_info_${status}`),
+        );
       },
     );
+
+    it('tells which party creates the order', () => {
+      expect(quoteSellerCreatesOrder(makeQuote(track))).toBe(seller);
+    });
+  },
+);
+
+describe('a PLATFORM quotation', () => {
+  it('is ordered by the platform, never by accept, whatever its number', () => {
+    expect(quoteOrdersByAccept(makeQuote())).toBe(false);
+    expect(quoteSellerCreatesOrder(makeQuote())).toBe(false);
   });
 
-  // Confirmation keeps today's paths, but an accept still places the order.
-  describe('with confirmation', () => {
-    const both = { ...external, ...confirm };
+  it('keeps its own words on the order button', () => {
+    expect(quoteResponses(makeQuote({ status: 'pending' }))).toMatchObject({
+      accept: 'order',
+      acceptLabelKey: 'portal.quotations.accept_and_order',
+      noteKey: 'portal.quotations.note_order',
+      noteInfo: false,
+    });
+  });
+});
 
-    it('orders only once confirmed, as today, and never once accepted', () => {
-      expect(quoteCanOrder(makeQuote({ status: 'confirmed', ...both }))).toBe(
+// Confirmation contradicts a quotation that orders by accept: the accept is
+// the order, so orderCreation wins and confirmation adds no buyer step.
+describe('confirmation on a quotation that orders by accept', () => {
+  const k = (key: string) => `portal.quotations.${key}`;
+  const none = {
+    withdraw: false,
+    decline: false,
+    accept: null,
+    placeOrder: false,
+  };
+
+  describe.each(['ON_ACCEPT', 'SELLER'] as const)('%s', (orderCreation) => {
+    const both = { orderCreation, requiresConfirmation: true };
+
+    it('is accepted through the order page, not the confirm dialog', () => {
+      expect(quoteAcceptKind(makeQuote(both))).toBe('plain');
+      expect(
+        quoteResponses(makeQuote({ status: 'pending', ...both })).accept,
+      ).toBe('order');
+      expect(quoteCanOrder(makeQuote({ status: 'pending', ...both }))).toBe(
         true,
       );
-      expect(quoteCanOrder(makeQuote({ status: 'pending', ...both }))).toBe(
-        false,
-      );
+    });
+
+    it('is ordered once accepted', () => {
+      expect(
+        quoteResponses(makeQuote({ status: 'accepted', ...both })),
+      ).toEqual(none);
       expect(quoteCanOrder(makeQuote({ status: 'accepted', ...both }))).toBe(
         false,
       );
     });
 
-    it('accepts a pending one in the confirm dialog, as today', () => {
+    it('offers no order once confirmed, and says it is confirmed', () => {
       expect(
-        quoteResponses(makeQuote({ status: 'pending', ...both }), true),
-      ).toEqual({
-        ...none,
-        decline: true,
-        accept: 'confirm',
-        acceptBodyKey: 'portal.quotations.accept_confirm_order_body',
-        noteKey: 'portal.quotations.note_confirm_order',
-      });
-    });
-
-    it('offers a buyer without order rights only to decline a pending one', () => {
+        quoteResponses(makeQuote({ status: 'confirmed', ...both })),
+      ).toEqual(none);
       expect(
-        quoteResponses(makeQuote({ status: 'pending', ...both }), false),
-      ).toEqual({ ...none, decline: true });
-    });
-
-    it.each([true, false])(
-      'offers nothing on an accepted one, which is ordered (orders: %s)',
-      (canPlaceOrders) => {
-        expect(
-          quoteResponses(
-            makeQuote({ status: 'accepted', ...both }),
-            canPlaceOrders,
-          ),
-        ).toEqual(none);
-      },
-    );
-
-    it.each([true, false])(
-      'says an accepted one is ordered (orders: %s)',
-      (canPlaceOrders) => {
-        expect(
-          quoteStatusInfoKey(
-            makeQuote({ status: 'accepted', ...both }),
-            canPlaceOrders,
-          ),
-        ).toBe('portal.quotations.status_info_accepted_ordered');
-      },
-    );
-
-    // CONFIRMED is never reached here: ACCEPTED already counts as ordered.
-    it('leaves the client logic for a confirmed one as it was', () => {
-      expect(
-        quoteResponses(makeQuote({ status: 'confirmed', ...both }), true),
-      ).toEqual({ ...none, placeOrder: true });
-      expect(
-        quoteStatusInfoKey(makeQuote({ status: 'confirmed', ...both }), true),
-      ).toBe('portal.quotations.status_info_confirmed_order');
+        quoteStatusInfoKey(makeQuote({ status: 'confirmed', ...both })),
+      ).toBe(k('status_info_confirmed'));
     });
   });
 });

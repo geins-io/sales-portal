@@ -8,6 +8,9 @@ query getQuotationNumber($quotationId: Guid!, $languageId: String) {
       externalReference {
         number
       }
+      settings {
+        orderCreation
+      }
     }
   }
 }

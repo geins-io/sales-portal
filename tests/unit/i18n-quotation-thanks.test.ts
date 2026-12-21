@@ -31,6 +31,9 @@ describe('quotation thank-you copy', () => {
       order_number: 'Ordernummer',
       placed_body:
         'Tack för din beställning. Ordern är lagd och visas under Beställningar i kundportalen inom kort.',
+      sent_title: 'Beställning skickad!',
+      sent_body:
+        'Tack för din beställning. Säljaren skapar ordern, och den visas under Beställningar när den är klar.',
       from_quotation: 'Beställd från offert {number}',
       view_quotation: 'Visa offerten i kundportalen',
       continue_shopping: 'Fortsätt handla',

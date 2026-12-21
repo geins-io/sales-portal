@@ -147,9 +147,6 @@ function openVersion(id: string) {
 const authStore = useAuthStore();
 // Geins refuses accept, reject and finalize in a rep's customer session.
 const mayAnswer = computed(() => !authStore.inCustomerSession);
-const canPlaceOrders = computed(
-  () => mayAnswer.value && canAccess('orderPlacement'),
-);
 const NO_RESPONSES: QuoteResponses = {
   withdraw: false,
   decline: false,
@@ -162,9 +159,8 @@ const responses = computed(() =>
         quote.value ?? {
           status: 'unknown',
           requiresConfirmation: false,
-          hasExternalNumber: false,
+          orderCreation: 'PLATFORM',
         },
-        canPlaceOrders.value,
       )
     : NO_RESPONSES,
 );
@@ -415,7 +411,7 @@ const metaRows = computed<MetaRow[]>(() => {
     label: t('portal.quotations.created_at'),
     lines: q.createdAt ? [formatDate(q.createdAt)] : [],
   });
-  const infoKey = quoteStatusInfoKey(q, canPlaceOrders.value, {
+  const infoKey = quoteStatusInfoKey(q, {
     rep: authStore.inCustomerSession,
   });
   add({
@@ -853,7 +849,7 @@ const customerSummary = computed(() => {
                     class="h-auto flex-1 py-2 whitespace-normal"
                   >
                     <NuxtLink :to="orderPath">
-                      {{ t('portal.quotations.accept_and_order') }}
+                      {{ t(responses.acceptLabelKey!) }}
                     </NuxtLink>
                   </Button>
                   <Button
@@ -865,8 +861,15 @@ const customerSummary = computed(() => {
                     {{ t(`portal.quotations.accept_${responses.accept}`) }}
                   </Button>
                 </div>
+                <CheckoutNotice
+                  v-if="responses.noteKey && responses.noteInfo"
+                  data-testid="quote-accept-note"
+                  data-variant="info"
+                  :icon="Info"
+                  :title="t(responses.noteKey)"
+                />
                 <p
-                  v-if="responses.noteKey"
+                  v-else-if="responses.noteKey"
                   data-testid="quote-accept-note"
                   class="text-muted-foreground text-xs"
                 >

@@ -121,12 +121,17 @@ async function openOrderPageFromView(
 }
 
 /**
- * The quotation as one with an external system's number, read as the test
- * says; `current` is what the next read answers.
+ * The quotation as one whose order is created by accepting it, read as the
+ * test says; `current` is what the next read answers.
  */
-async function serveExternal(page: Page, quote: FullQuote, status: string) {
+async function serveOrderedByAccept(
+  page: Page,
+  quote: FullQuote,
+  status: string,
+  orderCreation: 'ON_ACCEPT' | 'SELLER' = 'ON_ACCEPT',
+) {
   const state = {
-    current: { ...quote, hasExternalNumber: true, status } as FullQuote,
+    current: { ...quote, orderCreation, status } as FullQuote,
   };
   await page.route(apiRoute(`/api/quotes/${quote.id}`), async (route) => {
     if (route.request().method() !== 'GET') return route.fallback();
@@ -319,9 +324,9 @@ test.describe('Order from a quotation', () => {
     });
   });
 
-  // An external system places the order for a quotation it numbered, once
-  // the buyer accepts it. The accept is answered by the test.
-  test.describe('a quotation with an external number', () => {
+  // An external system places the order once the buyer accepts it. The accept
+  // is answered by the test.
+  test.describe('a quotation an external system orders on accept', () => {
     test('"Lägg order" sends the order, and the thanks carry no order number', async ({
       page,
     }) => {
@@ -331,7 +336,7 @@ test.describe('Order from a quotation', () => {
         'fixture-missing',
         'the test account has no pending quotation without confirmation to order from',
       );
-      const state = await serveExternal(page, quote!, 'pending');
+      const state = await serveOrderedByAccept(page, quote!, 'pending');
       const accepted = { ...state.current, status: 'accepted' };
       const finalizeCalls: unknown[] = [];
       await page.route(apiRoute('/api/quotes/*/finalize'), async (route) => {
@@ -386,7 +391,7 @@ test.describe('Order from a quotation', () => {
         'fixture-missing',
         'the test account has no pending quotation to show as accepted',
       );
-      await serveExternal(page, quote!, 'accepted');
+      await serveOrderedByAccept(page, quote!, 'accepted');
 
       const viewPath = `/se/sv/portal/quotations/${quote!.id}`;
       await openInApp(page, LIST_PATH, viewPath);
@@ -405,6 +410,101 @@ test.describe('Order from a quotation', () => {
         timeout: PAGE_TIMEOUT,
       });
       await expect(detail).toBeVisible({ timeout: PAGE_TIMEOUT });
+    });
+  });
+
+  // The seller creates the order after the accept, sometimes days later, so
+  // nothing says it is placed. The accept is answered by the test.
+  test.describe('a quotation the seller orders after the accept', () => {
+    test('"Acceptera och beställ" leads to "Skicka beställning", which sends the order, and the thanks say it is sent', async ({
+      page,
+    }) => {
+      const quote = await findOrderable(page);
+      outOfScope(
+        !quote,
+        'fixture-missing',
+        'the test account has no pending quotation without confirmation to order from',
+      );
+      const state = await serveOrderedByAccept(
+        page,
+        quote!,
+        'pending',
+        'SELLER',
+      );
+      const accepted = { ...state.current, status: 'accepted' };
+      const finalizeCalls: unknown[] = [];
+      await page.route(apiRoute('/api/quotes/*/finalize'), async (route) => {
+        finalizeCalls.push(route.request().postDataJSON());
+        state.current = accepted;
+        await route.fulfill({ json: { quote: accepted } });
+      });
+
+      const viewPath = `/se/sv/portal/quotations/${quote!.id}`;
+      await openInApp(page, LIST_PATH, viewPath);
+      await expect(page.locator('[data-testid="accept-btn"]')).toHaveText(
+        'Acceptera och beställ',
+        { timeout: PAGE_TIMEOUT },
+      );
+      await expect(
+        page.locator('[data-testid="quote-accept-note"]'),
+      ).toHaveText('Säljaren skapar ordern efter din beställning.');
+
+      await page.locator('[data-testid="accept-btn"]').click();
+      await page.waitForURL(new RegExp(`${viewPath}/order$`), {
+        timeout: PAGE_TIMEOUT,
+      });
+      await expect(
+        page.locator('[data-testid="quote-order-page"]'),
+      ).toBeVisible({ timeout: PAGE_TIMEOUT });
+      const send = page.locator('[data-testid="place-order-button"]');
+      await expect(send).toHaveText('Skicka beställning');
+      await expect(
+        page.locator('[data-testid="quote-order-seller-note"]'),
+      ).toHaveText('Säljaren skapar ordern efter din beställning.');
+
+      await page
+        .locator('[data-testid="quote-order-message"]')
+        .fill('Ring innan leverans');
+      await page.locator('#checkout-terms-checkbox').click();
+      await send.click();
+      await page.waitForURL(new RegExp(`${viewPath}/ordered$`), {
+        timeout: PAGE_TIMEOUT,
+      });
+      expect(finalizeCalls).toEqual([{ message: 'Ring innan leverans' }]);
+
+      const thanks = page.locator('[data-testid="quote-thanks"]');
+      await expect(thanks).toHaveAttribute('data-kind', 'sent', {
+        timeout: PAGE_TIMEOUT,
+      });
+      await expect(thanks.locator('h1')).toHaveText('Beställning skickad!');
+      await expect(thanks).not.toContainText('Ordern är lagd');
+      await expect(
+        page.locator('[data-testid="quote-thanks-number"]'),
+      ).toHaveCount(0);
+    });
+
+    test('an accepted one says the seller creates the order, and offers nothing', async ({
+      page,
+    }) => {
+      const quote = await findOrderable(page);
+      outOfScope(
+        !quote,
+        'fixture-missing',
+        'the test account has no pending quotation to show as accepted',
+      );
+      await serveOrderedByAccept(page, quote!, 'accepted', 'SELLER');
+
+      const viewPath = `/se/sv/portal/quotations/${quote!.id}`;
+      await openInApp(page, LIST_PATH, viewPath);
+      await expect(
+        page.locator('[data-testid="quote-meta-status"]'),
+      ).toContainText('Du har beställt. Säljaren skapar ordern', {
+        timeout: PAGE_TIMEOUT,
+      });
+      await expect(
+        page.locator('[data-testid="quote-place-order"]'),
+      ).toHaveCount(0);
+      await expect(page.locator('[data-testid="accept-btn"]')).toHaveCount(0);
     });
   });
 });
