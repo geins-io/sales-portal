@@ -937,6 +937,32 @@ describe('PortalQuotationDetail', () => {
         },
       ],
       [
+        'pending, ON_ACCEPT',
+        pending({ orderCreation: 'ON_ACCEPT' }),
+        true,
+        {
+          'decline-btn': 'portal.quotations.decline',
+          'accept-btn': 'portal.quotations.accept_and_order',
+          'quote-accept-note': 'portal.quotations.note_order',
+        },
+      ],
+      [
+        'pending, SELLER',
+        pending({ orderCreation: 'SELLER' }),
+        true,
+        {
+          'decline-btn': 'portal.quotations.decline',
+          'accept-btn': 'portal.quotations.accept_and_send_order',
+          'quote-accept-note': 'portal.quotations.note_seller',
+        },
+      ],
+      [
+        'accepted, SELLER',
+        makeQuote({ status: 'accepted', orderCreation: 'SELLER' }),
+        true,
+        {},
+      ],
+      [
         'pending, confirmation',
         pending(confirm),
         true,
@@ -1015,6 +1041,28 @@ describe('PortalQuotationDetail', () => {
         expect(mockCanAccess).not.toHaveBeenCalledWith('orderPlacement');
       },
     );
+
+    it.each([
+      ['SELLER', 'info'],
+      ['ON_ACCEPT', undefined],
+      ['PLATFORM', undefined],
+    ] as const)(
+      'shows the note under accept on a %s quotation as an info callout: %s',
+      async (orderCreation, variant) => {
+        const wrapper = await mountWith(pending({ orderCreation }));
+        const note = wrapper.find('[data-testid="quote-accept-note"]');
+
+        expect(note.attributes('data-variant')).toBe(variant);
+      },
+    );
+
+    it('"accept and order" on a SELLER quotation links to the order page too', async () => {
+      const wrapper = await mountWith(pending({ orderCreation: 'SELLER' }));
+
+      expect(
+        wrapper.find('[data-testid="accept-btn"]').find('a').attributes('href'),
+      ).toBe('/se/en/portal/quotations/q-001/order');
+    });
 
     it('"accept and place order" is a link to the order page: no dialog, no accept', async () => {
       const wrapper = await mountWith(pending());
@@ -1655,6 +1703,12 @@ describe('PortalQuotationDetail', () => {
         'status_info_accepted_confirm',
       ],
       ['confirmed', {}, 'status_info_confirmed'],
+      [
+        'accepted',
+        { orderCreation: 'ON_ACCEPT' },
+        'status_info_accepted_ordered',
+      ],
+      ['accepted', { orderCreation: 'SELLER' }, 'status_info_accepted_seller'],
     ] as const)(
       'explains a %s quotation in the status row (%j)',
       async (status, overrides, key) => {

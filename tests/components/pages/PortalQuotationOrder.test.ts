@@ -617,6 +617,72 @@ describe('PortalQuotationOrder', () => {
     });
   });
 
+  // The seller creates a SELLER quotation's order later, so the page never
+  // says it places one.
+  describe('who creates the order', () => {
+    const NOTE = '[data-testid="quote-order-seller-note"]';
+
+    it('sends the order on a SELLER quotation, with the info under the button', async () => {
+      const wrapper = await mountWith(orderable({ orderCreation: 'SELLER' }));
+
+      expect(wrapper.find(PLACE).text()).toBe(
+        'portal.quotations.order.send_order',
+      );
+      const note = wrapper.find(NOTE);
+      expect(note.text()).toBe('portal.quotations.note_seller');
+      expect(note.attributes('data-variant')).toBe('info');
+      const footer = wrapper.find(PLACE).element.parentElement!;
+      expect(
+        footer.compareDocumentPosition(note.element) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
+
+    it('says it is sending, not placing, while a SELLER order is sent', async () => {
+      mockFinalizeQuote.mockReturnValue(new Promise(() => {}));
+      const wrapper = await mountWith(orderable({ orderCreation: 'SELLER' }));
+
+      await tickTerms(wrapper);
+      await wrapper.find(PLACE).trigger('click');
+
+      expect(wrapper.find(PLACE).text()).toBe(
+        'portal.quotations.order.sending_order',
+      );
+    });
+
+    it.each([
+      ['SELLER', 'portal.quotations.order.send_failed'],
+      ['ON_ACCEPT', 'portal.quotations.order.failed'],
+      ['PLATFORM', 'portal.quotations.order.failed'],
+    ] as const)(
+      'says what failed on a %s quotation: %s',
+      async (orderCreation, key) => {
+        mockFinalizeQuote.mockImplementation(() => {
+          mockStoreError.value = 'portal.quotations.order.failed';
+          return Promise.resolve(null);
+        });
+        const wrapper = await mountWith(orderable({ orderCreation }));
+
+        await tickTerms(wrapper);
+        await place(wrapper);
+
+        expect(wrapper.find('[data-testid="quote-order-error"]').text()).toBe(
+          key,
+        );
+      },
+    );
+
+    it.each(['ON_ACCEPT', 'PLATFORM'] as const)(
+      'places the order on a %s quotation, with no info',
+      async (orderCreation) => {
+        const wrapper = await mountWith(orderable({ orderCreation }));
+
+        expect(wrapper.find(PLACE).text()).toBe('checkout.place_order');
+        expect(wrapper.find(NOTE).exists()).toBe(false);
+      },
+    );
+  });
+
   describe('placing the order', () => {
     it('keeps the button disabled until the terms are accepted', async () => {
       const wrapper = await mountWith(orderable());

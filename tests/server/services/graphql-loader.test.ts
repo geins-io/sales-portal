@@ -204,9 +204,17 @@ describe('GraphQL loader', () => {
         /getQuotationCart\(quotationId: \$quotationId, languageId: \$languageId\)/,
       );
       expect(query).toMatch(
-        /quotation \{\s*channelId\s+marketId\s+quotationNumber\s+externalReference \{\s*number\s*\}\s*\}/,
+        /quotation \{\s*channelId\s+marketId\s+quotationNumber\s+externalReference \{\s*number\s*\}\s+settings \{\s*orderCreation\s*\}\s*\}/,
       );
       expect(query).not.toContain('items');
+    });
+
+    it('reads who creates the order with the quotation', () => {
+      const query = loadQuery('quotes/get-quotation.graphql');
+
+      expect(query).toMatch(
+        /settings \{\s*requireConfirmation\s+orderCreation\s*\}/,
+      );
     });
 
     it("writes only the message on the quotation cart's checkout", () => {

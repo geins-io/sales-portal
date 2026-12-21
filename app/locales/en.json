@@ -1020,7 +1020,9 @@
       "answer_message_placeholder_decline": "E.g. what would need to change …",
       "answer_message_placeholder_accept": "E.g. anything your seller needs to know …",
       "accept_and_order": "Accept and place order",
+      "accept_and_send_order": "Accept and submit order",
       "note_order": "The order is placed at the quotation's prices and terms.",
+      "note_seller": "The seller creates the order once you have submitted it.",
       "accept_confirm": "Accept quotation",
       "accept_confirm_title": "Accept the quotation?",
       "accept_confirm_order_body": "Your seller confirms the quotation. Then you can place the order.",
@@ -1040,6 +1042,7 @@
       "status_info_accepted_plain_order": "You have accepted the quotation. You can place the order.",
       "status_info_accepted_confirm": "You have accepted the quotation. It is waiting for confirmation from your seller.",
       "status_info_accepted_ordered": "You have accepted the quotation and the order is placed. It will show under Orders shortly.",
+      "status_info_accepted_seller": "You have submitted your order. The seller creates it, and it will show under Orders when it is ready.",
       "status_info_confirmed": "Your seller has confirmed the quotation.",
       "status_info_confirmed_order": "The quotation is confirmed. You can place the order.",
       "status_info_finalized": "The order has been placed from this quotation.",
@@ -1075,7 +1078,10 @@
         "banner_body": "Prices, quantities, shipping and terms come from the quotation and cannot be changed here.",
         "addresses_locked": "The addresses come from the quotation. Contact your seller if anything needs to change.",
         "valid_until": "The quotation is valid until {date}.",
-        "failed": "The order could not be placed. Please try again."
+        "failed": "The order could not be placed. Please try again.",
+        "send_order": "Submit order",
+        "sending_order": "Submitting order…",
+        "send_failed": "The order could not be submitted. Please try again."
       },
       "request": {
         "heading": "Quote request – {name}",
@@ -1117,6 +1123,8 @@
         "order_body": "Thank you for your order. A confirmation has been sent to the email address registered as your company's contact.",
         "order_number": "Order number",
         "placed_body": "Thank you for your order. The order is placed and will show under Orders in the customer portal shortly.",
+        "sent_title": "Order submitted!",
+        "sent_body": "Thank you for your order. The seller will create it, and it will show under Orders when it is ready.",
         "from_quotation": "Ordered from quotation {number}",
         "view_quotation": "View quotation in the customer portal",
         "continue_shopping": "Continue shopping"

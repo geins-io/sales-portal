@@ -18,7 +18,7 @@ vi.mock('vue-i18n', () => ({
 const QUOTATION_PATH = '/se/en/portal/quotations/q-001';
 
 function mountCard(props: {
-  kind: 'request' | 'order' | 'placed';
+  kind: 'request' | 'order' | 'placed' | 'sent';
   number: string;
   quoteNumber?: string;
   customer?: string;
@@ -281,6 +281,39 @@ describe('QuoteConfirmation', () => {
 
       expect(cta.attributes('href')).toBe(QUOTATION_PATH);
       expect(cta.text()).toBe('portal.quotations.confirm.view_quotation');
+    });
+  });
+
+  // The seller creates the order later: nothing says it is placed.
+  describe('after an order sent to the seller by accepting the quotation', () => {
+    const mountSent = () =>
+      mountCard({ kind: 'sent', number: '', quoteNumber: '241' });
+
+    it('says the order is sent and the seller creates it, with no number', () => {
+      const wrapper = mountSent();
+
+      expect(find(wrapper, 'quote-thanks').attributes('data-kind')).toBe(
+        'sent',
+      );
+      expect(wrapper.find('h1').text()).toBe(
+        'portal.quotations.confirm.sent_title',
+      );
+      expect(wrapper.text()).toContain('portal.quotations.confirm.sent_body');
+      expect(wrapper.text()).not.toContain('placed_body');
+      expect(wrapper.text()).not.toContain('order_title');
+      expect(find(wrapper, 'quote-thanks-number').exists()).toBe(false);
+    });
+
+    it('names the quotation and leads back to it', () => {
+      const wrapper = mountSent();
+
+      expect(find(wrapper, 'quote-thanks-from').text()).toBe(
+        'portal.quotations.confirm.from_quotation 241',
+      );
+      expect(find(wrapper, 'quote-thanks-portal').attributes('href')).toBe(
+        QUOTATION_PATH,
+      );
+      expect(find(wrapper, 'quote-thanks-next').exists()).toBe(false);
     });
   });
 

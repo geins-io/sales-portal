@@ -2,7 +2,10 @@
 import { LoaderCircle } from 'lucide-vue-next';
 import type { OrderDetailType } from '#shared/types/commerce';
 import type { Quote } from '#shared/types/quote';
-import { quoteOrdersByAccept } from '~/utils/quote-view';
+import {
+  quoteOrdersByAccept,
+  quoteSellerCreatesOrder,
+} from '~/utils/quote-view';
 
 definePageMeta({
   layout: 'checkout',
@@ -32,11 +35,17 @@ if (error.value || !data.value?.quote) {
   });
 }
 
-// The external system places the order after the accept, and its number
-// comes only later, so the thanks carries no order.
+// An external system or the seller creates the order after the accept, and
+// its number comes only later, so the thanks carries no order.
 const placed =
   quoteOrdersByAccept(data.value.quote) &&
   ['accepted', 'finalized'].includes(data.value.quote.status);
+// The seller's order is sent, not placed.
+const thanksKind = !placed
+  ? 'order'
+  : quoteSellerCreatesOrder(data.value.quote)
+    ? 'sent'
+    : 'placed';
 
 // Only once it became an order; otherwise the quotation itself.
 const orderNumber =
@@ -76,14 +85,20 @@ useAwaitedOrder<{ order: OrderDetailType }>({
 });
 
 useHead({
-  title: computed(() => t('portal.quotations.confirm.order_title')),
+  title: computed(() =>
+    t(
+      thanksKind === 'sent'
+        ? 'portal.quotations.confirm.sent_title'
+        : 'portal.quotations.confirm.order_title',
+    ),
+  ),
 });
 </script>
 
 <template>
   <div v-if="orderNumber || placed" class="content-column py-8">
     <QuoteConfirmation
-      :kind="placed ? 'placed' : 'order'"
+      :kind="thanksKind"
       :number="orderNumber"
       :quote-number="quote.quoteNumber"
       :quotation-path="quotationPath"

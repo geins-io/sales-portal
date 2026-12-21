@@ -35,8 +35,10 @@ const statuses = Object.keys(QUOTE_STATUS_DISPLAY) as QuoteStatus[];
 const acceptCases = [
   {},
   { requiresConfirmation: true },
-  { hasExternalNumber: true },
-  { hasExternalNumber: true, requiresConfirmation: true },
+  { orderCreation: 'ON_ACCEPT' as const },
+  { orderCreation: 'ON_ACCEPT' as const, requiresConfirmation: true },
+  { orderCreation: 'SELLER' as const },
+  { orderCreation: 'SELLER' as const, requiresConfirmation: true },
 ];
 
 const helperKeys = [
@@ -61,8 +63,17 @@ const copyKeys = [
   'accept_confirm_title',
   'accept_confirm_order_body',
   'accept_and_order',
+  'accept_and_send_order',
   'note_order',
+  'note_seller',
   'note_confirm_order',
+  'order.send_order',
+  'order.sending_order',
+  'order.send_failed',
+  'confirm.order_title',
+  'confirm.placed_body',
+  'confirm.sent_title',
+  'confirm.sent_body',
   'view_items',
   'status_label',
   'accepted_at',
@@ -83,6 +94,17 @@ describe('quotation response texts', () => {
       const text = lookup(locale, key);
       expect(typeof text).toBe('string');
       expect((text as string).trim()).not.toBe('');
+    });
+
+    // The buyer submits a seller's order; only the other tracks place one.
+    it('words a seller-created order apart from a placed one', () => {
+      const q = (key: string) => lookup(locale, `portal.quotations.${key}`);
+      expect(q('accept_and_send_order')).not.toBe(q('accept_and_order'));
+      expect(q('order.send_order')).not.toBe(
+        lookup(locale, 'checkout.place_order'),
+      );
+      expect(q('confirm.sent_title')).not.toBe(q('confirm.order_title'));
+      expect(q('order.send_failed')).not.toBe(q('order.failed'));
     });
 
     it('no longer promises an order on accept', () => {
@@ -158,6 +180,42 @@ describe('quotation response texts', () => {
     ],
     ['accept_and_order', 'Acceptera och lägg order', 'Accept and place order'],
   ])('words %s as in the prototype', (key, sv, en) => {
+    const full = `portal.quotations.${key}`;
+    expect(lookup(loadLocale('sv.json'), full)).toBe(sv);
+    expect(lookup(loadLocale('en.json'), full)).toBe(en);
+  });
+
+  // A seller creates the order later: no text says it is placed.
+  it.each([
+    [
+      'accept_and_send_order',
+      'Acceptera och beställ',
+      'Accept and submit order',
+    ],
+    [
+      'note_seller',
+      'Säljaren skapar ordern efter din beställning.',
+      'The seller creates the order once you have submitted it.',
+    ],
+    ['order.send_order', 'Skicka beställning', 'Submit order'],
+    ['order.sending_order', 'Skickar beställning…', 'Submitting order…'],
+    [
+      'order.send_failed',
+      'Det gick inte att skicka beställningen. Försök igen.',
+      'The order could not be submitted. Please try again.',
+    ],
+    ['confirm.sent_title', 'Beställning skickad!', 'Order submitted!'],
+    [
+      'confirm.sent_body',
+      'Tack för din beställning. Säljaren skapar ordern, och den visas under Beställningar när den är klar.',
+      'Thank you for your order. The seller will create it, and it will show under Orders when it is ready.',
+    ],
+    [
+      'status_info_accepted_seller',
+      'Du har beställt. Säljaren skapar ordern, och den visas under Beställningar när den är klar.',
+      'You have submitted your order. The seller creates it, and it will show under Orders when it is ready.',
+    ],
+  ])('words %s for a seller-created order as agreed', (key, sv, en) => {
     const full = `portal.quotations.${key}`;
     expect(lookup(loadLocale('sv.json'), full)).toBe(sv);
     expect(lookup(loadLocale('en.json'), full)).toBe(en);

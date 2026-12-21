@@ -113,6 +113,13 @@ export interface QuoteOrderDetails {
 // ---------------------------------------------------------------------------
 // Quote
 // ---------------------------------------------------------------------------
+/**
+ * Who creates a quotation's order: the platform from the buyer's order
+ * (`PLATFORM`), an external system on the buyer's accept (`ON_ACCEPT`), or the
+ * seller after it (`SELLER`).
+ */
+export type QuoteOrderCreation = 'PLATFORM' | 'ON_ACCEPT' | 'SELLER';
+
 export interface Quote {
   id: string;
   quoteNumber: string;
@@ -151,8 +158,8 @@ export interface Quote {
   company?: QuoteCompany;
   /** The seller confirms an accepted quotation before the order. */
   requiresConfirmation?: boolean;
-  /** Whether an external system numbered it, whichever number is shown. */
-  hasExternalNumber: boolean;
+  /** Who creates the order, as Geins says on the quotation. */
+  orderCreation: QuoteOrderCreation;
   /** The seller's reference person, only when the merchant set one; never the owner. */
   ourReference?: { name: string; phone?: string };
   /** When the buyer accepted, once the API sets it. */

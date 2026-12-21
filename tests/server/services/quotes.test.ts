@@ -2002,6 +2002,17 @@ describe('quotes service', () => {
         },
       );
 
+      it.each([
+        [{ orderCreation: 'PLATFORM' }, 'PLATFORM'],
+        [{ orderCreation: 'ON_ACCEPT' }, 'ON_ACCEPT'],
+        [{ orderCreation: 'SELLER' }, 'SELLER'],
+        [{ requireConfirmation: true }, 'PLATFORM'],
+        [null, 'PLATFORM'],
+      ])('maps settings %j to orderCreation %s', async (settings, expected) => {
+        const quote = await getMapped({ settings });
+        expect(quote.orderCreation).toBe(expected);
+      });
+
       it('names our reference from ourReference, never the owner or the buyer', async () => {
         const quote = await getMapped({
           owner: {
@@ -2444,12 +2455,11 @@ describe('quotes service', () => {
     });
   });
 
-  // An external system places the order for a quotation it numbered: Geins
-  // refuses finalize on it, and an accept makes the external system order. The
-  // message goes on the quotation's cart first, where the external system
-  // reads it before it orders.
-  describe('finalizeQuote on a quotation with an external number', () => {
-    const external = { externalReference: { number: '180' } };
+  // Geins refuses finalize on a quotation whose order an external system or
+  // the seller creates; the buyer's accept is the order. The message goes on
+  // the quotation's cart first, where whoever creates the order reads it.
+  describe('finalizeQuote on a quotation that orders by accept', () => {
+    const external = { settings: { orderCreation: 'ON_ACCEPT' } };
 
     function accepts(
       quotation: Record<string, unknown> = external,
@@ -2514,7 +2524,7 @@ describe('quotes service', () => {
         marketId: 'se',
       });
       expect(result.status).toBe('accepted');
-      expect(result.hasExternalNumber).toBe(true);
+      expect(result.orderCreation).toBe('ON_ACCEPT');
     });
 
     it('accepts alone, without a message, when none was given', async () => {
@@ -2605,9 +2615,27 @@ describe('quotes service', () => {
       );
     });
 
+    it('accepts a SELLER quotation the same way', async () => {
+      accepts({ settings: { orderCreation: 'SELLER' } }, { checkout: true });
+
+      const result = await quotesService.finalizeQuote('cart-001', mockEvent, {
+        message: 'Hej',
+      });
+
+      expect(
+        mockGraphqlMutation.mock.calls.map(
+          ([options]) => options.queryAsString,
+        ),
+      ).toEqual([
+        'query:quotes/quotation-checkout.graphql',
+        'query:quotes/accept-quotation.graphql',
+      ]);
+      expect(result.orderCreation).toBe('SELLER');
+    });
+
     it('accepts, never finalizes, when the quotation needs confirmation too', async () => {
       accepts(
-        { ...external, settings: { requireConfirmation: true } },
+        { settings: { orderCreation: 'ON_ACCEPT', requireConfirmation: true } },
         { checkout: true },
       );
 
@@ -2625,10 +2653,21 @@ describe('quotes service', () => {
       ]);
     });
 
+    // The external number no longer decides the track.
     it.each([
-      ['no external reference', { externalReference: null }],
-      ['an empty external number', { externalReference: { number: '' } }],
-      ['a null external number', { externalReference: { number: null } }],
+      [
+        'PLATFORM with an external number',
+        {
+          externalReference: { number: '180' },
+          settings: { orderCreation: 'PLATFORM' },
+        },
+      ],
+      ['PLATFORM', { settings: { orderCreation: 'PLATFORM' } }],
+      ['no settings', { settings: null }],
+      [
+        'an external number and no settings',
+        { externalReference: { number: '180' } },
+      ],
     ])('finalizes as today with %s', async (_label, quotation) => {
       queueFinalizeRead(quotation);
       mockGraphqlMutation.mockResolvedValueOnce({ finalizeQuotation: true });
@@ -2654,11 +2693,22 @@ describe('quotes service', () => {
     });
   });
 
-  // Whether the quotation carries an external system's number, whichever
-  // number the tenant shows.
-  describe('hasExternalNumber', () => {
-    const eventShowing = (choice?: string) =>
-      ({
+  // The order track is the quotation's orderCreation, whatever number it has
+  // and whichever number the tenant shows.
+  describe('orderCreation and the external number', () => {
+    it.each([
+      ['no saved value', undefined],
+      ['quotationNumber', 'quotationNumber'],
+      ['externalNumber', 'externalNumber'],
+    ])('ignores the external number with %s', async (_label, choice) => {
+      mockGraphqlQuery.mockResolvedValueOnce({
+        getQuotationCart: makeRawQuotationCart({
+          externalReference: { number: '180' },
+          settings: { orderCreation: 'PLATFORM' },
+        }),
+      });
+
+      const quote = await quotesService.getQuote('cart-001', {
         context: {
           tenant: {
             config: {
@@ -2667,46 +2717,10 @@ describe('quotes service', () => {
             },
           },
         },
-      }) as unknown as H3Event;
+      } as unknown as H3Event);
 
-    describe.each([
-      ['no saved value', undefined],
-      ['quotationNumber', 'quotationNumber'],
-      ['externalNumber', 'externalNumber'],
-    ])('with %s', (_label, choice) => {
-      it('is true for a quotation with an external number', async () => {
-        mockGraphqlQuery.mockResolvedValueOnce({
-          getQuotationCart: makeRawQuotationCart({
-            externalReference: { number: '180' },
-          }),
-        });
-
-        const quote = await quotesService.getQuote(
-          'cart-001',
-          eventShowing(choice),
-        );
-
-        expect(quote.hasExternalNumber).toBe(true);
-      });
-
-      it.each([
-        ['no external reference', {}],
-        ['a null external reference', { externalReference: null }],
-        ['an external reference without a number', { externalReference: {} }],
-        ['an empty external number', { externalReference: { number: '' } }],
-        ['a null external number', { externalReference: { number: null } }],
-      ])('is false for %s', async (_case, quotation) => {
-        mockGraphqlQuery.mockResolvedValueOnce({
-          getQuotationCart: makeRawQuotationCart(quotation),
-        });
-
-        const quote = await quotesService.getQuote(
-          'cart-001',
-          eventShowing(choice),
-        );
-
-        expect(quote.hasExternalNumber).toBe(false);
-      });
+      expect(quote.orderCreation).toBe('PLATFORM');
+      expect(quote).not.toHaveProperty('hasExternalNumber');
     });
   });
 
@@ -4164,11 +4178,11 @@ describe('quotes service', () => {
       });
     });
 
-    it('accepts a quotation with an external number in its market', async () => {
+    it('accepts a quotation that orders by accept in its market', async () => {
       queueFinalizeRead({
         channelId: '1',
         marketId: 'DE-EUR',
-        externalReference: { number: '180' },
+        settings: { orderCreation: 'ON_ACCEPT' },
       });
       mockGraphqlMutation.mockResolvedValueOnce({ acceptQuotation: true });
       mockGraphqlQuery

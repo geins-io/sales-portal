@@ -18,6 +18,7 @@ import type {
   QuoteListItem,
   QuoteListPage,
   QuotePendingOverview,
+  QuoteOrderCreation,
   QuoteOrderDetails,
   QuotePaymentMethod,
   QuoteRequestDetails,
@@ -108,7 +109,10 @@ interface RawQuotation {
     rejectedAt?: string | null;
   };
   terms?: { text?: string };
-  settings?: { requireConfirmation?: boolean | null } | null;
+  settings?: {
+    requireConfirmation?: boolean | null;
+    orderCreation?: QuoteOrderCreation | null;
+  } | null;
   billingAddress?: {
     email?: string;
     phone?: string;
@@ -436,17 +440,14 @@ function shownNumber(
     : q.quotationNumber || '';
 }
 
-function hasExternalNumber(q: RawQuotation): boolean {
-  return !!q.externalReference?.number;
+/** Geins always answers it; only a quotation without settings lacks it. */
+function orderCreation(q: RawQuotation): QuoteOrderCreation {
+  return q.settings?.orderCreation ?? 'PLATFORM';
 }
 
-/**
- * Temporary rule, until Geins tells on the quotation which flow applies: an
- * external system orders a quotation it numbered once the buyer accepts it,
- * and refuses a finalize.
- */
+/** The buyer's accept is the order; Geins refuses a finalize. */
 function ordersByAccept(q: RawQuotation): boolean {
-  return hasExternalNumber(q);
+  return orderCreation(q) !== 'PLATFORM';
 }
 
 function mapQuotationCartToQuote(
@@ -521,7 +522,7 @@ function mapQuotationCartToQuote(
       : undefined,
     company: q.company ? mapCompany(q.company) : undefined,
     requiresConfirmation: q.settings?.requireConfirmation === true,
-    hasExternalNumber: hasExternalNumber(q),
+    orderCreation: orderCreation(q),
     ourReference: mapOurReference(q.ourReference),
     ...mapAccepted(q.customer),
     ...(q.orderId ? { orderId: q.orderId } : {}),
@@ -1045,9 +1046,9 @@ export function rejectQuote(
 
 /**
  * Place the order for a quotation; Geins builds it from the quotation's cart.
- * The message goes first as the cart's checkout input, where finalize, or the
- * external system an accept hands the quotation to, takes it for the order;
- * when Geins refuses it, no order is placed.
+ * The message goes first as the cart's checkout input, where finalize, or
+ * whoever creates the order after an accept, takes it for the order; when
+ * Geins refuses it, no order is placed.
  */
 export async function finalizeQuote(
   quoteId: string,

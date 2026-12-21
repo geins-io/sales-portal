@@ -10,7 +10,7 @@ defineProps<{
 
 <template>
   <div
-    class="border-info/40 bg-info/10 mb-6 flex flex-wrap items-start gap-3 rounded-lg border p-4"
+    class="border-info/40 bg-info/10 flex flex-wrap items-start gap-3 rounded-lg border p-4"
   >
     <div
       class="bg-info flex size-9 shrink-0 items-center justify-center rounded-md"

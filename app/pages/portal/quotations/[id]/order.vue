@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CreditCard, FileText, MessageSquare } from 'lucide-vue-next';
+import { CreditCard, FileText, Info, MessageSquare } from 'lucide-vue-next';
 import { Card, CardContent } from '~/components/ui/card';
 import CheckoutCardHeader from '~/components/checkout/CheckoutCardHeader.vue';
 import { useAuthStore } from '~/stores/auth';
@@ -8,6 +8,7 @@ import {
   quoteAmounts,
   quoteCanOrder,
   quoteLinksConfiguredLines,
+  quoteSellerCreatesOrder,
 } from '~/utils/quote-view';
 import {
   quoteCheckoutCompany,
@@ -49,6 +50,13 @@ if (error.value || !data.value?.quote) {
 }
 
 const quote = computed(() => data.value!.quote);
+// The seller creates the order later, so the buyer sends it, not places it.
+const sellerCreatesOrder = computed(() => quoteSellerCreatesOrder(quote.value));
+const errorKey = computed(() =>
+  sellerCreatesOrder.value && store.error === 'portal.quotations.order.failed'
+    ? 'portal.quotations.order.send_failed'
+    : store.error,
+);
 
 // Geins refuses finalize in a rep's customer session. Order placement governs
 // the cart, not ordering from a quotation.
@@ -138,6 +146,7 @@ function formatDate(iso: string): string {
     <template #notices>
       <CheckoutNotice
         data-testid="quote-order-banner"
+        class="mb-6"
         :icon="FileText"
         :title="
           quote.quoteNumber
@@ -240,17 +249,34 @@ function formatDate(iso: string): string {
         :can-place-order="true"
         :terms-accepted="acceptedTerms"
         :is-placing-order="placing"
+        :action-label="
+          sellerCreatesOrder
+            ? t('portal.quotations.order.send_order')
+            : undefined
+        "
+        :action-pending-label="
+          sellerCreatesOrder
+            ? t('portal.quotations.order.sending_order')
+            : undefined
+        "
         @place-order="placeOrder"
         @update:terms-accepted="acceptedTerms = $event"
       >
         <template #footer>
+          <CheckoutNotice
+            v-if="sellerCreatesOrder"
+            data-testid="quote-order-seller-note"
+            data-variant="info"
+            :icon="Info"
+            :title="t('portal.quotations.note_seller')"
+          />
           <p
-            v-if="store.error"
+            v-if="errorKey"
             role="alert"
             data-testid="quote-order-error"
             class="bg-danger/10 text-danger border-danger/20 rounded-md border px-3 py-2 text-sm"
           >
-            {{ t(store.error) }}
+            {{ t(errorKey) }}
           </p>
           <p
             v-if="quote.expiresAt"
