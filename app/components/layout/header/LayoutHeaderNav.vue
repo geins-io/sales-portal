@@ -301,7 +301,7 @@ useEventListener(bar, 'wheel', onWheel, { passive: false });
                   >
                     <div class="content-column" @click.self="openItem = ''">
                       <div
-                        class="bg-popover text-popover-foreground border-border animate-in slide-in-from-top-2 fade-in-0 max-h-[min(500px,calc(100vh-11rem))] w-fit overflow-y-auto rounded-b-md border border-t-0 p-6 shadow-lg duration-150 motion-reduce:animate-none"
+                        class="bg-popover text-popover-foreground border-border animate-in slide-in-from-top-2 fade-in-0 flex max-h-[min(500px,calc(100vh-11rem))] w-fit flex-col rounded-b-md border border-t-0 p-6 shadow-lg duration-150 motion-reduce:animate-none"
                         data-testid="menu-catalogue-panel"
                       >
                         <LayoutHeaderMenuCatalogue

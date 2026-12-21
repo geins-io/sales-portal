@@ -29,6 +29,18 @@ const path = computed(() => {
   return open;
 });
 
+// A level column's key is the index path to its open item, so another
+// category opens a new column, scrolled to its top.
+const columnKeys = computed(() => {
+  let level = props.items;
+  let key = '';
+  return path.value.map((item) => {
+    key = key ? `${key}.${level.indexOf(item)}` : `${level.indexOf(item)}`;
+    level = visibleChildren(item);
+    return key;
+  });
+});
+
 function toggle(level: number, item: MenuItemType) {
   const above = path.value.slice(0, level);
   openPath.value = path.value[level] === item ? above : [...above, item];
@@ -46,8 +58,16 @@ const linkClass =
 </script>
 
 <template>
-  <div class="flex items-stretch" data-testid="menu-catalogue">
-    <div data-menu-column class="flex w-72 shrink-0 flex-col gap-0.5 pr-6">
+  <div class="flex min-h-0 items-stretch" data-testid="menu-catalogue">
+    <!--
+    Each column scrolls by itself, so an open column stays at the top. The
+    3px padding, offset by a negative margin, keeps the rows' focus ring
+    inside the scroll box.
+    -->
+    <div
+      data-menu-column
+      class="my-[-3px] ml-[-3px] flex w-[calc(18rem+3px)] shrink-0 flex-col gap-0.5 overflow-y-auto overscroll-contain py-[3px] pr-6 pl-[3px]"
+    >
       <template v-for="item in items" :key="item.id">
         <button
           v-if="visibleChildren(item).length"
@@ -74,9 +94,9 @@ const linkClass =
     <div
       v-for="(open, level) in path"
       :id="`${columnId}-${level}`"
-      :key="level"
+      :key="columnKeys[level]"
       data-menu-column
-      class="border-border flex w-64 shrink-0 flex-col gap-0.5 border-l px-6"
+      class="border-border my-[-3px] flex w-64 shrink-0 flex-col gap-0.5 overflow-y-auto overscroll-contain border-l px-6 py-[3px]"
     >
       <NavigationMenuLink
         as-child

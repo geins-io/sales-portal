@@ -168,6 +168,24 @@ describe('LayoutHeaderMenuCatalogue', () => {
     expect(cols[1]!.text()).not.toContain('Elverktyg');
   });
 
+  // Each column scrolls by itself: a column reused for another category
+  // would open at the scroll position of the one before.
+  it('opens another category in a new column, and keeps the list', async () => {
+    const wrapper = mountMenu();
+    await category(wrapper, 'Verktyg').trigger('click');
+    await category(wrapper, 'Elverktyg').trigger('click');
+    const [list, second, third] = columns(wrapper).map((c) => c.element);
+
+    await category(wrapper, 'Mätverktyg').trigger('click');
+    expect(columns(wrapper)[0]!.element).toBe(list);
+    expect(columns(wrapper)[1]!.element).toBe(second);
+    expect(columns(wrapper)[2]!.element).not.toBe(third);
+
+    await category(wrapper, 'Byggmaterial').trigger('click');
+    expect(columns(wrapper)[0]!.element).toBe(list);
+    expect(columns(wrapper)[1]!.element).not.toBe(second);
+  });
+
   it('makes a third-level item with children a toggle in the column and one without a link', async () => {
     const wrapper = mountMenu();
     await category(wrapper, 'Verktyg').trigger('click');

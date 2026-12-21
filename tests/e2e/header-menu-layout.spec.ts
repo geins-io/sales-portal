@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from './fixtures';
-import { outOfScope, waitForHydration } from './helpers';
+import { noteOutOfScope, outOfScope, waitForHydration } from './helpers';
 import { apiGet } from './api-call';
 
 /**
@@ -659,6 +659,244 @@ test.describe('Header menu layout from the store settings', () => {
 
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await expect(box).toHaveCSS('animation-name', 'none');
+    });
+
+    test.describe('in a list taller than the panel', () => {
+      /** The panel's height inside its border and padding. */
+      function contentHeight(box: Locator) {
+        return box.evaluate((el) => {
+          const style = getComputedStyle(el);
+          return (
+            el.clientHeight -
+            parseFloat(style.paddingTop) -
+            parseFloat(style.paddingBottom)
+          );
+        });
+      }
+
+      /**
+       * Whether a column's rows span more than `than`: measured on the rows,
+       * not the column, which stretches to the row and carries an inset.
+       */
+      const taller = (el: Locator, than: number) =>
+        el.evaluate((node, h) => {
+          const rows = Array.from(node.children, (row) =>
+            row.getBoundingClientRect(),
+          );
+          if (rows.length === 0) return false;
+          const top = Math.min(...rows.map((r) => r.top));
+          const bottom = Math.max(...rows.map((r) => r.bottom));
+          return bottom - top > h + 1;
+        }, than);
+
+      /** Opens the first top item whose list of categories outgrows its panel. */
+      async function openScrollingCatalogue(page: Page) {
+        const { bar, triggers } = await loadBar(page);
+        const box = page.locator('[data-testid="menu-catalogue-panel"]');
+        const count = await triggers.count();
+        for (let i = 0; i < count; i++) {
+          await triggers.nth(i).hover();
+          await expect(triggers.nth(i)).toHaveAttribute('data-state', 'open');
+          const columns = bar
+            .locator(OPEN_PANEL)
+            .locator('[data-testid="menu-catalogue"] [data-menu-column]');
+          if (await taller(columns.first(), await contentHeight(box))) {
+            // Measured where it lands, after the drop.
+            await box.evaluate((el) =>
+              Promise.all(el.getAnimations().map((a) => a.finished)),
+            );
+            return {
+              box,
+              columns,
+              categories: columns.first().locator('button[aria-expanded]'),
+            };
+          }
+        }
+        outOfScope(
+          true,
+          'tenant-config',
+          'no catalogue list is taller than its panel',
+        );
+        throw new Error('unreachable');
+      }
+
+      /** Where `el` sits against the panel: its top and bottom, from the panel's top. */
+      async function against(box: Locator, el: Locator) {
+        const panel = (await box.boundingBox())!;
+        const own = (await el.boundingBox())!;
+        return {
+          top: own.y - panel.y,
+          bottom: own.y + own.height - panel.y,
+          height: panel.height,
+        };
+      }
+
+      async function expectInPanel(box: Locator, el: Locator, what: string) {
+        const at = await against(box, el);
+        expect(at.top, `${what} above the panel`).toBeGreaterThanOrEqual(-1);
+        expect(at.bottom, `${what} below the panel`).toBeLessThanOrEqual(
+          at.height + 1,
+        );
+      }
+
+      /** A column's heading link, in view at the top of the panel. */
+      async function expectHeadingAtTop(box: Locator, column: Locator) {
+        const heading = column.locator('a').first();
+        await expectInPanel(box, heading, 'the column heading');
+        // Within the panel's border, padding and the column's own inset.
+        expect((await against(box, heading)).top).toBeLessThanOrEqual(32);
+      }
+
+      for (const height of [720, 560]) {
+        test(`shows the column of a category low in the list, ${height}px high`, async ({
+          page,
+        }) => {
+          await page.setViewportSize({
+            width: page.viewportSize()!.width,
+            height,
+          });
+          await onlyFor(page, 'catalogue');
+          const { box, columns, categories } =
+            await openScrollingCatalogue(page);
+          const count = await categories.count();
+          outOfScope(
+            count === 0,
+            'tenant-config',
+            'no category in the long list has children',
+          );
+          let third = false;
+          for (let i = count - 1; i >= 0; i--) {
+            const category = categories.nth(i);
+            await category.click();
+            await expect(columns).toHaveCount(2);
+            await expectInPanel(box, category, 'the opened category');
+            await expectHeadingAtTop(box, columns.nth(1));
+
+            const toggle = columns.nth(1).locator('button[aria-expanded]');
+            if (!third && (await toggle.count()) > 0) {
+              third = true;
+              await toggle.first().click();
+              await expect(columns).toHaveCount(3);
+              await expectHeadingAtTop(box, columns.nth(2));
+              await toggle.first().click();
+            }
+          }
+        });
+      }
+
+      /** The first category, from the bottom, whose column outgrows the panel. */
+      async function openLongColumn(page: Page) {
+        const opened = await openScrollingCatalogue(page);
+        const { box, columns, categories } = opened;
+        const visible = await contentHeight(box);
+        // Every category whose column outgrows the panel, from the bottom.
+        const long: number[] = [];
+        for (let i = (await categories.count()) - 1; i >= 0; i--) {
+          await categories.nth(i).click();
+          await expect(columns).toHaveCount(2);
+          if (await taller(columns.nth(1), visible)) long.push(i);
+        }
+        outOfScope(
+          long.length === 0,
+          'tenant-config',
+          'no column in the long list is taller than the panel',
+        );
+        const index = long[0]!;
+        const category = categories.nth(index);
+        if ((await category.getAttribute('aria-expanded')) !== 'true') {
+          await category.click();
+        }
+        await expect(category).toHaveAttribute('aria-expanded', 'true');
+        return { ...opened, index, long };
+      }
+
+      test('a column taller than the panel scrolls to its last link, and the divider runs its height', async ({
+        page,
+      }) => {
+        await onlyFor(page, 'catalogue');
+        const { box, columns, categories, index } = await openLongColumn(page);
+        const last = columns.nth(1).locator('a').last();
+        // It opens at its top, so the last link starts out of view.
+        await expectHeadingAtTop(box, columns.nth(1));
+        expect((await against(box, last)).bottom).toBeGreaterThan(
+          (await against(box, last)).height,
+        );
+        await last.scrollIntoViewIfNeeded();
+        await expectInPanel(box, last, 'the last link');
+        await expectInPanel(box, categories.nth(index), 'the opened category');
+
+        const column = await columns.nth(1).boundingBox();
+        expect(column!.height).toBeGreaterThanOrEqual(
+          (await contentHeight(box)) - 1,
+        );
+        await expect(columns.nth(1)).not.toHaveCSS('border-left-width', '0px');
+      });
+
+      test('opening another category keeps the list where it is, and the new column starts at its top', async ({
+        page,
+      }) => {
+        await onlyFor(page, 'catalogue');
+        const { box, columns, categories, index, long } =
+          await openLongColumn(page);
+        outOfScope(
+          (await categories.count()) < 2,
+          'tenant-config',
+          'the long list has one category with children',
+        );
+        // From one long column to another is where a reused column would
+        // keep the scroll position; a short one resets it by itself.
+        if (long.length < 2) {
+          noteOutOfScope(
+            'tenant-config',
+            'one column taller than the panel: the switch goes to a short one',
+          );
+        }
+        await columns.nth(1).locator('a').last().scrollIntoViewIfNeeded();
+        const other = categories.nth(
+          long[1] ?? (index > 0 ? index - 1 : index + 1),
+        );
+        await other.scrollIntoViewIfNeeded();
+        const before = (await against(box, other)).top;
+
+        await other.click();
+        await expect(other).toHaveAttribute('aria-expanded', 'true');
+        expect(Math.abs((await against(box, other)).top - before)).toBeLessThan(
+          1,
+        );
+        await expectHeadingAtTop(box, columns.nth(1));
+      });
+
+      test('keeps the focus ring of the first and last category inside what clips it', async ({
+        page,
+      }) => {
+        await onlyFor(page, 'catalogue');
+        const { columns } = await openScrollingCatalogue(page);
+        const rows = columns.first().locator(':scope > a, :scope > button');
+        for (const row of [rows.first(), rows.last()]) {
+          await row.focus();
+          const outside = await row.evaluate((el) => {
+            const ring = 3;
+            let clip = el.parentElement;
+            while (clip && getComputedStyle(clip).overflowY === 'visible') {
+              clip = clip.parentElement;
+            }
+            const r = el.getBoundingClientRect();
+            const c = clip!.getBoundingClientRect();
+            const left = c.left + clip!.clientLeft;
+            const top = c.top + clip!.clientTop;
+            return {
+              left: left - (r.left - ring),
+              top: top - (r.top - ring),
+              bottom: r.bottom + ring - (top + clip!.clientHeight),
+            };
+          });
+          expect(outside.left, 'ring cut on the left').toBeLessThanOrEqual(0.5);
+          expect(outside.top, 'ring cut at the top').toBeLessThanOrEqual(0.5);
+          expect(outside.bottom, 'ring cut at the bottom').toBeLessThanOrEqual(
+            0.5,
+          );
+        }
+      });
     });
   });
 });
