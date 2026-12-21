@@ -1,6 +1,5 @@
 import { expect, type Page } from './fixtures';
-import { isE2EData, readPrice } from './helpers';
-import { apiGet } from './api-call';
+import { isE2EData, listedQuotes, readPrice } from './helpers';
 
 /** What more than one portal-*.spec.ts file reads the portal with. */
 
@@ -13,14 +12,10 @@ export const PAGE_TIMEOUT = 20000;
 export async function fetchListedQuotes(
   page: Page,
 ): Promise<{ id: string; status: string }[]> {
-  // Every tab at once; the account holds fewer than Geins' 100 a read.
-  const response = await apiGet(page.request, '/api/quotes?take=100');
-  expect(response.ok(), '/api/quotes did not answer 200').toBe(true);
-  return (
-    (await response.json()) as {
-      quotes: { id: string; status: string; name?: string }[];
-    }
-  ).quotes.filter((quote) => !isE2EData(quote.name));
+  const quotes = await Array.fromAsync(
+    listedQuotes<{ id: string; status: string; name?: string }>(page),
+  );
+  return quotes.filter((quote) => !isE2EData(quote.name));
 }
 
 /** Ids of the account's pending quotations, in list order. */

@@ -1,5 +1,10 @@
 import { test, expect, type Page } from './fixtures';
-import { login, outOfScopeWithoutRep, repCredentials } from './helpers';
+import {
+  listedQuotes,
+  login,
+  outOfScopeWithoutRep,
+  repCredentials,
+} from './helpers';
 import { apiGet } from './api-call';
 import { PORTAL, loadedOn, workFor } from './sales-rep';
 import { QUOTE_LIST_PAGE_SIZE } from '../../shared/constants/quote';
@@ -32,12 +37,10 @@ async function quotationIn(
   status: string,
   orderable = false,
 ): Promise<string> {
-  const response = await apiGet(page.request, '/api/quotes?tab=all&take=100');
-  expect(response.ok(), '/api/quotes did not answer 200').toBe(true);
-  const { quotes } = (await response.json()) as {
-    quotes: Array<{ id: string; status: string }>;
-  };
-  for (const listed of quotes.filter((q) => q.status === status)) {
+  for await (const listed of listedQuotes<{ id: string; status: string }>(
+    page,
+  )) {
+    if (listed.status !== status) continue;
     if (!orderable) return listed.id;
     const read = await apiGet(page.request, `/api/quotes/${listed.id}`);
     if (!read.ok()) continue;

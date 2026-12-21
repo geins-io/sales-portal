@@ -6,6 +6,7 @@ import {
   outOfScope,
   routerPush,
   signedInState,
+  listedQuotes,
 } from './helpers';
 import { apiRoute, apiGet } from './api-call';
 
@@ -30,13 +31,10 @@ interface ListedQuote {
   status: string;
 }
 
-async function listQuotes(page: Page): Promise<ListedQuote[]> {
-  const response = await apiGet(
-    page.request,
-    '/api/quotes?tab=quotations&take=100',
+function listQuotes(page: Page): Promise<ListedQuote[]> {
+  return Array.fromAsync(
+    listedQuotes<ListedQuote>(page, { tab: 'quotations' }),
   );
-  expect(response.ok(), '/api/quotes did not answer 200').toBe(true);
-  return ((await response.json()) as { quotes: ListedQuote[] }).quotes;
 }
 
 type FullQuote = Record<string, unknown> & {

@@ -3,6 +3,7 @@ import { login, outOfScopeWithoutRep, repCredentials } from './helpers';
 import { apiGet } from './api-call';
 import { PORTAL, loadedOn, workFor } from './sales-rep';
 import { PAGE_TIMEOUT } from './portal-shared';
+import { ORDER_LIST_MAX_TAKE } from '../../shared/constants/order';
 
 /**
  * A rep working for a customer sees on the Orders tab only the orders they
@@ -36,6 +37,21 @@ async function readList(page: Page, query: string): Promise<OrderListRead> {
   return (await response.json()) as OrderListRead;
 }
 
+/** Every page of the list `query` reads, joined, with the list's total. */
+async function readAll(page: Page, query: string): Promise<OrderListRead> {
+  const orders: OrderListRead['orders'] = [];
+  for (let skip = 0; ; skip += ORDER_LIST_MAX_TAKE) {
+    const read = await readList(
+      page,
+      `${query}${query && '&'}skip=${skip}&take=${ORDER_LIST_MAX_TAKE}`,
+    );
+    orders.push(...read.orders);
+    if (read.orders.length === 0 || skip + read.orders.length >= read.total) {
+      return { orders, total: read.total };
+    }
+  }
+}
+
 const idsOf = (read: OrderListRead) => read.orders.map(({ id }) => id);
 
 test.describe('A rep working for a customer', () => {
@@ -54,12 +70,12 @@ test.describe('A rep working for a customer', () => {
 
     // Every row names the rep, but the order the buyer placed from the rep's
     // quotation, which names the buyer.
-    const all = await readList(page, 'skip=0&take=100');
+    const all = await readAll(page, '');
     expect(
       all.total,
       `the rep placed fewer than 3 orders for ${COMPANY}`,
     ).toBeGreaterThanOrEqual(3);
-    expect(all.orders).toHaveLength(Math.min(all.total, 100));
+    expect(all.orders).toHaveLength(all.total);
     const names = new Map(all.orders.map(({ id, placedBy }) => [id, placedBy]));
     expect(
       names.get(FROM_QUOTATION.id),
@@ -82,13 +98,13 @@ test.describe('A rep working for a customer', () => {
     expect(first.total).toBe(all.total);
 
     // "Only mine" is left out, not refused: the list is already their own.
-    const mine = await readList(page, 'mine=true&skip=0&take=100');
+    const mine = await readAll(page, 'mine=true');
     expect(idsOf(mine)).toEqual(idsOf(all));
 
     // A search for the newest order's number finds it, counted as it reads.
     const newest = all.orders[0]!;
     const number = String(newest.id);
-    const searched = await readList(page, `search=${number}&skip=0&take=100`);
+    const searched = await readAll(page, `search=${number}`);
     expect(idsOf(searched)).toContain(newest.id);
     expect(searched.total).toBe(searched.orders.length);
     expect(searched.total).toBeLessThan(all.total);

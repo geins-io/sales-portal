@@ -19,6 +19,10 @@ import {
 import { purchaseCandidates, type StockedCandidate } from './product-choice';
 import { signedOutSeesPrices } from './price-visibility';
 import { apiGet } from './api-call';
+import {
+  QUOTE_LIST_MAX_TAKE,
+  type QuoteListFilter,
+} from '../../shared/constants/quote';
 
 export { e2eCredentials, hasE2ECredentials, repCredentials, type TestRep };
 
@@ -1523,6 +1527,57 @@ export async function fetchQuote(
   return result;
 }
 
+type QuoteListScope = { tab?: QuoteListFilter };
+
+/** One full page of `/api/quotes` from `skip`, or null when it was not read. */
+async function quoteListPage<T>(
+  page: Page,
+  { tab }: QuoteListScope,
+  skip: number,
+): Promise<{ quotes: T[]; more: boolean } | null> {
+  const response = await apiGet(page.request, '/api/quotes', {
+    params: { ...(tab && { tab }), skip, take: QUOTE_LIST_MAX_TAKE },
+  });
+  if (!response.ok()) return null;
+  const { quotes = [], total = 0 } = (await response.json()) as {
+    quotes?: T[];
+    total?: number;
+  };
+  return { quotes, more: quotes.length > 0 && skip + quotes.length < total };
+}
+
+/**
+ * The quotations `/api/quotes` lists for the signed-in account, newest first,
+ * a full page at a time: a quotation past the first page is still reached, and
+ * a caller that stops early reads no further pages.
+ */
+export async function* listedQuotes<T extends { id: string }>(
+  page: Page,
+  scope: QuoteListScope = {},
+): AsyncGenerator<T> {
+  for (let skip = 0; ; skip += QUOTE_LIST_MAX_TAKE) {
+    const read = await quoteListPage<T>(page, scope, skip);
+    expect(read, '/api/quotes did not answer 200').not.toBeNull();
+    if (!read) return;
+    yield* read.quotes;
+    if (!read.more) return;
+  }
+}
+
+/** Every listed quotation, or null when a page could not be read: for clean-ups. */
+export async function readListedQuotes<T extends { id: string }>(
+  page: Page,
+  scope: QuoteListScope = {},
+): Promise<T[] | null> {
+  const all: T[] = [];
+  for (let skip = 0; ; skip += QUOTE_LIST_MAX_TAKE) {
+    const read = await quoteListPage<T>(page, scope, skip);
+    if (!read) return null;
+    all.push(...read.quotes);
+    if (!read.more) return all;
+  }
+}
+
 /**
  * The quotations the signed-in account can read, as the list endpoint sends
  * them, less those an e2e spec created for itself. The list carries a total per quotation but no lines, so it is the
@@ -1532,17 +1587,15 @@ export async function fetchQuoteList(
   page: Page,
   side: VatSide,
 ): Promise<ApiQuoteListItem[]> {
-  // Every tab at once; the account holds fewer than Geins' 100 a read.
-  const response = await apiGet(page.request, '/api/quotes?take=100');
-  expect(response.ok(), '/api/quotes did not answer 200').toBe(true);
-
-  const listed: {
-    id?: string;
-    name?: string;
-    status?: string;
-    total?: number;
-    totalExVat?: number;
-  }[] = (await response.json())?.quotes ?? [];
+  const listed = await Array.fromAsync(
+    listedQuotes<{
+      id: string;
+      name?: string;
+      status?: string;
+      total?: number;
+      totalExVat?: number;
+    }>(page),
+  );
   const quotes = listed
     .filter((quote) => !isE2EData(quote.name))
     .map((quote) => ({
