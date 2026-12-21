@@ -20,6 +20,13 @@ export default withMermaid(
     // Exclude VitePress config from being processed as content
     srcExclude: ['.vitepress/**/*'],
 
+    // The mermaid plugin pre-bundles mermaid's own dependencies by bare name, which
+    // pnpm does not expose at the root. Without mermaid itself pre-bundled, the dev
+    // server serves dayjs as raw CommonJS and every page loads blank.
+    vite: {
+      optimizeDeps: { include: ['mermaid'] },
+    },
+
     // Theme configuration
     themeConfig: {
       // Logo and site title
