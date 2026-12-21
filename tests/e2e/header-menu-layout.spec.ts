@@ -1,4 +1,10 @@
-import { test, expect, type Locator, type Page } from './fixtures';
+import {
+  test,
+  expect,
+  isVideoPlayerUrl,
+  type Locator,
+  type Page,
+} from './fixtures';
 import { noteOutOfScope, outOfScope, waitForHydration } from './helpers';
 import { apiGet } from './api-call';
 
@@ -898,5 +904,58 @@ test.describe('Header menu layout from the store settings', () => {
         }
       });
     });
+  });
+
+  test('an open menu keeps the page within the viewport when scrollbars take room', async ({
+    browserName,
+    playwright,
+  }, testInfo) => {
+    outOfScope(
+      browserName !== 'chromium',
+      'browser-engine',
+      'only Chromium can be given classic scrollbars, by dropping the --hide-scrollbars Playwright starts it with; WebKit on macOS draws overlay scrollbars, which take no room, and ::-webkit-scrollbar styles do not change its root scrollbar',
+    );
+    // Its own browser, so the classic scrollbars reach no other test.
+    const use = testInfo.project.use;
+    const browser = await playwright.chromium.launch({
+      ...use.launchOptions,
+      ignoreDefaultArgs: ['--hide-scrollbars'],
+    });
+    try {
+      const context = await browser.newContext({
+        baseURL: use.baseURL,
+        storageState: use.storageState,
+        ignoreHTTPSErrors: use.ignoreHTTPSErrors,
+        extraHTTPHeaders: use.extraHTTPHeaders,
+      });
+      await context.route(
+        (url) => isVideoPlayerUrl(url.href),
+        (route) => route.abort('blockedbyclient'),
+      );
+      const page = await context.newPage();
+      for (const width of [1024, 1280]) {
+        await page.setViewportSize({ width, height: 800 });
+        const { panel } = await openMenu(page);
+        await panel.evaluate((el) =>
+          Promise.all(
+            el.getAnimations({ subtree: true }).map((a) => a.finished),
+          ),
+        );
+        const sizes = await panel.evaluate((el) => ({
+          viewport: window.innerWidth,
+          page: document.documentElement.clientWidth,
+          scroll: document.documentElement.scrollWidth,
+          dropdown: el.getBoundingClientRect().width,
+        }));
+
+        expect(sizes.page, 'a classic scrollbar takes room').toBeLessThan(
+          sizes.viewport,
+        );
+        expect(sizes.scroll, `scrollWidth at ${width}px`).toBe(sizes.page);
+        expect(sizes.dropdown, `dropdown width at ${width}px`).toBe(sizes.page);
+      }
+    } finally {
+      await browser.close();
+    }
   });
 });
