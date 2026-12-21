@@ -122,6 +122,24 @@ describe('POST /api/user/change-password', () => {
     );
   });
 
+  it('sends a name with å, ä and ö as written', async () => {
+    mockPasswordChange.mockResolvedValue({ succeeded: true });
+    mockRequireAuth.mockResolvedValue({
+      authToken: tokenWith({ [NAME_CLAIM]: 'åsa.ärlig@företag.se' }),
+      refreshToken: 'test-refresh-token',
+    });
+
+    const handler = (
+      await import('../../../../server/api/user/change-password.post')
+    ).default;
+    await handler(mockEvent);
+
+    expect(mockPasswordChange).toHaveBeenCalledWith(
+      expect.objectContaining({ username: 'åsa.ärlig@företag.se' }),
+      'test-refresh-token',
+    );
+  });
+
   it.each([
     ['carries no name claim', tokenWith({ MemberId: '42' })],
     ['carries an empty name claim', tokenWith({ [NAME_CLAIM]: '' })],

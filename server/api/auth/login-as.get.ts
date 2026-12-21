@@ -1,4 +1,5 @@
 import { isSafeInternalPath } from '#shared/utils/redirect';
+import { decodeJwtPayload } from '../../utils/auth';
 import { settleSignInCart } from '../../utils/sign-in-cart';
 
 /**
@@ -58,13 +59,5 @@ export default defineEventHandler(async (event) => {
  * Does NOT verify the signature — Geins is the signer.
  */
 function decodeSpoofedBy(token: string): string | undefined {
-  try {
-    const base64Url = token.split('.')[1];
-    if (!base64Url) return undefined;
-    const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-    const payload = JSON.parse(atob(base64));
-    return payload.SpoofedBy as string | undefined;
-  } catch {
-    return undefined;
-  }
+  return decodeJwtPayload(token)?.SpoofedBy as string | undefined;
 }

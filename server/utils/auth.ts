@@ -327,10 +327,11 @@ export function decodeJwtPayload(
   token: string,
 ): Record<string, unknown> | null {
   try {
-    const base64Url = token.split('.')[1];
-    if (!base64Url) return null;
-    const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-    return JSON.parse(atob(base64));
+    const part = token.split('.')[1];
+    if (!part) return null;
+    // Claims are UTF-8; atob would read each byte of å, ä, ö as a character.
+    // base64url decoding also accepts standard base64 with padding.
+    return JSON.parse(Buffer.from(part, 'base64url').toString('utf8'));
   } catch {
     return null;
   }

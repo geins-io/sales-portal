@@ -116,9 +116,9 @@ const handler = async (...args: unknown[]) => {
 
 /** Build a fake JWT with the given payload. */
 function fakeJwt(payload: Record<string, unknown>): string {
-  const header = btoa(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
-  const body = btoa(JSON.stringify(payload));
-  return `${header}.${body}.fake-sig`;
+  const part = (value: object) =>
+    Buffer.from(JSON.stringify(value)).toString('base64url');
+  return `${part({ alg: 'HS256', typ: 'JWT' })}.${part(payload)}.fake-sig`;
 }
 
 let mockEvent = { context: {} } as import('h3').H3Event;
@@ -735,6 +735,24 @@ describe('GET /api/auth/me', () => {
     });
     expect(mockOptionalAuth).not.toHaveBeenCalled();
     expect(mockGetUser).not.toHaveBeenCalled();
+  });
+
+  it('answers a name with å, ä and ö as written', async () => {
+    mockGetSpoofedByCookie.mockReturnValue('admin@example.com');
+    mockGetAuthCookies.mockReturnValue({
+      authToken: fakeJwt({
+        'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name':
+          'åsa.ärlig@företag.se',
+        SpoofedBy: 'admin@example.com',
+      }),
+      refreshToken: undefined,
+    });
+
+    const result = await handler(mockEvent);
+
+    expect(result).toMatchObject({
+      user: { username: 'åsa.ärlig@företag.se' },
+    });
   });
 
   it('returns null user in impersonation mode when the JWT is malformed', async () => {
