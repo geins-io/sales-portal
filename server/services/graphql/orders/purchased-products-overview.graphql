@@ -13,12 +13,6 @@ query getCompanyOrdersForPurchasedProductsOverview(
       items {
         skuId
         quantity
-        unitPrice {
-          sellingPriceExVat
-          sellingPriceExVatFormatted
-          sellingPriceIncVat
-          sellingPriceIncVatFormatted
-        }
         product {
           # For the catalogue lookup and the configurator seam only; neither
           # reaches the response.
