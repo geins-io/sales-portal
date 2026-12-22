@@ -138,6 +138,23 @@ describe('nuxt-security configuration', () => {
     it('allows self for worker-src', () => {
       expect(csp['worker-src']).toEqual(["'self'"]);
     });
+
+    // Without these two, Replay starts its worker from a blob: URL, which
+    // worker-src refuses.
+    it('serves the Sentry Replay worker instead of bundling it', () => {
+      expect(nuxtConfig.sentry).toMatchObject({
+        bundleSizeOptimizations: { excludeReplayWorker: true },
+      });
+      expect(nuxtConfig.vite).toMatchObject({
+        resolve: {
+          alias: {
+            '#sentry-replay-worker': expect.stringMatching(
+              /worker-bundler\.js\?url$/,
+            ),
+          },
+        },
+      });
+    });
   });
 
   describe('other security headers', () => {

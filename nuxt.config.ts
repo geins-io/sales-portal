@@ -3,6 +3,7 @@ import type { Environment } from './shared/types/common';
 import type { NuxtPage } from 'nuxt/schema';
 import { outlineRoundedSubset, readIconSet } from './config/icon-collections';
 import { NOINDEX_ROUTE_RULES } from './config/noindex-routes';
+import { resolveSentryReplayWorker } from './config/sentry-replay-worker';
 import {
   RESOLVE_URL_CACHE_BASE,
   resolveUrlCacheMount,
@@ -229,6 +230,9 @@ export default defineNuxtConfig({
     // Dockerfile CMD, which breaks the moment anyone changes how the container
     // starts; this keeps it in the build.
     autoInjectServerSentry: 'top-level-import',
+    // Replay's inlined worker starts from a `blob:` URL, which `worker-src`
+    // refuses. sentry.client.config.ts passes a served one instead.
+    bundleSizeOptimizations: { excludeReplayWorker: true },
   },
 
   // Enable client-side source maps for better error stack traces
@@ -501,6 +505,13 @@ export default defineNuxtConfig({
 
   // Vite configuration
   vite: {
+    resolve: {
+      alias: {
+        // `?url` emits the file under /_nuxt/ and imports its URL. A Vite alias
+        // because Nuxt's own would put the query into the generated tsconfig.
+        '#sentry-replay-worker': `${resolveSentryReplayWorker()}?url`,
+      },
+    },
     plugins: [
       // Vite writes preloaded CSS names into a chunk after its hash is final,
       // so a renamed stylesheet could change a chunk without renaming it and
