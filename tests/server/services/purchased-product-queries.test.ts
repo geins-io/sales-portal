@@ -37,7 +37,7 @@ describe('the purchased-product documents', () => {
     expect(
       companyOrdersSelection('orders/purchased-products-overview.graphql'),
     ).toBe(
-      'createdAt cart { items { skuId quantity unitPrice { sellingPriceExVat sellingPriceExVatFormatted sellingPriceIncVat sellingPriceIncVatFormatted } product { productId type articleNumber name } } }',
+      'createdAt cart { items { skuId quantity product { productId type articleNumber name } } }',
     );
   });
 
