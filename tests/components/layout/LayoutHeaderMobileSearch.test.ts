@@ -34,6 +34,21 @@ describe('LayoutHeaderMobileSearch', () => {
     ).toBe(false);
   });
 
+  // The server writes <body> slots in render order, and the menu waits for its
+  // fetch; the client claims them in DOM order. A slot rendered here while
+  // closed would therefore hydrate against one of the menu's.
+  it('renders no teleport until the overlay opens', async () => {
+    const store = useAppStore();
+    const wrapper = mountComponent(LayoutHeaderMobileSearch, {
+      global: { stubs },
+    });
+    expect(wrapper.find('teleport-stub').exists()).toBe(false);
+
+    store.setMobileSearchOpen(true);
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('teleport-stub').attributes('to')).toBe('body');
+  });
+
   it('renders the search panel, backdrop and SearchBar when open', async () => {
     const store = useAppStore();
     const wrapper = mountComponent(LayoutHeaderMobileSearch, {

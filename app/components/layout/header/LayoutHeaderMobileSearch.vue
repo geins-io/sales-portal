@@ -42,10 +42,11 @@ watch(
 <template>
   <div class="lg:hidden">
     <!-- Dark backdrop over the page content. Teleported to <body> so it sits
-         beneath the sticky header (z-50) while covering everything below it. -->
-    <Teleport to="body">
+         beneath the sticky header (z-50) while covering everything below it.
+         The v-if sits on the Teleport: rendered on the server, it hydrates
+         against the slot of one of the menu's teleports. -->
+    <Teleport v-if="appStore.mobileSearchOpen" to="body">
       <div
-        v-if="appStore.mobileSearchOpen"
         data-testid="mobile-search-backdrop"
         class="fixed inset-0 z-40 bg-black/50"
         @click="close"
