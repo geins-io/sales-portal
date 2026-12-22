@@ -72,7 +72,6 @@ useHead({
 });
 
 useSeoMeta({
-  robots: 'noindex,follow',
   ogUrl: () => toAbsoluteUrl(searchUrl.value, siteConfig.url),
 });
 
