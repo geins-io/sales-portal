@@ -49,11 +49,7 @@ GET /api/config
 
 The response excludes server-only fields (`apiKey`, `channelSettings`, `overrides`, `themeHash`, `createdAt`, `updatedAt`). `tenantId` is the Geins account name; the locale and market fields are derived from `channelSettings` and keep their public names.
 
-**Caching:**
-
-- SWR (stale-while-revalidate) enabled
-- 1-hour max age
-- Host-aware cache keys
+**Caching:** none. The route maps the config the tenant plugin already put on the request, so a changed config shows on the next request.
 
 ## Health API
 

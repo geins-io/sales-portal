@@ -385,21 +385,21 @@ server) and by the auth and guest middleware, which await the same promise later
 
 ### Caching / SWR
 
-Use `defineCachedEventHandler` with stale-while-revalidate for expensive lookups:
+Use `defineCachedFunction` with stale-while-revalidate for expensive lookups:
 
 ```typescript
-// server/api/config.get.ts
-export default defineCachedEventHandler(
-  async (event) => {
-    const { hostname } = event.context.tenant;
-    // ... fetch tenant config
-    return publicConfig;
+// server/utils/channel-markets.ts
+export const getChannelMarkets = defineCachedFunction(
+  async (event: H3Event) => {
+    // ... read the channel from Geins
+    return markets;
   },
   {
-    getKey: (event) => tenantConfigKey(event.context.tenant.hostname),
+    name: CHANNEL_MARKETS_CACHE_NAME,
+    // Tenant-aware. Hex: Nitro stores the key unescaped, and a colon becomes a storage level
+    getKey: (event) => marketsResponseCacheKey(storefrontCacheKey(event)),
     swr: true, // Serve stale while revalidating
     maxAge: 60 * 60, // 1-hour cache
-    varies: ['host', 'x-forwarded-host'], // Tenant-aware cache keys
   },
 );
 ```

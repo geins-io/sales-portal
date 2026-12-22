@@ -251,22 +251,14 @@ export function storefrontKey(
   return config?.hostname || requestHostname;
 }
 
-/**
- * The `/api/config` response-cache key for a storefront. Hex, because Nitro
- * strips every non-word character from a handler key: `shop1:2|se` and
- * `shop:12|se` would otherwise both be stored as `shop12se`.
- */
-export function configResponseCacheKey(storefront: string): string {
-  return Buffer.from(tenantConfigKey(storefront)).toString('hex');
-}
-
-/** The `/api/markets` handler-cache name; the config webhook clears it too. */
-export const MARKETS_CACHE_NAME = 'markets';
-
 /** The `getChannelMarkets` function-cache name; the config webhook clears it too. */
 export const CHANNEL_MARKETS_CACHE_NAME = 'channel-markets';
 
-/** The `/api/markets` response-cache key for a storefront. Hex, as above. */
+/**
+ * The `getChannelMarkets` cache key for a storefront. Nitro stores a cached
+ * function's key unescaped, and a colon in it becomes a storage level: hex
+ * keeps the storefront key one flat, safe segment.
+ */
 export function marketsResponseCacheKey(storefront: string): string {
   return Buffer.from(storefront).toString('hex');
 }

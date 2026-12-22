@@ -371,9 +371,9 @@ describe('processConfigRefresh', () => {
     );
     // Should remove config under tenantId
     expect(kvRemoveItem).toHaveBeenCalledWith('tenant:config:alpha');
-    expect(cacheRemoveItem).toHaveBeenCalledWith(
-      `nitro/handlers:_:${hex('tenant:config:alpha')}.json`,
-    );
+    expect(cacheRemoveItem.mock.calls).toEqual([
+      [`nitro/functions:channel-markets:${hex('alpha')}.json`],
+    ]);
     expect(kvSetItem).toHaveBeenCalledWith(
       `webhook:processed:${webhookId}`,
       true,
@@ -403,12 +403,12 @@ describe('processConfigRefresh', () => {
 
     expect(kvRemoveItem).toHaveBeenCalledWith(`tenant:id:${hostname}`);
     expect(kvRemoveItem).toHaveBeenCalledWith(`tenant:config:${hostname}`);
-    expect(cacheRemoveItem).toHaveBeenCalledWith(
-      `nitro/handlers:_:${hex(`tenant:config:${hostname}`)}.json`,
-    );
+    expect(cacheRemoveItem.mock.calls).toEqual([
+      [`nitro/functions:channel-markets:${hex(hostname)}.json`],
+    ]);
   });
 
-  it('removes the Nitro handler cache with the correct escaped key format', async () => {
+  it('removes the Nitro function cache entry with the correct key format', async () => {
     const hostname = 'beta.sales-portal.geins.dev';
     const body = JSON.stringify({ hostname });
     const sig = signStripe(body, 'test-secret');
@@ -436,12 +436,11 @@ describe('processConfigRefresh', () => {
 
     await processConfigRefresh(request, kv, cache);
 
-    // Nitro 2.x stores defineCachedEventHandler entries as:
-    //   nitro/handlers:_:{escapeKey(getKey())}.json
-    // getKey is the hex of configKey, which escapeKey leaves unchanged.
-    // configKey = "tenant:config:beta" → hex below
+    // Nitro 2.x stores defineCachedFunction entries as:
+    //   nitro/functions:{name}:{getKey()}.json
+    // getKey is the hex of the storefront key: "beta" → hex below
     expect(cacheRemoveItem).toHaveBeenCalledWith(
-      'nitro/handlers:_:74656e616e743a636f6e6669673a62657461.json',
+      'nitro/functions:channel-markets:62657461.json',
     );
   });
 

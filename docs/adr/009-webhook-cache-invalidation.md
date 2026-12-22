@@ -2,7 +2,7 @@
 title: Webhook-based config cache invalidation
 status: accepted
 created: 2026-02-16
-updated: 2026-09-25
+updated: 2026-12-22
 tags: [caching, webhooks, security]
 ---
 
@@ -10,12 +10,12 @@ tags: [caching, webhooks, security]
 
 ## Context
 
-Tenant configuration is cached in two layers:
+Tenant configuration is cached in KV storage, as `tenant:id:<hostname>` and
+`tenant:config:<storefront key>` entries. `/api/config` maps it from the request on every call and
+has no cache of its own. The storefront's channel markets, which `/api/markets` answers from, are
+cached beside it in Nitro's function cache (`getChannelMarkets`, SWR with 1-hour TTL).
 
-1. **KV storage** — `tenant:id:<hostname>` and `tenant:config:<storefront key>` entries
-2. **Nitro handler cache** — SWR with 1-hour TTL on `/api/config`
-
-When a merchant updates store settings in Geins Studio, stale config can persist for up to an hour. We need a way for Studio to notify us so we can bust the cache immediately.
+When a merchant updates store settings in Geins Studio, the stored config stays stale until something removes it. We need a way for Studio to notify us so we can bust the cache immediately.
 
 ### Security constraints
 
@@ -71,27 +71,29 @@ On a valid webhook, we invalidate:
 
 1. KV storage: `tenant:id:<hostname>` for every hostname the config claims, plus
    `tenant:config:<storefront key>`
-2. Nitro handler cache for `/api/config` and `/api/markets`
+2. Nitro function cache: the storefront's channel markets
 3. In-process: Geins SDK instances (`clearSdkCache`) and the negative tenant cache
-   (`clearNegativeCache`) — note this clears only the hostname in the payload, not the aliases
-   step 1 covers, so a negatively-cached alias survives its 5-minute TTL
+   (`clearNegativeCache`) for every hostname step 1 covers
 
 The CMS LRUs and `/api/resolve-url` are left to their own short TTLs.
 
 The Nitro key is derived in `server/utils/webhook-handler.ts` from a Nitro internal
-(`nitro/handlers:_:<configResponseCacheKey>.json`, the hex of the config key, which Nitro's
-non-word stripping leaves unchanged), and so is the `/api/markets` key
-(`nitro/handlers:markets:<hex storefront key>.json`, from `marketsResponseCacheKey`), so a Nitro
-major upgrade should re-verify both — a mismatch fails silently and serves stale settings for up
-to the one-hour TTL.
+(`nitro/functions:channel-markets:<hex storefront key>.json`, from `marketsResponseCacheKey`).
+Nitro stores a cached function's key unescaped and a colon in it becomes a storage level, so hex
+keeps the storefront key one flat segment. A Nitro major upgrade should re-verify the format — a
+mismatch fails silently and serves stale markets for up to the one-hour TTL, plus the one request
+that triggers the refresh.
 
 **Amended 2026-09-25:** the storefront key replaced `tenantId` in every key above. The merchant
 API answers the Geins account name as `tenantId` for every channel of an account, so two channels
-shared one KV entry, one `/api/config` entry and one SDK instance, and a webhook for one cleared
-the other. The key is now `{accountName}:{channel}|{tld}` (`storefrontKey()` in
-`server/utils/tenant.ts`), falling back to the hostname when account or channel is empty. The
-`/api/config` handler key is hex-encoded because Nitro strips non-word characters, which would
-otherwise store `shop1:2|se` and `shop:12|se` as one entry.
+shared one KV entry and one SDK instance, and a webhook for one cleared the other. The key is now
+`{accountName}:{channel}|{tld}` (`storefrontKey()` in `server/utils/tenant.ts`), falling back to
+the hostname when account or channel is empty.
+
+**Amended 2026-12-22:** the Nitro handler caches on `/api/config` and `/api/markets` are removed.
+Both only reshaped data that was already on the request or cached one step down, so they saved no
+work, while `/api/config` kept a second copy that could lag the stored config by an hour and
+stored one entry per `?preview=1` request that nothing removed.
 
 ### Payload contract
 
@@ -114,7 +116,7 @@ Body:
 
 **Positive:**
 
-- Config updates propagate immediately instead of waiting up to 1 hour
+- Config updates propagate immediately
 - Signing secret is never exposed in code or API responses
 - Stripe-style signed timestamp binds the timestamp cryptographically to the payload
 - Delivery ID dedup prevents duplicate processing from retries
