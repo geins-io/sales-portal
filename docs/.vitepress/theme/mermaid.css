@@ -12,3 +12,8 @@
   line-height: inherit;
   margin: 0;
 }
+
+/* The renderer draws inside the fence's code block; drop that block's box. */
+.vp-doc div.language-mermaid {
+  background-color: transparent;
+}
