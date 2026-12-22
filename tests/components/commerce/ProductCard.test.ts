@@ -984,6 +984,58 @@ describe('ProductCard', () => {
         expect(wrapper.find('[data-testid="price"]').text()).toBe('3 200 kr');
       });
 
+      // Portal favourites passes the brief shape in both views.
+      describe('on the brief card shape in the list variant', () => {
+        it.each([true, false])(
+          'shows the price, configurable: %s',
+          (isConfigurable) => {
+            const wrapper = mountComponent(ProductCard, {
+              props: { product: brief(isConfigurable), variant: 'list' },
+              global: { stubs },
+            });
+            expect(wrapper.find('[data-testid="price"]').text()).toBe(
+              '3 200 kr',
+            );
+          },
+        );
+
+        it('shows a sale price beside the struck-through price', () => {
+          const wrapper = mountComponent(ProductCard, {
+            props: {
+              product: { ...brief(false), salePrice: '2 400 kr' },
+              variant: 'list',
+            },
+            global: { stubs },
+          });
+          expect(wrapper.find('[data-testid="sale-price"]').text()).toBe(
+            '2 400 kr',
+          );
+          expect(wrapper.find('[data-testid="original-price"]').text()).toBe(
+            '3 200 kr',
+          );
+        });
+
+        // Below md the row is `justify-between`: without a left child the
+        // configure button would move to the left edge.
+        it.each([false, true])(
+          'keeps the left slot of the row, prices hidden: %s',
+          (hidden) => {
+            if (hidden) hidePrices();
+            const wrapper = mountComponent(ProductCard, {
+              props: { product: brief(true), variant: 'list' },
+              global: { stubs },
+            });
+            const row = wrapper.find('.justify-between');
+            const buttons = wrapper
+              .find('[data-testid="configure-product-link"]')
+              .element.closest('.shrink-0.items-center');
+            expect(row.element.children).toHaveLength(2);
+            expect(row.element.lastElementChild).toBe(buttons);
+            expect(wrapper.text().includes('3 200 kr')).toBe(!hidden);
+          },
+        );
+      });
+
       it('shows no price on the brief card shape when prices are hidden', () => {
         hidePrices();
         const wrapper = mountComponent(ProductCard, {
