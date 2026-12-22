@@ -15,7 +15,7 @@ Tenant configuration is cached in KV storage, as `tenant:id:<hostname>` and
 has no cache of its own. The storefront's channel markets, which `/api/markets` answers from, are
 cached beside it in Nitro's function cache (`getChannelMarkets`, SWR with 1-hour TTL).
 
-When a merchant updates store settings in Geins Studio, the stored config stays stale until something removes it. We need a way for Studio to notify us so we can bust the cache immediately.
+When a merchant updates store settings in Geins Studio, the stored config stays stale until something renews it. We need a way for Studio to notify us so the new settings show immediately.
 
 ### Security constraints
 
@@ -65,19 +65,36 @@ This is a fallback, not a posture. Set `NUXT_WEBHOOK_SECRET` as soon as the env 
 
 Requests older than 5 minutes are rejected. This prevents replay attacks with captured valid signatures.
 
-### Cache busting
+### Refresh, not delete
 
-On a valid webhook, we invalidate:
+On a valid webhook we fetch the store's settings from the merchant API and store them, and answer
+200 once that is done: Studio waits for the answer inside its save. The stored config is never
+deleted first, so a merchant API that is down or answers something unreadable leaves the store
+running on what it had.
 
-1. KV storage: `tenant:id:<hostname>` for every hostname the config claims, plus
-   `tenant:config:<storefront key>`
-2. Nitro function cache: the storefront's channel markets
-3. In-process: Geins SDK instances (`clearSdkCache`) and the negative tenant cache
-   (`clearNegativeCache`) for every hostname step 1 covers
+- A hostname the merchant API does not know may be an alias taken off the store, so the store's
+  other hostnames are asked too. The config is removed only when every one of them is unknown.
+- What the receiving instance built from the config is cleared whether or not the answer changed:
+  the Geins SDK instance (`clearSdkCache`), the storefront's channel markets in Nitro's function
+  cache, and the negative tenant cache for the store's hostnames. Other instances sharing the `kv`
+  clear theirs when they read a changed answer.
+- A hostname with no stored config is not fetched; only the clearing runs.
+
+### Age
+
+Studio does not always send the webhook. A stored config older than 5 minutes is therefore still
+used, and refreshed once that response is sent, so the page that finds it old does not mix old and
+new settings. At most once a minute per storefront. This refresh never removes a config, and clears
+the items above only when the answer changed.
+
+`tenant:config:<storefront key>` holds `{ answer, fetchedAt }`: the merchant API's JSON as received
+and when it was asked for. Each instance builds its `TenantConfig` from it once per answer and
+keeps it in memory. An answer asked for before the stored one is ignored, so an age refresh that
+was under way during a save cannot undo the webhook's.
 
 The CMS LRUs and `/api/resolve-url` are left to their own short TTLs.
 
-The Nitro key is derived in `server/utils/webhook-handler.ts` from a Nitro internal
+The Nitro key is derived in `server/utils/tenant.ts` from a Nitro internal
 (`nitro/functions:channel-markets:<hex storefront key>.json`, from `marketsResponseCacheKey`).
 Nitro stores a cached function's key unescaped and a colon in it becomes a storage level, so hex
 keeps the storefront key one flat segment. A Nitro major upgrade should re-verify the format — a
@@ -94,6 +111,11 @@ the hostname when account or channel is empty.
 Both only reshaped data that was already on the request or cached one step down, so they saved no
 work, while `/api/config` kept a second copy that could lag the stored config by an hour and
 stored one entry per `?preview=1` request that nothing removed.
+
+**Amended 2026-12-22 (refresh):** the webhook refreshes the stored config instead of deleting it,
+and a stored config has an age. Deleting it made the store depend on the merchant API answering the
+next request: 503 while it was down, and 404 for 5 minutes after an unreadable answer. A lost
+webhook left old settings until the next deploy.
 
 ### Payload contract
 
