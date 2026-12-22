@@ -36,6 +36,10 @@ The alternative (manual `<script type="application/ld+json">` injection, custom 
 
 A Nitro middleware (`server/middleware/seo-config.ts`) calls `updateSiteConfig(event)` to override the static `nuxt.config.ts` site config with per-tenant values on every request. It was a `site-config:init` hook until nuxt-site-config v5 moved that hook into a request hook that runs before the tenant is resolved. This sets `url`, `name`, `description`, `defaultLocale`, and `indexable` from the tenant's config.
 
+### The sitemap is complete or clearly failed
+
+`/sitemap.xml` lists only the addresses of our own source, `/api/__sitemap__/urls`. The source keeps one list per storefront for 10 minutes (`server/services/sitemap.ts`), and the first request after that waits for a new one. When a Geins read fails, the last complete list is served for up to 24 hours. A read that takes over 20 seconds is answered from that list too, and finishes in the background for the next request; with no list kept, the request waits for the read. When a read fails with no list to serve, `/sitemap.xml` answers 503 with `no-store`, never a partial list. The module's own caches are off: they are chained, and each serves its old copy first, which showed a new category three visits late.
+
 ### Analytics separation via @nuxt/scripts
 
 Analytics (GA/GTM) is handled by `@nuxt/scripts` registry composables (`useScriptGoogleAnalytics`, `useScriptGoogleTagManager`) rather than direct `<script>` injection. This provides privacy-aware loading with consent management hooks and performance optimization via deferred loading. A client-only plugin (`tenant-analytics.ts`) gated by the `NUXT_PUBLIC_FEATURES_ANALYTICS` feature flag loads scripts based on tenant config.

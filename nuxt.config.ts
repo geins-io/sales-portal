@@ -2,6 +2,7 @@
 import type { Environment } from './shared/types/common';
 import type { NuxtPage } from 'nuxt/schema';
 import { outlineRoundedSubset, readIconSet } from './config/icon-collections';
+import { NOINDEX_ROUTE_RULES } from './config/noindex-routes';
 import {
   RESOLVE_URL_CACHE_BASE,
   resolveUrlCacheMount,
@@ -195,7 +196,12 @@ export default defineNuxtConfig({
   sitemap: {
     enabled: true,
     sources: ['/api/__sitemap__/urls'],
+    // The app's own pages: account, cart, portal and the like.
+    excludeAppSources: true,
+    // The source keeps the list (server/services/sitemap.ts).
+    cacheMaxAgeSeconds: 0,
   },
+  routeRules: NOINDEX_ROUTE_RULES,
   schemaOrg: { enabled: true },
   // A page without its own title would otherwise be named after its last
   // route segment ("Sv" on /se/sv/), which schema.org's WebPage now picks up.

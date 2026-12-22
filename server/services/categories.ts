@@ -39,6 +39,50 @@ export function resolveTenantCacheKey(event: H3Event): string {
   return tenantConfigKey(storefrontCacheKey(event));
 }
 
+/** Geins answered, and the language has no tree in that market. */
+export class EmptyCategoryTreeError extends Error {
+  constructor() {
+    super('Category tree unavailable');
+    this.name = 'EmptyCategoryTreeError';
+  }
+}
+
+/**
+ * The tree straight from Geins. Only the sitemap reads it uncached: it keeps a
+ * list of its own, and this cache's old copy would make that list late.
+ */
+export async function readCategoryTree(
+  event: H3Event,
+  vars: ChannelVariables,
+): Promise<CategoryNode[]> {
+  const sdk = await getTenantSDK(event);
+
+  const result = await wrapServiceCall(
+    () =>
+      sdk.core.graphql.query({
+        queryAsString: loadQuery('categories/category-tree.graphql'),
+        variables: { ...vars },
+      }),
+    'categories',
+  ).then(unwrapGraphQL);
+
+  // No language fallback here: the sitemap shares this read, and retrying
+  // into the default language made one merchant's sitemap advertise 80
+  // Swedish-alias URLs under its fi and nb prefixes. The breadcrumb falls
+  // back in `resolveEntityAncestors` instead.
+  //
+  // Thrown, not returned: Nitro caches a returned value, so one empty
+  // response would erase every breadcrumb on the tenant for the whole
+  // window — cluster-wide once Redis is attached. The SDK throws on every
+  // GraphQL error, so null means none.
+  if (result === null || (Array.isArray(result) && result.length === 0)) {
+    throw new EmptyCategoryTreeError();
+  }
+  if (!Array.isArray(result)) throw new Error('Category tree unavailable');
+
+  return result as CategoryNode[];
+}
+
 /**
  * The tenant's whole category tree for one language and market, flat.
  *
@@ -61,36 +105,11 @@ export function resolveTenantCacheKey(event: H3Event): string {
  * key refreshed normally.)
  */
 const fetchCategoryTree = defineCachedFunction(
-  async (
+  (
     _tenantKey: string,
     vars: ChannelVariables,
     event: H3Event,
-  ): Promise<CategoryNode[]> => {
-    const sdk = await getTenantSDK(event);
-
-    const result = await wrapServiceCall(
-      () =>
-        sdk.core.graphql.query({
-          queryAsString: loadQuery('categories/category-tree.graphql'),
-          variables: { ...vars },
-        }),
-      'categories',
-    ).then(unwrapGraphQL);
-
-    // No language fallback here: the sitemap shares this fetcher, and retrying
-    // into the default language made one merchant's sitemap advertise 80
-    // Swedish-alias URLs under its fi and nb prefixes. The breadcrumb falls
-    // back in `resolveEntityAncestors` instead.
-    //
-    // Thrown, not returned: Nitro caches a returned value, so one empty
-    // response would erase every breadcrumb on the tenant for the whole
-    // window — cluster-wide once Redis is attached.
-    if (!Array.isArray(result) || result.length === 0) {
-      throw new Error('Category tree unavailable');
-    }
-
-    return result as CategoryNode[];
-  },
+  ): Promise<CategoryNode[]> => readCategoryTree(event, vars),
   {
     name: 'category-tree',
     base: 'cache',
@@ -101,10 +120,7 @@ const fetchCategoryTree = defineCachedFunction(
   },
 );
 
-/**
- * The request's language and market, or an explicit channel context — the
- * sitemap iterates every market × locale and cannot use the request's.
- */
+/** The request's language and market, or an explicit channel context. */
 export async function getCategoryTree(
   event: H3Event,
   vars?: ChannelVariables,
