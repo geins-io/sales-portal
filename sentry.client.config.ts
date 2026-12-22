@@ -13,6 +13,7 @@
  * @see https://docs.sentry.io/platforms/javascript/guides/nuxt/
  */
 import * as Sentry from '@sentry/nuxt';
+import replayWorkerUrl from '#sentry-replay-worker';
 
 const config = useRuntimeConfig();
 // Client-side DSN is optional and must be explicitly set via NUXT_PUBLIC_SENTRY_DSN.
@@ -51,6 +52,7 @@ if (dsn) {
         // GDPR: mask text and block media in session replays
         maskAllText: true,
         blockAllMedia: true,
+        workerUrl: replayWorkerUrl,
       }),
     ],
 
@@ -61,10 +63,10 @@ if (dsn) {
     tracesSampleRate: isProduction ? 0.1 : 1.0,
 
     // Session Replay configuration
-    // Capture Replay for 10% of all sessions in production
-    // plus for 100% of sessions with an error
+    // Only sessions with an error: ordinary ones used up the replay quota, so
+    // errors later in the billing period had no replay.
     // https://docs.sentry.io/platforms/javascript/session-replay/configuration/#general-integration-configuration
-    replaysSessionSampleRate: isProduction ? 0.1 : 0,
+    replaysSessionSampleRate: 0,
     replaysOnErrorSampleRate: 1.0,
 
     // Enable debug mode only when actively debugging Sentry issues
