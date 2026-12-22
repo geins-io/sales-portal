@@ -1,10 +1,11 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ref, computed } from 'vue';
 import type { ComputedRef } from 'vue';
 
 // The locale ref is shared across all mocks so tests can flip it after plugin
 // setup to simulate the post-middleware locale assignment on SSR.
 const i18nLocale = ref('sv');
+const currentRoute = ref({ path: '/se/sv/' });
 
 // Locale objects mirror nuxt.config i18n: short URL codes mapped to BCP-47
 // `language` tags. The plugin reads `language` off these to render <html lang>.
@@ -204,6 +205,7 @@ async function runSetup(overrideLocale?: string) {
       locale: i18nLocale,
       locales: i18nLocales,
     },
+    $router: { currentRoute },
   };
 
   if (capturedSetup) {
@@ -649,6 +651,38 @@ describe('tenant-seo plugin / seo and contact fields', () => {
     it('renders the configured robots value as the robots meta', async () => {
       await withSeo({ robots: 'noindex, nofollow' });
       expect(metaNamed('robots')?.content).toBe('noindex, nofollow');
+    });
+
+    describe('on a noindex page', () => {
+      afterEach(() => {
+        currentRoute.value = { path: '/se/sv/' };
+      });
+
+      it.each([
+        ['/se/sv/login', 'index, follow', 'noindex, nofollow'],
+        ['/dk-eur/en/portal/orders', 'index, follow', 'noindex, nofollow'],
+        ['/se/sv/s/epoxy', 'index, follow', 'noindex, follow'],
+        ['/se/sv/search', 'index, follow', 'noindex, follow'],
+        ['/se/sv/s/epoxy', 'index, nofollow', 'noindex, nofollow'],
+        [
+          '/se/sv/login',
+          'Index , NoFollow,noarchive',
+          'noindex, nofollow, noarchive',
+        ],
+        ['/se/sv/login', '', 'noindex, nofollow'],
+        ['/se/sv/login', undefined, 'noindex, nofollow'],
+      ])('on %s the store value %s becomes %s', async (path, robots, meta) => {
+        currentRoute.value = { path };
+        await withSeo({ robots });
+        expect(metaNamed('robots')?.content).toBe(meta);
+      });
+
+      it('follows the route: the store value is back on other pages', async () => {
+        currentRoute.value = { path: '/se/sv/login' };
+        await withSeo({ robots: 'index, nofollow' });
+        currentRoute.value = { path: '/se/sv/c/login' };
+        expect(metaNamed('robots')?.content).toBe('index, nofollow');
+      });
     });
   });
 

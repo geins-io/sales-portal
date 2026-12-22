@@ -9,6 +9,7 @@
 import { computed } from 'vue';
 import type { Composer } from 'vue-i18n';
 import { findTenantBcp47 } from '~/utils/locale-bcp47';
+import { robotsMetaFor } from '#shared/utils/noindex-pages';
 import { resolveDefaultTitle } from '#shared/utils/seo-title';
 
 export default defineNuxtPlugin({
@@ -60,8 +61,12 @@ export default defineNuxtPlugin({
         meta.push({ name: 'description', content: seo.defaultDescription });
       }
 
-      if (seo?.robots) {
-        meta.push({ name: 'robots', content: seo.robots });
+      const robots = robotsMetaFor(
+        nuxtApp.$router.currentRoute.value.path,
+        seo?.robots ?? undefined,
+      );
+      if (robots) {
+        meta.push({ name: 'robots', content: robots });
       }
 
       if (seo?.defaultKeywords?.length) {
