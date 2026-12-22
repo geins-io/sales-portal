@@ -369,6 +369,45 @@ describe('server/services/_sdk', () => {
     });
   });
 
+  describe('SDK settings', () => {
+    const changed = {
+      apiKey: 'other-key',
+      channelSettings: {
+        ...MOCK_STORE_SETTINGS.channelSettings,
+        defaultMarket: 'no',
+      },
+    };
+
+    it.each(['apiKey', 'channelSettings'] as const)(
+      'does not reuse a cached SDK built from another %s',
+      async (field) => {
+        const settings = { ...MOCK_STORE_SETTINGS, hostname: 'test.com' };
+        mockResolveTenant.mockResolvedValue(settings);
+        const before = await getTenantSDK(createEvent('test.com'));
+        mockResolveTenant.mockResolvedValue({
+          ...settings,
+          [field]: changed[field],
+        });
+
+        const after = await getTenantSDK(createEvent('test.com'));
+
+        expect(after).not.toBe(before);
+        expect(await getTenantSDK(createEvent('test.com'))).toBe(after);
+        expect(mockGeinsCore).toHaveBeenCalledTimes(2);
+      },
+    );
+
+    it('reuses it when equal settings come in another object', async () => {
+      mockResolveTenant.mockImplementation(async () =>
+        structuredClone({ ...MOCK_STORE_SETTINGS, hostname: 'test.com' }),
+      );
+
+      const before = await getTenantSDK(createEvent('test.com'));
+
+      expect(await getTenantSDK(createEvent('test.com'))).toBe(before);
+    });
+  });
+
   describe('SDK endpoint', () => {
     it('leaves apiUrl out of the SDK settings when none is given', () => {
       createTenantSDK(MOCK_STORE_SETTINGS);

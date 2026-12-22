@@ -1,5 +1,8 @@
+import { ServerResponse } from 'node:http';
+import { isDeepStrictEqual } from 'node:util';
 import * as Sentry from '@sentry/nuxt';
 import type { H3Event } from 'h3';
+import { LRUCache } from 'lru-cache';
 import type { FeatureAccess, TenantConfig } from '#shared/types/tenant-config';
 import { CMS_SLOTS } from '#shared/types/cms-slots';
 import { CMS_MENUS } from '#shared/constants/cms';
@@ -21,6 +24,9 @@ import { navBarAlignment } from '#shared/utils/menu';
 import { logger } from './logger';
 import { isDevMode } from './dev-mode';
 import { TENANT_LOOKUP_TIMEOUT_MS } from './outbound-timeouts';
+import { canonicalHostname } from './hostname';
+import { createSingleFlight } from './single-flight';
+import { clearSdkCache } from '../services/_sdk';
 import {
   createDefaultTheme,
   generateTenantCss,
@@ -274,24 +280,18 @@ export function storefrontCacheKey(event: H3Event): string {
 // ---------------------------------------------------------------------------
 
 /**
- * Collects all hostnames associated with a tenant config.
- * Returns a Set of: hostname, aliases, and any other hostname fields.
+ * Every hostname a tenant config claims, its own and its aliases, in the
+ * canonical form requests are looked up by.
  */
 export function collectAllHostnames(config: TenantConfig): Set<string> {
   const hostnames = new Set<string>();
-  if (config.hostname) hostnames.add(config.hostname);
+  if (config.hostname) hostnames.add(canonicalHostname(config.hostname));
   if (config.aliases) {
     for (const alias of config.aliases) {
-      if (alias) hostnames.add(alias);
+      if (alias) hostnames.add(canonicalHostname(alias));
     }
   }
   return hostnames;
-}
-
-/** Lowercased, one trailing dot dropped: `Shop.Example.` and `shop.example` name one host. */
-function canonicalHostname(hostname: string): string {
-  const lower = hostname.toLowerCase();
-  return lower.endsWith('.') ? lower.slice(0, -1) : lower;
 }
 
 /**
@@ -1006,36 +1006,50 @@ export function parseStoreSettingsResilient(
 }
 
 /**
- * A lookup the merchant API did not answer is a 503 for the buyer, so it is
- * logged in every build. Without the URL: the hostname and why are enough.
+ * A lookup the merchant API did not answer is logged in every build: on a
+ * first lookup it is a 503 for the buyer. Without the URL: the hostname and
+ * why are enough.
  */
 function reportUnanswered(
   hostname: string,
   why: string,
   error: Error,
-  event?: H3Event,
+  correlationId?: string,
 ): void {
   logger.error(
     `[tenant] merchant API gave no answer for ${hostname}: ${why}`,
     error,
-    { correlationId: event?.context.correlationId, hostname },
+    { correlationId, hostname },
   );
   Sentry.captureException(error, { tags: { 'tenant.hostname': hostname } });
 }
 
+/** The merchant API's answer for a hostname it knows. */
+interface TenantAnswer {
+  /** The JSON as received. */
+  answer: Record<string, unknown>;
+  /** `answer` as `adaptMerchantApiResponse` shapes it; not yet validated. */
+  candidate: Record<string, unknown>;
+  /** When the request was sent, so of two answers the later question wins. */
+  fetchedAt: number;
+}
+
+interface NoTenantAnswer {
+  outcome: Exclude<TenantResolutionOutcome, 'resolved' | 'negative-cache'>;
+}
+
 /**
- * Fetches a hostname's settings from the merchant API. Returns null when
- * the hostname does not resolve, for whatever reason; the reason itself is
- * recorded on `trace` when one is passed, so `resolveTenant()` can tell an
- * unknown hostname from an unreachable merchant API.
+ * Asks the merchant API for a hostname's settings. Takes its address and no
+ * request, so a refresh can outlive the request that started it.
  */
-export async function fetchTenantConfig(
+async function fetchTenantAnswer(
+  apiUrl: string,
   hostname: string,
-  event?: H3Event,
   trace?: TenantResolutionTrace,
-): Promise<TenantConfig | null> {
-  const config = useRuntimeConfig(event);
-  const url = `${config.geins.tenantApiUrl}?hostname=${hostname}`;
+  correlationId?: string,
+): Promise<TenantAnswer | NoTenantAnswer> {
+  const url = `${apiUrl}?hostname=${hostname}`;
+  const fetchedAt = Date.now();
 
   let response: Response;
   try {
@@ -1047,17 +1061,14 @@ export async function fetchTenantConfig(
     });
   } catch (error) {
     const why = describeTransportError(error);
-    if (trace) {
-      trace.api = { url, result: why };
-      trace.outcome = 'transport-failure';
-    }
+    if (trace) trace.api = { url, result: why };
     reportUnanswered(
       hostname,
       why,
       error instanceof Error ? error : new Error(why),
-      event,
+      correlationId,
     );
-    return null;
+    return { outcome: 'transport-failure' };
   }
 
   if (trace) trace.api = { url, result: String(response.status) };
@@ -1065,41 +1076,32 @@ export async function fetchTenantConfig(
   if (!response.ok) {
     // 404 is the merchant API saying "no such hostname". Any other error
     // status is the API failing to answer the question at all.
-    const unanswered = response.status !== 404;
-    if (trace) {
-      trace.outcome = unanswered ? 'transport-failure' : 'unknown-tenant';
-    }
-    if (unanswered) {
-      reportUnanswered(
-        hostname,
-        String(response.status),
-        new Error(`The merchant API answered ${response.status}`),
-        event,
-      );
-    }
-    return null;
+    if (response.status === 404) return { outcome: 'unknown-tenant' };
+    reportUnanswered(
+      hostname,
+      String(response.status),
+      new Error(`The merchant API answered ${response.status}`),
+      correlationId,
+    );
+    return { outcome: 'transport-failure' };
   }
 
-  let raw: Record<string, unknown>;
-  try {
-    raw = (await response.json()) as Record<string, unknown>;
-  } catch {
+  const answer: unknown = await response.json().catch(() => undefined);
+  if (!isPlainObject(answer)) {
     if (trace) {
       trace.api = { url, result: `${response.status} (unreadable body)` };
-      trace.outcome = 'invalid-config';
     }
-    return null;
+    return { outcome: 'invalid-config' };
   }
 
-  const candidate = adaptMerchantApiResponse(raw);
+  const candidate = adaptMerchantApiResponse(answer);
   if (!candidate) {
     logger.error(
       `[tenant] Store settings for ${hostname} carry no channelSettings; the storefront does not resolve`,
       undefined,
       { hostname },
     );
-    if (trace) trace.outcome = 'invalid-config';
-    return null;
+    return { outcome: 'invalid-config' };
   }
   // Before the parse, so a refused hostname costs no salvage work. The trace
   // names the other tenant's hostname; it reaches a response only through
@@ -1115,20 +1117,50 @@ export async function fetchTenantConfig(
         url,
         result: `${response.status} (not registered; tenant answers for ${answeredFor})`,
       };
-      trace.outcome = 'unknown-tenant';
     }
-    return null;
+    return { outcome: 'unknown-tenant' };
   }
 
+  return { answer, candidate, fetchedAt };
+}
+
+/** The working config, or null (and logged) when the schema refuses it. */
+function buildFromCandidate(
+  candidate: Record<string, unknown>,
+  hostname: string,
+): TenantConfig | null {
   const settings = parseStoreSettingsResilient(candidate, hostname);
-  if (!settings) {
-    // parseStoreSettingsResilient has already logged why.
-    if (trace) trace.outcome = 'invalid-config';
+  return settings && buildTenantConfig(settings);
+}
+
+/**
+ * Fetches a hostname's settings from the merchant API and builds its config.
+ * Returns null when the hostname does not resolve, for whatever reason; the
+ * reason itself is recorded on `trace` when one is passed, so
+ * `resolveTenant()` can tell an unknown hostname from an unreachable merchant
+ * API.
+ */
+export async function fetchTenantConfig(
+  hostname: string,
+  event?: H3Event,
+  trace?: TenantResolutionTrace,
+): Promise<StoredTenantConfig | null> {
+  const { tenantApiUrl } = useRuntimeConfig(event).geins;
+  const fetched = await fetchTenantAnswer(
+    tenantApiUrl,
+    hostname,
+    trace,
+    event?.context.correlationId,
+  );
+  if ('outcome' in fetched) {
+    if (trace) trace.outcome = fetched.outcome;
     return null;
   }
 
-  if (trace) trace.outcome = 'resolved';
-  return buildTenantConfig(settings);
+  const config = buildFromCandidate(fetched.candidate, hostname);
+  if (trace) trace.outcome = config ? 'resolved' : 'invalid-config';
+  if (!config) return null;
+  return { answer: fetched.answer, fetchedAt: fetched.fetchedAt, config };
 }
 
 /**
@@ -1205,23 +1237,275 @@ export async function resolvePreviewTenant(
 }
 
 // ---------------------------------------------------------------------------
-// Tenant resolution
+// Stored config
 // ---------------------------------------------------------------------------
 
-/**
- * Retrieves a tenant config by its storefront key (no hostname lookup).
- * Returns null for a missing config without side-effects —
- * invalidation is handled exclusively by the webhook handler.
- */
-export async function getTenantById(
-  storefrontKey: string,
-): Promise<TenantConfig | null> {
-  const storage = useStorage('kv');
-  const config = await storage.getItem<TenantConfig>(
-    tenantConfigKey(storefrontKey),
-  );
-  return config ?? null;
+/** How old a stored config may be before a request starts a refresh of it. */
+const TENANT_CONFIG_MAX_AGE_MS = 5 * 60 * 1000;
+
+/** At most one age refresh per storefront in this time, failed ones included. */
+const TENANT_REFRESH_INTERVAL_MS = 60 * 1000;
+
+/** What `kv` holds under `tenantConfigKey`. */
+interface StoredTenant {
+  answer: Record<string, unknown>;
+  fetchedAt: number;
 }
+
+/** A stored answer with the config this instance built from it. */
+interface StoredTenantConfig extends StoredTenant {
+  config: TenantConfig;
+}
+
+type Kv = ReturnType<typeof useStorage>;
+
+/**
+ * This instance's built configs, by storefront key. Shared by every request
+ * of the storefront: never write to a config.
+ */
+const tenantCopies = new LRUCache<string, StoredTenantConfig>({ max: 1000 });
+
+const ageRefreshes = createSingleFlight<unknown>(TENANT_REFRESH_INTERVAL_MS);
+
+function isStoredTenant(value: unknown): value is StoredTenant {
+  return (
+    isPlainObject(value) &&
+    isPlainObject(value.answer) &&
+    typeof value.fetchedAt === 'number'
+  );
+}
+
+/** Drops what this instance built from a storefront's earlier config. */
+async function clearBuiltFromConfig(
+  key: string,
+  hostnames: Iterable<string>,
+): Promise<void> {
+  clearSdkCache(key);
+  // The negative cache is read before `kv`: a name probed while it was
+  // unknown would keep answering 404 with its config already stored.
+  for (const hostname of hostnames) clearNegativeCache(hostname);
+  // Nitro 2.x stores `defineCachedFunction` entries under this key, with
+  // `getKey()` as is; the `/cache:` base is the storage's own.
+  await useStorage('cache').removeItem(
+    `nitro/functions:${CHANNEL_MARKETS_CACHE_NAME}:${marketsResponseCacheKey(key)}.json`,
+  );
+}
+
+/**
+ * A storefront's stored config, or null when there is none that builds. The
+ * newer of `kv` and this instance's copy wins, and the config is built only
+ * when the answer differs from the copy's.
+ */
+async function readStoredTenant(
+  kv: Kv,
+  key: string,
+  hostname: string,
+): Promise<StoredTenantConfig | null> {
+  const stored = await kv.getItem(tenantConfigKey(key));
+  if (!isStoredTenant(stored)) return null;
+
+  const copy = tenantCopies.get(key);
+  if (copy && copy.fetchedAt >= stored.fetchedAt) return copy;
+  if (copy && isDeepStrictEqual(copy.answer, stored.answer)) {
+    const renewed = { ...copy, fetchedAt: stored.fetchedAt };
+    tenantCopies.set(key, renewed);
+    return renewed;
+  }
+
+  const candidate = adaptMerchantApiResponse(stored.answer);
+  const config = candidate && buildFromCandidate(candidate, hostname);
+  if (!config) return null;
+  const { answer, fetchedAt } = stored;
+  const built = { answer, fetchedAt, config };
+  tenantCopies.set(key, built);
+  await clearBuiltFromConfig(key, collectAllHostnames(config));
+  return built;
+}
+
+/** Removes the mappings of `hostnames` that still point at the storefront. */
+async function dropHostnameMappings(
+  kv: Kv,
+  hostnames: Iterable<string>,
+  key: string,
+): Promise<void> {
+  await Promise.all(
+    [...hostnames].map(async (hostname) => {
+      const mapped = await kv.getItem<string>(tenantIdKey(hostname));
+      if (mapped === key) await kv.removeItem(tenantIdKey(hostname));
+    }),
+  );
+}
+
+/**
+ * Stores a fetched answer over `previous`, the storefront's stored config as
+ * just read. An answer asked for before the stored one is ignored: it may
+ * describe the settings from before a save the stored one already has.
+ */
+async function storeTenant(
+  kv: Kv,
+  key: string,
+  next: StoredTenantConfig,
+  previous: StoredTenantConfig | null,
+): Promise<void> {
+  // Compared with the copy, not `previous`: another refresh may have stored a
+  // later answer since that was read.
+  const copy = tenantCopies.get(key);
+  if (copy && copy.fetchedAt > next.fetchedAt) return;
+
+  // Before the first await, so a concurrent read or refresh in this instance
+  // already compares with it.
+  tenantCopies.set(key, next);
+  const { answer, fetchedAt, config } = next;
+  const changed = !previous || !isDeepStrictEqual(previous.answer, answer);
+  const hostnames = collectAllHostnames(config);
+  // Before the write: were it to fail, the next refresh would find the copy
+  // unchanged and clear nothing.
+  if (changed) await clearBuiltFromConfig(key, hostnames);
+  await kv.setItem(tenantConfigKey(key), { answer, fetchedAt });
+  if (!changed) return;
+
+  await writeHostnameMappings(kv, config, key);
+  if (previous) {
+    const dropped = [...collectAllHostnames(previous.config)].filter(
+      (hostname) => !hostnames.has(hostname),
+    );
+    await dropHostnameMappings(kv, dropped, key);
+  }
+}
+
+interface TenantRefresh {
+  key: string;
+  apiUrl: string;
+  /** Asked for first; the storefront's other hostnames follow. */
+  hostname: string;
+  /** Whether to remove a storefront the merchant API knows under no name. */
+  removeUnknown: boolean;
+}
+
+/**
+ * Asks the merchant API for a stored storefront again. Any failure keeps the
+ * stored config and is logged; nothing is thrown. A hostname the API does not
+ * know is not the end of the storefront: it may be an alias taken off it, so
+ * the other hostnames are asked too.
+ */
+async function refreshTenant(refresh: TenantRefresh): Promise<void> {
+  const { key, hostname } = refresh;
+  const context = { hostname, storefront: key };
+  try {
+    const kept = await tryRefreshTenant(refresh);
+    if (kept) {
+      logger.warn(
+        `[tenant] Refresh of ${key} got ${kept}; keeping the stored config`,
+        context,
+      );
+    }
+  } catch (error) {
+    logger.error(
+      `[tenant] Refresh of ${key} failed; keeping the stored config`,
+      error instanceof Error ? error : new Error(String(error)),
+      context,
+    );
+  }
+}
+
+/** Answers why the stored config was kept, or undefined when it was not. */
+async function tryRefreshTenant({
+  key,
+  apiUrl,
+  hostname,
+  removeUnknown,
+}: TenantRefresh): Promise<TenantResolutionOutcome | undefined> {
+  const kv = useStorage('kv');
+  const known = await readStoredTenant(kv, key, hostname);
+  if (!known) return undefined;
+
+  const hostnames = new Set([hostname, ...collectAllHostnames(known.config)]);
+  const unknown: string[] = [];
+  for (const name of hostnames) {
+    const fetched = await fetchTenantAnswer(apiUrl, name);
+    if ('outcome' in fetched) {
+      if (fetched.outcome !== 'unknown-tenant') return fetched.outcome;
+      unknown.push(name);
+      continue;
+    }
+
+    // Read again: the webhook may have replaced or removed it meanwhile.
+    const previous = await readStoredTenant(kv, key, name);
+    if (!previous) return undefined;
+    const { answer, candidate, fetchedAt } = fetched;
+    const config = isDeepStrictEqual(previous.answer, answer)
+      ? previous.config
+      : buildFromCandidate(candidate, name);
+    if (!config) return 'invalid-config';
+    if (storefrontKey(config, name) !== key) {
+      // Another storefront's by now; its next request finds it there.
+      await dropHostnameMappings(kv, [name], key);
+      continue;
+    }
+
+    await storeTenant(kv, key, { answer, fetchedAt, config }, previous);
+    const listed = collectAllHostnames(config);
+    await dropHostnameMappings(
+      kv,
+      unknown.filter((name) => !listed.has(name)),
+      key,
+    );
+    return undefined;
+  }
+
+  if (!removeUnknown) return 'unknown-tenant';
+  tenantCopies.delete(key);
+  await kv.removeItem(tenantConfigKey(key));
+  await dropHostnameMappings(kv, hostnames, key);
+  return undefined;
+}
+
+/**
+ * Starts an age refresh once the response is sent, so the page that finds the
+ * config old does not mix it with the new one. The calls a page makes to our own API while it
+ * renders start none: they carry no real response, and the page starts it.
+ */
+function refreshAfterResponse(
+  key: string,
+  hostname: string,
+  event: H3Event | undefined,
+): void {
+  const apiUrl = useRuntimeConfig(event).geins.tenantApiUrl;
+  const start = () =>
+    void ageRefreshes(key, () =>
+      refreshTenant({ key, apiUrl, hostname, removeUnknown: false }),
+    );
+  const res = event?.node?.res;
+  if (!res) start();
+  else if (res instanceof ServerResponse) res.once('close', start);
+}
+
+/**
+ * The config webhook's refresh, done when it returns: Studio waits for the
+ * webhook inside its save. It fetches for itself, never joining an age refresh
+ * that may have asked before the save, and clears what this instance built
+ * from the config even when the answer is unchanged.
+ */
+export async function refreshFromWebhook(
+  requested: string,
+  apiUrl: string,
+): Promise<void> {
+  const hostname = canonicalHostname(requested);
+  const kv = useStorage('kv');
+  const key = await kv.getItem<string>(tenantIdKey(hostname));
+  const known = key ? await readStoredTenant(kv, key, hostname) : null;
+  if (key && known) {
+    await refreshTenant({ key, apiUrl, hostname, removeUnknown: true });
+  }
+  await clearBuiltFromConfig(key ?? hostname, [
+    hostname,
+    ...(known ? collectAllHostnames(known.config) : []),
+  ]);
+}
+
+// ---------------------------------------------------------------------------
+// Tenant resolution
+// ---------------------------------------------------------------------------
 
 /** A lookup's config (null when none) and how it ended. */
 export interface TenantResolution {
@@ -1232,10 +1516,12 @@ export interface TenantResolution {
 /**
  * Resolves a tenant config from a hostname using the 2-step KV model:
  *   1. tenant:id:{hostname} → storefront key (`storefrontKey`)
- *   2. tenant:config:{storefront key} → TenantConfig
+ *   2. tenant:config:{storefront key} → the merchant API's answer, which this
+ *      instance builds the TenantConfig from once per answer
  *
- * On cache miss, fetches from the API and writes both hostname mappings
- * and the config keyed by the storefront key.
+ * A stored answer older than five minutes is still used, and refreshed behind
+ * the request. On cache miss, fetches from the API and writes both hostname
+ * mappings and the answer keyed by the storefront key.
  */
 export async function resolveTenant(
   hostname: string,
@@ -1286,8 +1572,9 @@ async function resolveTenantTraced(
   const storefront = await storage.getItem<string>(tenantIdKey(hostname));
 
   if (storefront) {
-    const config = await getTenantById(storefront);
-    if (config) {
+    const stored = await readStoredTenant(storage, storefront, hostname);
+    if (stored) {
+      const { config, fetchedAt } = stored;
       // Defensive re-validation: make sure the config we loaded actually
       // claims the hostname we were asked about. If two tenants claimed
       // the same alias at some point, the KV entry for that hostname may
@@ -1302,6 +1589,9 @@ async function resolveTenantTraced(
         trace.kv = 'hit';
         trace.outcome = 'resolved';
         trace.tenantId = config.accountName;
+        if (Date.now() - fetchedAt >= TENANT_CONFIG_MAX_AGE_MS) {
+          refreshAfterResponse(storefront, hostname, event);
+        }
         return config;
       }
       trace.kv = 'stale';
@@ -1316,17 +1606,20 @@ async function resolveTenantTraced(
   }
 
   // Cache miss — fetch from API
-  const newConfig = await fetchTenantConfig(hostname, event, trace);
-  if (!newConfig) {
+  const fetched = await fetchTenantConfig(hostname, event, trace);
+  if (!fetched) {
     if (trace.outcome !== 'transport-failure') {
       addToNegativeCache(hostname, trace.outcome);
     }
     return null;
   }
 
-  const key = storefrontKey(newConfig, hostname);
-  await storage.setItem(tenantConfigKey(key), newConfig);
-  await writeHostnameMappings(storage, newConfig, key);
-  trace.tenantId = newConfig.accountName || hostname;
-  return newConfig;
+  const { config } = fetched;
+  const key = storefrontKey(config, hostname);
+  // Stored already when another of its hostnames was asked for first.
+  const previous = await readStoredTenant(storage, key, hostname);
+  await storeTenant(storage, key, fetched, previous);
+  await storage.setItem(tenantIdKey(hostname), key);
+  trace.tenantId = config.accountName || hostname;
+  return config;
 }

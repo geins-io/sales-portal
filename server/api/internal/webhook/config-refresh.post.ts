@@ -1,4 +1,5 @@
 import { processConfigRefresh } from '../../../utils/webhook-handler';
+import { refreshFromWebhook } from '../../../utils/tenant';
 import { parseSecrets } from '../../../utils/webhook';
 import { getClientIp } from '../../../utils/rate-limiter';
 
@@ -14,7 +15,7 @@ export default defineEventHandler(async (event) => {
       contentLength: Number(getHeader(event, 'content-length')) || 0,
     },
     useStorage('kv'),
-    useStorage('cache'),
+    (hostname) => refreshFromWebhook(hostname, config.geins.tenantApiUrl),
   );
 
   setResponseStatus(event, 200);

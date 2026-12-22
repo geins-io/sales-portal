@@ -9,6 +9,7 @@ import {
   lookupHostname,
   lookupHostnameOverride,
 } from '../utils/lookup-hostname';
+import { canonicalHostname } from '../utils/hostname';
 import { isLoopbackHost } from '../utils/loopback-host';
 import { isDevMode } from '../utils/dev-mode';
 import { tenantRefusal } from '../utils/tenant-refusal';
@@ -29,9 +30,9 @@ declare module 'h3' {
   }
 }
 
-/** Drops the port so storage keys are stable across ports. */
+/** Drops the port and settles the case, so one host has one storage key. */
 function normalizeHostname(hostname: string): string {
-  return hostname.split(':')[0] ?? hostname;
+  return canonicalHostname(hostname.split(':')[0] ?? hostname);
 }
 
 /** Preview reads the merchant API directly and reports no outcome of its own. */

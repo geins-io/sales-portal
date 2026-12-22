@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { H3Event } from 'h3';
 
 import {
+  refreshFromWebhook,
   resolveTenantOutcome,
   storefrontKey,
   tenantConfigKey,
@@ -150,6 +151,20 @@ interface Storefront {
   appHostname?: string;
 }
 
+/** The account and channel `kv` holds an answer for under a storefront key. */
+function storedUnder(storage: ReturnType<typeof memoryStorage>, key: string) {
+  const { answer } = storage.store.get(tenantConfigKey(key)) as {
+    answer: ReturnType<typeof registryRecord>;
+  };
+  return [
+    answer.accountName,
+    answer.channelSettings.channelId,
+    ...answer.channelSettings.hostNames,
+  ];
+}
+
+const identity = (s: Storefront) => [s.account, s.channelId, s.host, s.alias];
+
 /** Answers the registry lookup for every host and alias of `list`. */
 function stubRegistry(list: Storefront[]) {
   const records = new Map(
@@ -234,8 +249,8 @@ describe('two channels on one account', () => {
     expect(secondB.channelSettings.channelId).toBe('2|se');
     // The third lookup is a KV hit: A did not overwrite B's entry.
     expect(fetchSpy).toHaveBeenCalledTimes(2);
-    expect(storage.store.get(tenantConfigKey(`${account}:1|se`))).toBe(firstA);
-    expect(storage.store.get(tenantConfigKey(`${account}:2|se`))).toBe(firstB);
+    expect(storedUnder(storage, `${account}:1|se`)).toEqual(identity(a));
+    expect(storedUnder(storage, `${account}:2|se`)).toEqual(identity(b));
     expect(storage.store.get(tenantIdKey(a.alias))).toBe(`${account}:1|se`);
   });
 
@@ -255,15 +270,11 @@ describe('two channels on one account', () => {
     };
     stubRegistry([one, two]);
 
-    const configOne = await resolved(one.host);
-    const configTwo = await resolved(two.host);
+    await resolved(one.host);
+    await resolved(two.host);
 
-    expect(storage.store.get(tenantConfigKey('first-account:1|se'))).toBe(
-      configOne,
-    );
-    expect(storage.store.get(tenantConfigKey('second-account:1|se'))).toBe(
-      configTwo,
-    );
+    expect(storedUnder(storage, 'first-account:1|se')).toEqual(identity(one));
+    expect(storedUnder(storage, 'second-account:1|se')).toEqual(identity(two));
     expect(storage.store.get(tenantIdKey(one.host))).toBe('first-account:1|se');
     expect(storage.store.get(tenantIdKey(two.host))).toBe(
       'second-account:1|se',
@@ -320,11 +331,12 @@ describe('two channels on one account', () => {
     const configA = await resolved(hostA);
     const configB = await resolved(hostB);
 
+    expect(configB).not.toBe(configA);
     expect(configA.hostname).toBe('');
     expect(configA.channelSettings.channelId).toBe('|');
     expect(storage.store.has(tenantConfigKey(''))).toBe(false);
-    expect(storage.store.get(tenantConfigKey(hostA))).toBe(configA);
-    expect(storage.store.get(tenantConfigKey(hostB))).toBe(configB);
+    expect(storedUnder(storage, hostA)).toContain(hostA);
+    expect(storedUnder(storage, hostB)).toContain(hostB);
     expect(storage.store.get(tenantIdKey(hostA))).toBe(hostA);
     expect(await resolved(hostB)).toBe(configB);
   });
@@ -351,12 +363,12 @@ describe('two channels on one account', () => {
     const eventB = eventFor(b.host, configB);
     const eventA = eventFor(a.host, configA);
 
-    expect(
-      storage.store.get(tenantConfigKey(storefrontKey(configA, a.host))),
-    ).toBe(configA);
-    expect(
-      storage.store.get(tenantConfigKey(storefrontKey(configB, b.host))),
-    ).toBe(configB);
+    expect(storedUnder(storage, storefrontKey(configA, a.host))).toEqual(
+      identity(a),
+    );
+    expect(storedUnder(storage, storefrontKey(configB, b.host))).toEqual(
+      identity(b),
+    );
     expect(resolveTenantCacheKey(eventA)).not.toBe(
       resolveTenantCacheKey(eventB),
     );
@@ -371,12 +383,13 @@ describe('two channels on one account', () => {
 
   it('a config refresh for one storefront leaves the other storefront cached', async () => {
     const storage = memoryStorage();
-    const { a, b } = storefronts('webhook');
+    const { a, b, fetchSpy } = storefronts('webhook');
     const configB = await resolved(b.host);
     const configA = await resolved(a.host);
     const sdkB = await getTenantSDK(eventFor(b.host, configB));
     const sdkA = await getTenantSDK(eventFor(a.host, configA));
-    const cacheStorage = { removeItem: vi.fn(async () => {}) };
+    storage.removeItem.mockClear();
+    fetchSpy.mockClear();
 
     await processConfigRefresh(
       {
@@ -388,19 +401,18 @@ describe('two channels on one account', () => {
         contentLength: 0,
       },
       storage,
-      cacheStorage,
+      (host) =>
+        refreshFromWebhook(host, 'https://merchant.example/store-settings'),
     );
 
-    expect(
-      storage.store.has(tenantConfigKey(storefrontKey(configA, a.host))),
-    ).toBe(false);
-    expect(storage.store.has(tenantIdKey(a.alias))).toBe(false);
-    expect(
-      storage.store.get(tenantConfigKey(storefrontKey(configB, b.host))),
-    ).toBe(configB);
+    // Only the named storefront is asked for, and it stays in place.
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(String(fetchSpy.mock.calls[0]?.[0])).toContain(a.host);
+    expect(await resolved(a.alias)).toEqual(configA);
+    expect(await resolved(b.host)).toBe(configB);
     expect(storage.store.has(tenantIdKey(b.host))).toBe(true);
     // Its channel markets, the one Nitro cache entry left.
-    expect(cacheStorage.removeItem).toHaveBeenCalledTimes(1);
+    expect(storage.removeItem).toHaveBeenCalledTimes(1);
     expect(await getTenantSDK(eventFor(b.host, configB))).toBe(sdkB);
     expect(await getTenantSDK(eventFor(a.host, configA))).not.toBe(sdkA);
   });
@@ -417,7 +429,7 @@ describe('two channels on one account', () => {
     );
     const entry = (host: string, config: TenantConfig) =>
       `nitro/functions:channel-markets:${channelMarkets?.getKey?.(eventFor(host, config))}.json`;
-    const cacheStorage = { removeItem: vi.fn(async () => {}) };
+    storage.removeItem.mockClear();
 
     await processConfigRefresh(
       {
@@ -429,15 +441,12 @@ describe('two channels on one account', () => {
         contentLength: 0,
       },
       storage,
-      cacheStorage,
+      (host) =>
+        refreshFromWebhook(host, 'https://merchant.example/store-settings'),
     );
 
     expect(channelMarkets?.getKey).toBeTypeOf('function');
-    expect(cacheStorage.removeItem).toHaveBeenCalledWith(
-      entry(a.host, configA),
-    );
-    expect(cacheStorage.removeItem).not.toHaveBeenCalledWith(
-      entry(b.host, configB),
-    );
+    expect(storage.removeItem).toHaveBeenCalledWith(entry(a.host, configA));
+    expect(storage.removeItem).not.toHaveBeenCalledWith(entry(b.host, configB));
   });
 });

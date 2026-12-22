@@ -1,3 +1,5 @@
+import { canonicalHostname } from './hostname';
+
 /**
  * The local hostname suffix. `pnpm local:setup` installs a dnsmasq wildcard
  * sending all of `*.litium.test` to 127.0.0.1, so any name under it reaches a
@@ -51,7 +53,7 @@ export function lookupHostnameOverride(): string | undefined {
  * cookies, redirects, the tenant logger and the 404 body all stay on it.
  */
 export function lookupHostname(hostname: string): string {
-  const host = lookupHostnameOverride() ?? hostname;
+  const host = canonicalHostname(lookupHostnameOverride() ?? hostname);
   if (!host.endsWith(LOCAL_SUFFIX)) return host;
   return host.slice(0, -LOCAL_SUFFIX.length) + LOOKUP_SUFFIX;
 }

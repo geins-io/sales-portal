@@ -65,6 +65,12 @@ describe('lookupHostname', () => {
       expect(lookupHostname('shop.example.com')).toBe('sonoralab.litium.store');
     });
 
+    it('reads the override in any case, with or without a trailing dot', () => {
+      vi.stubEnv('TENANT_LOOKUP_HOSTNAME', 'SonoraLab.Litium.Test.');
+
+      expect(lookupHostname('shop.example.com')).toBe('sonoralab.litium.store');
+    });
+
     it('ignores a blank override', () => {
       vi.stubEnv('TENANT_LOOKUP_HOSTNAME', '  ');
 
