@@ -30,7 +30,7 @@ The system identifies tenants based on the request hostname. Each tenant is mapp
 The server plugin (`server/plugins/02.tenant-context.ts`) extracts the hostname from incoming requests:
 
 - Extracts hostname from request headers
-- Ignores port number
+- Ignores port number, letter case and a trailing dot
 - Attaches tenant context to the H3 event
 
 ### 2. Tenant Resolution
@@ -38,7 +38,8 @@ The server plugin (`server/plugins/02.tenant-context.ts`) extracts the hostname 
 `resolveTenant()` (`server/utils/tenant.ts`) turns that hostname into a config, trying the
 negative cache, then KV storage, then the merchant API — the full order is in
 [Architecture](/architecture#request-flow). A cache hit is re-checked against the config's own
-hostname list, so a stale alias mapping heals itself. A hostname the merchant API does not know
+hostname list, so a stale alias mapping heals itself, and refreshed behind the request once it is
+5 minutes old. A hostname the merchant API does not know
 does not resolve, and the tenant plugin answers 404 — see [Local Development](#local-development).
 Neither does a hostname the merchant API answers for with a tenant that does not list it as its
 `defaultHostName` or in `hostNames`: the API matches the query as a substring.
@@ -84,10 +85,10 @@ export default defineEventHandler((event) => {
 A storefront with several hostnames (primary plus aliases) stores its config once, behind a
 two-step lookup — `hostname` → storefront key → `TenantConfig`:
 
-| Key Pattern                      | Purpose                         |
-| -------------------------------- | ------------------------------- |
-| `tenant:id:{hostname}`           | Maps hostname to storefront key |
-| `tenant:config:{storefront key}` | Full tenant configuration       |
+| Key Pattern                      | Purpose                                          |
+| -------------------------------- | ------------------------------------------------ |
+| `tenant:id:{hostname}`           | Maps hostname to storefront key                  |
+| `tenant:config:{storefront key}` | The merchant API's answer, and when it was asked |
 
 The storefront key is the Geins account and channel, `{accountName}:{channel}|{tld}`, so two
 channels on one account get separate entries. It falls back to the hostname when account or

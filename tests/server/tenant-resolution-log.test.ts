@@ -4,7 +4,6 @@ import {
   resolveTenant,
   resolveTenantOutcome,
   fetchTenantConfig,
-  getTenantById,
   tenantIdKey,
   tenantConfigKey,
   clearNegativeCache,
@@ -14,7 +13,6 @@ import {
 } from '../../server/utils/tenant';
 import type { TenantResolutionTrace } from '../../server/utils/tenant';
 import { TENANT_LOOKUP_TIMEOUT_MS } from '../../server/utils/outbound-timeouts';
-import type { TenantConfig } from '#shared/types/tenant-config';
 
 // Same auto-import shims as tests/server/tenant.test.ts: the tenant utils
 // reach useRuntimeConfig/useStorage through Nitro's transformer, which the
@@ -193,17 +191,16 @@ function resetStorage() {
   }));
 }
 
-/** A config as KV holds it: only the fields the resolution path reads. */
+/** A stored config as KV holds it: the merchant API's answer and its time. */
 function kvConfig(
   accountName: string,
   hostname: string,
   options: { aliases?: string[] } = {},
-): TenantConfig {
+) {
   return {
-    accountName,
-    hostname,
-    aliases: options.aliases ?? [],
-  } as unknown as TenantConfig;
+    answer: rawApiPayload(accountName, hostname, options),
+    fetchedAt: Date.now(),
+  };
 }
 
 function warnLinesFor(hostname: string): string[] {
@@ -374,10 +371,7 @@ describe('resolveTenant resolution log', () => {
 
   it('a KV hit logs kv=hit with the merchant API skipped', async () => {
     const host = 'kv-hit.example';
-    const config = {
-      accountName: 'kv-tenant',
-      hostname: host,
-    };
+    const config = kvConfig('kv-tenant', host);
     // useStorage is called once per KV step; keep the seeded store for all of them.
     mockUseStorage.mockReturnValue({
       getItem: vi.fn((key: string) =>
@@ -475,7 +469,10 @@ describe('resolveTenantOutcome KV paths', () => {
 
     expect(outcome).toBe('resolved');
     expect(config?.accountName).toBe('multi-host');
-    expect(storage.store.get(tenantConfigKey('multi-host:1|se'))).toBe(config);
+    expect(storage.store.get(tenantConfigKey('multi-host:1|se'))).toEqual({
+      answer: rawApiPayload('multi-host', host, { aliases }),
+      fetchedAt: expect.any(Number),
+    });
     for (const h of [host, ...aliases]) {
       expect(storage.store.get(tenantIdKey(h))).toBe('multi-host:1|se');
     }
@@ -526,7 +523,10 @@ describe('resolveTenantOutcome KV paths', () => {
     // write and not a remap between two tenants.
     expect(storage.removeItem).toHaveBeenCalledWith(tenantIdKey(host));
     expect(storage.store.get(tenantIdKey(host))).toBe('new-tenant:1|se');
-    expect(storage.store.get(tenantConfigKey('new-tenant:1|se'))).toBe(config);
+    expect(storage.store.get(tenantConfigKey('new-tenant:1|se'))).toEqual({
+      answer: rawApiPayload('new-tenant', host),
+      fetchedAt: expect.any(Number),
+    });
     // The other tenant's own config is left alone.
     expect(storage.store.get(tenantConfigKey('old-tenant'))).toBe(staleConfig);
 
@@ -550,7 +550,10 @@ describe('resolveTenantOutcome KV paths', () => {
     expect(outcome).toBe('resolved');
     expect(config?.accountName).toBe('vanished');
     expect(fetchSpy).toHaveBeenCalledTimes(1);
-    expect(storage.store.get(tenantConfigKey('vanished:1|se'))).toBe(config);
+    expect(storage.store.get(tenantConfigKey('vanished:1|se'))).toEqual({
+      answer: rawApiPayload('vanished', host),
+      fetchedAt: expect.any(Number),
+    });
     expect(debugLinesFor(host)[0]).toContain('kv=miss api=GET');
   });
 
@@ -650,31 +653,6 @@ describe('resolveTenantOutcome KV paths', () => {
   });
 });
 
-describe('getTenantById', () => {
-  afterEach(() => {
-    resetStorage();
-  });
-
-  it('returns the config stored under tenant:config:{tenantId}', async () => {
-    const config = kvConfig('t-1', 't-1.example');
-    const storage = memoryStorage({ [tenantConfigKey('t-1')]: config });
-
-    await expect(getTenantById('t-1')).resolves.toBe(config);
-    expect(storage.getItem).toHaveBeenCalledWith(tenantConfigKey('t-1'));
-    expect(storage.getItem).toHaveBeenCalledTimes(1);
-  });
-
-  it('returns null for an unknown tenantId without touching the merchant API or writing', async () => {
-    const storage = memoryStorage();
-    const fetchSpy = stubFetch(async () => httpResponse(404));
-
-    await expect(getTenantById('nobody')).resolves.toBeNull();
-    expect(fetchSpy).not.toHaveBeenCalled();
-    expect(storage.setItem).not.toHaveBeenCalled();
-    expect(storage.removeItem).not.toHaveBeenCalled();
-  });
-});
-
 describe('fetchTenantConfig', () => {
   const originalFetch = globalThis.fetch;
 
@@ -691,10 +669,10 @@ describe('fetchTenantConfig', () => {
     stubFetch(async () => httpResponse(200, rawApiPayload('fetched', host)));
     const t = trace(host);
 
-    const config = await fetchTenantConfig(host, undefined, t);
+    const fetched = await fetchTenantConfig(host, undefined, t);
 
-    expect(config?.accountName).toBe('fetched');
-    expect(config?.hostname).toBe(host);
+    expect(fetched?.config.accountName).toBe('fetched');
+    expect(fetched?.config.hostname).toBe(host);
     expect(t).toMatchObject({
       outcome: 'resolved',
       api: { url: `${API_URL}?hostname=${host}`, result: '200' },
@@ -842,9 +820,9 @@ describe('fetchTenantConfig', () => {
     const host = 'fetch-quiet.example';
     stubFetch(async () => httpResponse(200, rawApiPayload('quiet', host)));
 
-    const config = await fetchTenantConfig(host);
+    const fetched = await fetchTenantConfig(host);
 
-    expect(config?.accountName).toBe('quiet');
+    expect(fetched?.config.accountName).toBe('quiet');
   });
 
   it('a payload for another hostname: null and unknown-tenant, also without a trace', async () => {
@@ -878,9 +856,9 @@ describe('fetchTenantConfig', () => {
     );
     const t = trace(host);
 
-    const config = await fetchTenantConfig(host, undefined, t);
+    const fetched = await fetchTenantConfig(host, undefined, t);
 
-    expect(config?.accountName).toBe('aliased');
+    expect(fetched?.config.accountName).toBe('aliased');
     expect(t.outcome).toBe('resolved');
   });
 
@@ -890,10 +868,10 @@ describe('fetchTenantConfig', () => {
     payload.appSettings = { ...payload.appSettings, hostname: host } as never;
     stubFetch(async () => httpResponse(200, payload));
 
-    const config = await fetchTenantConfig(host);
+    const fetched = await fetchTenantConfig(host);
 
-    expect(config?.accountName).toBe('legacy');
-    expect(config?.hostname).toBe(host);
+    expect(fetched?.config.accountName).toBe('legacy');
+    expect(fetched?.config.hostname).toBe(host);
   });
 
   it('does not resolve on the legacy appSettings.aliases', async () => {

@@ -6,21 +6,8 @@ import {
   WEBHOOK_DEDUP_TTL_SECONDS,
   type WebhookRequest,
   type KvStorage,
-  type CacheStorage,
 } from '../../server/utils/webhook-handler';
 import { MAX_WEBHOOK_BODY_SIZE } from '../../server/utils/webhook';
-import { tenantConfigKey } from '../../server/utils/tenant';
-import type { TenantConfig } from '#shared/types/tenant-config';
-
-// clearNegativeCache mutates a module-level Map, so the only way to observe
-// which hostnames were cleared is to watch the call itself.
-const { clearNegativeCacheSpy } = vi.hoisted(() => ({
-  clearNegativeCacheSpy: vi.fn(),
-}));
-vi.mock('../../server/utils/tenant', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../server/utils/tenant')>()),
-  clearNegativeCache: clearNegativeCacheSpy,
-}));
 
 // Mock useStorage for KV-backed rate limiter
 const mockRateLimitStore = new Map<string, unknown>();
@@ -47,13 +34,6 @@ vi.mock('../../server/utils/logger', () => ({
   },
 }));
 
-// Mock SDK cache clearing
-vi.mock('../../server/services/_sdk', () => ({
-  clearSdkCache: vi.fn(),
-}));
-
-const hex = (key: string) => Buffer.from(key).toString('hex');
-
 function signStripe(body: string, secret: string, timestamp?: number): string {
   const ts = timestamp ?? Math.floor(Date.now() / 1000);
   const signedPayload = `${ts}.${body}`;
@@ -64,31 +44,19 @@ function signStripe(body: string, secret: string, timestamp?: number): string {
 function createMockKvStorage(overrides?: Partial<KvStorage>): {
   storage: KvStorage;
   setItem: ReturnType<typeof vi.fn>;
-  removeItem: ReturnType<typeof vi.fn>;
 } {
   const setItem = vi.fn();
-  const removeItem = vi.fn();
   return {
     storage: {
       getItem: overrides?.getItem ?? (() => Promise.resolve(null)),
       setItem: overrides?.setItem ?? setItem,
-      removeItem: overrides?.removeItem ?? removeItem,
     },
     setItem,
-    removeItem,
   };
 }
 
-function createMockCacheStorage(): {
-  storage: CacheStorage;
-  removeItem: ReturnType<typeof vi.fn>;
-} {
-  const removeItem = vi.fn();
-  return {
-    storage: { removeItem },
-    removeItem,
-  };
-}
+/** The refresh itself is covered in tenant-refresh.test.ts. */
+const refresh = vi.fn(async (_hostname: string) => {});
 
 function createRequest(overrides?: Partial<WebhookRequest>): WebhookRequest {
   const secret = 'test-secret';
@@ -113,7 +81,7 @@ describe('processConfigRefresh', () => {
   });
 
   describe('open mode (no secret configured)', () => {
-    it('accepts an unsigned request with valid body and invalidates the cache', async () => {
+    it('accepts an unsigned request with valid body and refreshes', async () => {
       const body = JSON.stringify({ hostname: 'alpha.example' });
       const request = createRequest({
         secrets: [],
@@ -123,9 +91,8 @@ describe('processConfigRefresh', () => {
         webhookId: undefined,
       });
       const { storage: kv } = createMockKvStorage();
-      const { storage: cache } = createMockCacheStorage();
 
-      const result = await processConfigRefresh(request, kv, cache);
+      const result = await processConfigRefresh(request, kv, refresh);
 
       expect(result).toEqual({ invalidated: true });
     });
@@ -140,10 +107,9 @@ describe('processConfigRefresh', () => {
         webhookId: undefined,
       });
       const { storage: kv } = createMockKvStorage();
-      const { storage: cache } = createMockCacheStorage();
 
       await expect(
-        processConfigRefresh(request, kv, cache),
+        processConfigRefresh(request, kv, refresh),
       ).rejects.toMatchObject({ statusCode: 422 });
     });
 
@@ -161,14 +127,13 @@ describe('processConfigRefresh', () => {
         });
       };
       const { storage: kv } = createMockKvStorage();
-      const { storage: cache } = createMockCacheStorage();
 
       // First 10 calls are allowed; 11th must trip the limiter (10/min).
       for (let i = 0; i < 10; i++) {
-        await processConfigRefresh(make(), kv, cache);
+        await processConfigRefresh(make(), kv, refresh);
       }
       await expect(
-        processConfigRefresh(make(), kv, cache),
+        processConfigRefresh(make(), kv, refresh),
       ).rejects.toMatchObject({ statusCode: 429 });
     });
   });
@@ -176,10 +141,9 @@ describe('processConfigRefresh', () => {
   it('should return 413 when contentLength exceeds limit', async () => {
     const request = createRequest({ contentLength: MAX_WEBHOOK_BODY_SIZE + 1 });
     const { storage: kv } = createMockKvStorage();
-    const { storage: cache } = createMockCacheStorage();
 
     await expect(
-      processConfigRefresh(request, kv, cache),
+      processConfigRefresh(request, kv, refresh),
     ).rejects.toMatchObject({
       statusCode: 413,
     });
@@ -192,10 +156,9 @@ describe('processConfigRefresh', () => {
       contentLength: 100, // Lies about size — actual body check catches it
     });
     const { storage: kv } = createMockKvStorage();
-    const { storage: cache } = createMockCacheStorage();
 
     await expect(
-      processConfigRefresh(request, kv, cache),
+      processConfigRefresh(request, kv, refresh),
     ).rejects.toMatchObject({
       statusCode: 413,
     });
@@ -204,10 +167,9 @@ describe('processConfigRefresh', () => {
   it('should return 401 when body is missing', async () => {
     const request = createRequest({ rawBody: undefined });
     const { storage: kv } = createMockKvStorage();
-    const { storage: cache } = createMockCacheStorage();
 
     await expect(
-      processConfigRefresh(request, kv, cache),
+      processConfigRefresh(request, kv, refresh),
     ).rejects.toMatchObject({
       statusCode: 401,
     });
@@ -216,10 +178,9 @@ describe('processConfigRefresh', () => {
   it('should return 401 when signature header is missing', async () => {
     const request = createRequest({ signatureHeader: undefined });
     const { storage: kv } = createMockKvStorage();
-    const { storage: cache } = createMockCacheStorage();
 
     await expect(
-      processConfigRefresh(request, kv, cache),
+      processConfigRefresh(request, kv, refresh),
     ).rejects.toMatchObject({
       statusCode: 401,
     });
@@ -228,10 +189,9 @@ describe('processConfigRefresh', () => {
   it('should return 401 for a malformed signature header', async () => {
     const request = createRequest({ signatureHeader: 'sha256=badhex' });
     const { storage: kv } = createMockKvStorage();
-    const { storage: cache } = createMockCacheStorage();
 
     await expect(
-      processConfigRefresh(request, kv, cache),
+      processConfigRefresh(request, kv, refresh),
     ).rejects.toMatchObject({
       statusCode: 401,
     });
@@ -246,10 +206,9 @@ describe('processConfigRefresh', () => {
       contentLength: Buffer.byteLength(body, 'utf-8'),
     });
     const { storage: kv } = createMockKvStorage();
-    const { storage: cache } = createMockCacheStorage();
 
     await expect(
-      processConfigRefresh(request, kv, cache),
+      processConfigRefresh(request, kv, refresh),
     ).rejects.toMatchObject({
       statusCode: 401,
     });
@@ -267,10 +226,9 @@ describe('processConfigRefresh', () => {
       contentLength: Buffer.byteLength(body, 'utf-8'),
     });
     const { storage: kv } = createMockKvStorage();
-    const { storage: cache } = createMockCacheStorage();
 
     await expect(
-      processConfigRefresh(request, kv, cache),
+      processConfigRefresh(request, kv, refresh),
     ).rejects.toMatchObject({
       statusCode: 401,
     });
@@ -287,10 +245,9 @@ describe('processConfigRefresh', () => {
       contentLength: Buffer.byteLength(body, 'utf-8'),
     });
     const { storage: kv } = createMockKvStorage();
-    const { storage: cache } = createMockCacheStorage();
 
     await expect(
-      processConfigRefresh(request, kv, cache),
+      processConfigRefresh(request, kv, refresh),
     ).rejects.toMatchObject({
       statusCode: 422,
     });
@@ -299,10 +256,9 @@ describe('processConfigRefresh', () => {
   it('should return 401 when webhook ID is missing', async () => {
     const request = createRequest({ webhookId: undefined });
     const { storage: kv } = createMockKvStorage();
-    const { storage: cache } = createMockCacheStorage();
 
     await expect(
-      processConfigRefresh(request, kv, cache),
+      processConfigRefresh(request, kv, refresh),
     ).rejects.toMatchObject({
       statusCode: 401,
     });
@@ -316,131 +272,39 @@ describe('processConfigRefresh', () => {
         return null;
       }),
     });
-    const { storage: cache } = createMockCacheStorage();
 
     await expect(
-      processConfigRefresh(request, kv, cache),
+      processConfigRefresh(request, kv, refresh),
     ).rejects.toMatchObject({
       statusCode: 409,
     });
+    expect(refresh).not.toHaveBeenCalled();
   });
 
-  it('should invalidate all alias hostname mappings when config has aliases', async () => {
-    const hostname = 'alpha.example';
-    const secret = 'test-secret';
-    const body = JSON.stringify({ hostname });
-    const sig = signStripe(body, secret);
+  it('refreshes the named host, and answers and records the delivery only after it', async () => {
     const webhookId = 'wh_valid_123';
-
-    const tenantConfig = {
-      tenantId: 'alpha',
-      hostname: 'alpha.example',
-      aliases: ['alpha.localhost', 'alpha.sales-portal.geins.dev'],
-    };
-
-    const request = createRequest({
-      secrets: [secret],
-      rawBody: body,
-      signatureHeader: sig,
-      webhookId,
-      contentLength: Buffer.byteLength(body, 'utf-8'),
-    });
-
-    const {
-      storage: kv,
-      removeItem: kvRemoveItem,
-      setItem: kvSetItem,
-    } = createMockKvStorage({
-      getItem: vi.fn().mockImplementation(async (key: string) => {
-        if (key === `tenant:id:${hostname}`) return 'alpha';
-        if (key === 'tenant:config:alpha') return tenantConfig;
-        return null;
-      }),
-    });
-    const { storage: cache, removeItem: cacheRemoveItem } =
-      createMockCacheStorage();
-
-    const result = await processConfigRefresh(request, kv, cache);
-    expect(result).toEqual({ invalidated: true });
-
-    // Should remove all hostname → tenantId mappings
-    expect(kvRemoveItem).toHaveBeenCalledWith('tenant:id:alpha.example');
-    expect(kvRemoveItem).toHaveBeenCalledWith('tenant:id:alpha.localhost');
-    expect(kvRemoveItem).toHaveBeenCalledWith(
-      'tenant:id:alpha.sales-portal.geins.dev',
+    const request = createRequest({ webhookId });
+    const { storage: kv, setItem } = createMockKvStorage();
+    let finish = () => {};
+    refresh.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (finish = resolve)),
     );
-    // Should remove config under tenantId
-    expect(kvRemoveItem).toHaveBeenCalledWith('tenant:config:alpha');
-    expect(cacheRemoveItem.mock.calls).toEqual([
-      [`nitro/functions:channel-markets:${hex('alpha')}.json`],
-    ]);
-    expect(kvSetItem).toHaveBeenCalledWith(
+    const answered = vi.fn();
+
+    const answer = processConfigRefresh(request, kv, refresh).then(answered);
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(refresh).toHaveBeenCalledWith('alpha.example');
+    expect(answered).not.toHaveBeenCalled();
+    expect(setItem).not.toHaveBeenCalled();
+
+    finish();
+    await answer;
+    expect(answered).toHaveBeenCalledWith({ invalidated: true });
+    expect(setItem).toHaveBeenCalledWith(
       `webhook:processed:${webhookId}`,
       true,
       { ttl: WEBHOOK_DEDUP_TTL_SECONDS },
-    );
-  });
-
-  it('should use hostname as fallback when tenant ID is not in KV', async () => {
-    const hostname = 'new-tenant.example.com';
-    const secret = 'test-secret';
-    const body = JSON.stringify({ hostname });
-    const sig = signStripe(body, secret);
-
-    const request = createRequest({
-      secrets: [secret],
-      rawBody: body,
-      signatureHeader: sig,
-      contentLength: Buffer.byteLength(body, 'utf-8'),
-    });
-
-    const { storage: kv, removeItem: kvRemoveItem } = createMockKvStorage();
-    const { storage: cache, removeItem: cacheRemoveItem } =
-      createMockCacheStorage();
-
-    const result = await processConfigRefresh(request, kv, cache);
-    expect(result).toEqual({ invalidated: true });
-
-    expect(kvRemoveItem).toHaveBeenCalledWith(`tenant:id:${hostname}`);
-    expect(kvRemoveItem).toHaveBeenCalledWith(`tenant:config:${hostname}`);
-    expect(cacheRemoveItem.mock.calls).toEqual([
-      [`nitro/functions:channel-markets:${hex(hostname)}.json`],
-    ]);
-  });
-
-  it('removes the Nitro function cache entry with the correct key format', async () => {
-    const hostname = 'beta.sales-portal.geins.dev';
-    const body = JSON.stringify({ hostname });
-    const sig = signStripe(body, 'test-secret');
-
-    const request = createRequest({
-      rawBody: body,
-      signatureHeader: sig,
-      contentLength: Buffer.byteLength(body, 'utf-8'),
-    });
-
-    const { storage: kv } = createMockKvStorage({
-      getItem: vi.fn().mockImplementation(async (key: string) => {
-        if (key === `tenant:id:${hostname}`) return 'beta';
-        if (key === 'tenant:config:beta')
-          return {
-            tenantId: 'beta',
-            hostname,
-            aliases: [],
-          };
-        return null;
-      }),
-    });
-    const { storage: cache, removeItem: cacheRemoveItem } =
-      createMockCacheStorage();
-
-    await processConfigRefresh(request, kv, cache);
-
-    // Nitro 2.x stores defineCachedFunction entries as:
-    //   nitro/functions:{name}:{getKey()}.json
-    // getKey is the hex of the storefront key: "beta" → hex below
-    expect(cacheRemoveItem).toHaveBeenCalledWith(
-      'nitro/functions:channel-markets:62657461.json',
     );
   });
 
@@ -457,9 +321,8 @@ describe('processConfigRefresh', () => {
     });
 
     const { storage: kv } = createMockKvStorage();
-    const { storage: cache } = createMockCacheStorage();
 
-    const result = await processConfigRefresh(request, kv, cache);
+    const result = await processConfigRefresh(request, kv, refresh);
     expect(result).toEqual({ invalidated: true });
   });
 
@@ -470,98 +333,16 @@ describe('processConfigRefresh', () => {
     for (let i = 0; i < 10; i++) {
       const request = createRequest({ clientIp: fixedIp });
       const { storage: kv } = createMockKvStorage();
-      const { storage: cache } = createMockCacheStorage();
-      await processConfigRefresh(request, kv, cache);
+      await processConfigRefresh(request, kv, refresh);
     }
 
     // 11th request should be rate limited
     const request = createRequest({ clientIp: fixedIp });
     const { storage: kv } = createMockKvStorage();
-    const { storage: cache } = createMockCacheStorage();
     await expect(
-      processConfigRefresh(request, kv, cache),
+      processConfigRefresh(request, kv, refresh),
     ).rejects.toMatchObject({
       statusCode: 429,
     });
-  });
-});
-
-describe('negative cache invalidation across aliases', () => {
-  it('clears the negative cache for every hostname the tenant claims', async () => {
-    // resolveTenant consults the negative cache before KV, so an alias probed
-    // while the tenant was unknown keeps answering 404 for the rest of its
-    // TTL even though the refreshed config is already in storage.
-    const primary = 'primary.example';
-    const alias = 'alias.example';
-    const config = {
-      tenantId: 't-alias',
-      hostname: primary,
-      aliases: [alias],
-    } as unknown as TenantConfig;
-
-    clearNegativeCacheSpy.mockClear();
-
-    const kvStorage = {
-      getItem: vi.fn(async (key: string) =>
-        key === tenantConfigKey('t-alias') ? config : 't-alias',
-      ),
-      setItem: vi.fn(),
-      removeItem: vi.fn(),
-    };
-
-    await processConfigRefresh(
-      {
-        clientIp: '10.0.0.1',
-        secrets: [],
-        rawBody: JSON.stringify({ hostname: primary }),
-        signatureHeader: undefined,
-        webhookId: undefined,
-        contentLength: 40,
-      },
-      kvStorage as unknown as KvStorage,
-      { removeItem: vi.fn() } as unknown as CacheStorage,
-    );
-
-    const cleared = clearNegativeCacheSpy.mock.calls.map(([h]) => h);
-    expect(cleared).toContain(primary);
-    expect(cleared).toContain(alias);
-  });
-
-  it('still clears the hostname the webhook named when the config has dropped it', async () => {
-    // KV can map a hostname the stored config no longer claims — an alias
-    // removed from the tenant. That is exactly the hostname whose stale
-    // entry needs clearing, and reading the set from the config alone
-    // silently stops clearing it.
-    const removed = 'removed-alias.example';
-    const config = {
-      tenantId: 't-alias',
-      hostname: 'primary.example',
-      aliases: [],
-    } as unknown as TenantConfig;
-
-    clearNegativeCacheSpy.mockClear();
-
-    const kvStorage = {
-      getItem: vi.fn(async (key: string) =>
-        key === tenantConfigKey('t-alias') ? config : 't-alias',
-      ),
-      setItem: vi.fn(),
-      removeItem: vi.fn(),
-    };
-
-    await processConfigRefresh(
-      {
-        clientIp: '10.0.0.2',
-        secrets: [],
-        rawBody: JSON.stringify({ hostname: removed }),
-        signatureHeader: undefined,
-        webhookId: undefined,
-        contentLength: 40,
-      },
-      kvStorage as unknown as KvStorage,
-      { removeItem: vi.fn() } as unknown as CacheStorage,
-    );
-
-    expect(clearNegativeCacheSpy.mock.calls.map(([h]) => h)).toContain(removed);
   });
 });

@@ -187,7 +187,7 @@ The Sales Portal is a multi-tenant storefront application built on Nuxt 4, desig
 │   │   ├── seo.ts              # SEO utilities (buildSiteUrl, isIndexable)
 │   │   ├── feature-access.ts   # Server-side feature gating (canAccessFeatureServer, assertFeatureAccess)
 │   │   ├── logger.ts           # Structured logging
-│   │   ├── webhook-handler.ts  # Webhook config invalidation (KV + SDK + Nitro cache)
+│   │   ├── webhook-handler.ts  # Webhook checks around a tenant config refresh
 │   │   └── webhook.ts          # Webhook signature verification
 │   ├── routes/
 │   │   └── llms.txt.ts         # Per-tenant /llms.txt (cached 1h)
@@ -319,7 +319,8 @@ route-rule headers before the redirect flushes, instead of throwing `ERR_HTTP_HE
 
 `resolveTenant()`: negative cache → `tenant:id:{hostname}` → `tenant:config:{storefront key}` →
 merchant API. Cache hits are re-checked against the config's own hostname list, self-healing stale
-aliases. Missing or inactive tenants do not resolve, nor does a hostname the returned tenant does not
+aliases. A stored config older than 5 minutes is used and refreshed behind the request; a refresh
+that fails keeps it (see [ADR-009](adr/009-webhook-cache-invalidation.md)). Missing or inactive tenants do not resolve, nor does a hostname the returned tenant does not
 register (the merchant API matches by substring), in every environment: the tenant plugin answers
 404 without rendering, and 503 when the merchant API could not be reached at all (see
 `server/plugins/02.tenant-context.ts`). In development every lookup logs
@@ -332,7 +333,7 @@ default level drops `console.debug`). A production build emits neither.
 Two hostnames, easily confused:
 
 ```
-event.context.tenant.hostname         → what the browser asked for, port stripped
+event.context.tenant.hostname         → what the browser asked for, lower case, no port
 event.context.tenant.config.hostname  → the tenant's canonical host
 ```
 
@@ -359,11 +360,11 @@ Plugin `02.tenant-context.ts` resolves the tenant once per request and stores th
 Tenant data uses a 2-step KV lookup model so a storefront with multiple hostnames (primary, aliases) stores its config only once:
 
 - `tenant:id:{hostname}` → storefront key (string) — one entry per hostname
-- `tenant:config:{storefront key}` → Full tenant configuration (JSON) — stored once
+- `tenant:config:{storefront key}` → `{ answer, fetchedAt }`, the merchant API's answer as received and when it was asked for — stored once. Each instance builds its `TenantConfig` from it and keeps that in memory, shared by every request: never write to it
 
 The storefront key is the Geins account and channel, `{accountName}:{channel}|{tld}` (e.g. `acme:1|se`), from `storefrontKey()` in `server/utils/tenant.ts`. Not the account name alone: every channel of an account shares it, so two channels would share one entry. When account or channel is empty, the key falls back to the config's hostname, then the requested hostname. The stored tenant config, the channel-markets cache, the per-storefront SDK instance and the category tree use the same key.
 
-Lookup: `hostname` → storefront key → `TenantConfig`. On cache miss, `resolveTenant()` fetches from the API and writes all hostname mappings + config under the storefront key.
+Lookup: `hostname` → storefront key → `TenantConfig`. On cache miss, `resolveTenant()` fetches from the API and writes all hostname mappings + the answer under the storefront key.
 
 ---
 
@@ -476,7 +477,7 @@ The CMS service wraps Geins SDK calls for menus, pages, and widget areas with:
 
 - SWR (stale-while-revalidate) enabled
 - 1-hour max age
-- One entry per storefront, cleared by the config webhook
+- One entry per storefront, cleared by the config webhook and when the store settings change
 
 ### External API Proxy
 

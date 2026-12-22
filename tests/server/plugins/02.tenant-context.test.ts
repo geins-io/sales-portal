@@ -588,6 +588,22 @@ describe('server/plugins/02.tenant-context', () => {
       );
     });
 
+    it('reads the host in any case, with or without a trailing dot', async () => {
+      mockGetRequestHost.mockReturnValue('Example.Litium.TEST.:3000');
+      mockResolveTenant.mockResolvedValue(makeTenant());
+      const event = createEvent('/se/sv/', {});
+
+      await handler(event);
+
+      expect(mockResolveTenant).toHaveBeenCalledWith(
+        'example.litium.store',
+        event,
+      );
+      expect((event.context.tenant as { hostname: string }).hostname).toBe(
+        'example.litium.test',
+      );
+    });
+
     it('rewrites the /api/ branch the same way', async () => {
       mockResolveTenant.mockResolvedValue(makeTenant());
       const event = createEvent('/api/products', {});

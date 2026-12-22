@@ -6,16 +6,6 @@ import {
   verifyWithSecrets,
   validateTimestamp,
 } from './webhook';
-import {
-  tenantIdKey,
-  tenantConfigKey,
-  CHANNEL_MARKETS_CACHE_NAME,
-  marketsResponseCacheKey,
-  collectAllHostnames,
-  clearNegativeCache,
-} from './tenant';
-import { clearSdkCache } from '../services/_sdk';
-import type { TenantConfig } from '#shared/types/tenant-config';
 import { KV_STORAGE_KEYS } from '../../shared/constants/storage';
 import { logger } from './logger';
 
@@ -50,16 +40,12 @@ export interface KvStorage {
     value: unknown,
     options?: { ttl?: number },
   ): Promise<void>;
-  removeItem(key: string): Promise<void>;
-}
-
-export interface CacheStorage {
-  removeItem(key: string): Promise<void>;
 }
 
 /**
- * Core webhook handler logic for config cache invalidation.
- * Accepts plain data — no H3 dependency.
+ * Core webhook handler logic for a config refresh.
+ * Accepts plain data — no H3 dependency. `refresh` is awaited, so once
+ * the sender has its 200 the next page shows what the refresh fetched.
  *
  * Security mode is determined by `request.secrets`:
  *
@@ -80,7 +66,7 @@ export interface CacheStorage {
 export async function processConfigRefresh(
   request: WebhookRequest,
   kvStorage: KvStorage,
-  cacheStorage: CacheStorage,
+  refresh: (hostname: string) => Promise<void>,
 ): Promise<{ invalidated: true }> {
   // 1. Rate limit (always on — primary defence in open mode, secondary in signed mode)
   const rateResult = await rateLimiter.check(request.clientIp);
@@ -169,59 +155,16 @@ export async function processConfigRefresh(
     }
   }
 
-  // 12. Invalidate KV storage — clean up all hostname aliases
-  const hostname = body.hostname;
-  const storefront = await kvStorage.getItem<string>(tenantIdKey(hostname));
-  const tid = storefront || hostname;
-  const configKey = tenantConfigKey(tid);
+  // 8. Fetch the store's config again
+  await refresh(body.hostname);
 
-  // Load config to find all hostnames (primary + aliases)
-  const config = await kvStorage.getItem<TenantConfig>(configKey);
-
-  // Every hostname the tenant answers on, plus the one the webhook named.
-  // The latter is not always among the former: when an alias has been removed
-  // from the tenant, KV can still map it while the stored config no longer
-  // claims it. That hostname is precisely the one whose mapping and negative
-  // entry need clearing, so it is included unconditionally.
-  const hostnames = new Set([
-    hostname,
-    ...(config ? collectAllHostnames(config) : []),
-  ]);
-  await Promise.all(
-    [...hostnames].map((h) => kvStorage.removeItem(tenantIdKey(h))),
-  );
-
-  // Remove config under the storefront key
-  await kvStorage.removeItem(configKey);
-
-  // 13. Invalidate in-memory caches (SDK instances, negative tenant cache)
-  clearSdkCache(tid);
-  // Every hostname, not just the one the webhook named. resolveTenant
-  // consults the negative cache before KV, so an alias probed while the
-  // tenant was still unknown keeps answering 404 for the rest of its TTL
-  // with the refreshed config already in storage.
-  for (const h of hostnames) {
-    clearNegativeCache(h);
-  }
-
-  // 14. Invalidate the storefront's cached channel markets.
-  // Nitro 2.x stores defineCachedFunction entries at:
-  //   nitro/functions:{name}:{getKey()}.json
-  // with the key as is, not escaped. The leading /cache: base is absorbed by
-  // the useStorage("cache") namespace.
-  await cacheStorage.removeItem(
-    `nitro/functions:${CHANNEL_MARKETS_CACHE_NAME}:${marketsResponseCacheKey(tid)}.json`,
-  );
-
-  // 12. Store webhook ID for deduplication (only when one was supplied)
+  // 9. Store webhook ID for deduplication (only when one was supplied)
   if (webhookId) {
     const dedupKey = `${KV_STORAGE_KEYS.WEBHOOK_PROCESSED_PREFIX}${webhookId}`;
     await kvStorage.setItem(dedupKey, true, { ttl: WEBHOOK_DEDUP_TTL_SECONDS });
   }
 
-  logger.info(
-    `[webhook] Config cache invalidated for ${hostname} (storefront: ${tid})`,
-  );
+  logger.info(`[webhook] Config refresh handled for ${body.hostname}`);
 
   return { invalidated: true };
 }

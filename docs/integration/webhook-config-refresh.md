@@ -1,6 +1,6 @@
 # Webhook: Config Cache Refresh
 
-When a merchant publishes config changes in Geins Studio, fire this webhook to invalidate the cached tenant configuration immediately.
+When a merchant publishes config changes in Geins Studio, fire this webhook to make the portal fetch the tenant configuration again immediately.
 
 ## Endpoint
 
@@ -96,7 +96,7 @@ It tries each key in order and accepts on the first match. To rotate without dow
 
 | Status  | Meaning                   | When                                                                                  |
 | ------- | ------------------------- | ------------------------------------------------------------------------------------- |
-| **200** | `{ "invalidated": true }` | Config cache cleared successfully                                                     |
+| **200** | `{ "invalidated": true }` | The refresh has run. Also when it failed: the old config is then kept                 |
 | **401** | Unauthorized              | Missing/invalid signature, missing body, missing webhook ID, stale timestamp (>5 min) |
 | **409** | Conflict                  | This `x-webhook-id` was already processed (duplicate delivery)                        |
 | **413** | Payload Too Large         | Body exceeds 64 KB                                                                    |
@@ -110,10 +110,11 @@ The receiver runs in one of two modes based on whether `NUXT_WEBHOOK_SECRET` is 
 - **Signed mode (recommended)** — at least one secret is configured. Every call must carry a valid `x-webhook-signature` header, a `x-webhook-id` for dedup, and a fresh timestamp. The rate limiter is a secondary defence on top of cryptographic auth.
 - **Open mode (fallback)** — `NUXT_WEBHOOK_SECRET` is empty. The receiver accepts requests without signature, timestamp, or webhook-id headers. Rate limiting (10/min/IP) and body validation still run; everything else (signature parse, replay window, dedup) is skipped. A `[webhook] No secret configured — accepting unauthenticated invalidation request from <ip>` warning is logged on every accepted call.
 
-Open mode exists so an environment that hasn't shipped `NUXT_WEBHOOK_SECRET` yet can still bust caches operationally instead of returning errors on every call. **Set the secret as soon as the env supports it** — open mode is a deliberate availability/security tradeoff, not a long-term posture.
+Open mode exists so an environment that hasn't shipped `NUXT_WEBHOOK_SECRET` yet can still refresh a config operationally instead of returning errors on every call. **Set the secret as soon as the env supports it** — open mode is a deliberate availability/security tradeoff, not a long-term posture.
 
 ## Important Notes
 
+- **Response time**: The answer comes after the portal has fetched the settings from the merchant API. A call there can take up to 20 seconds, so set the sender's limit with that in mind; a sender that gives up does not stop the refresh.
 - **Timestamp window**: Requests older than 5 minutes are rejected. Make sure your server clock is reasonably accurate (NTP).
 - **Idempotency**: The `x-webhook-id` header is used for deduplication. If you retry a failed delivery, use a **new** ID. If you're replaying the same logical event, use the **same** ID.
 - **Body must be exact**: The signature is computed over the raw JSON body string. Do not re-serialize or pretty-print between signing and sending.

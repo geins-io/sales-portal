@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { GeinsCore } from '@geins/core';
 import { GeinsCRM } from '@geins/crm';
 import { GeinsCMS } from '@geins/cms';
@@ -10,10 +11,16 @@ import type {
 import type { H3Event } from 'h3';
 import { LRUCache } from 'lru-cache';
 import { geinsRequestConfig } from '../utils/outbound-timeouts';
-import { storefrontCacheKey, storefrontKey } from '../utils/tenant';
+import { storefrontKey } from '../utils/tenant';
 import { lookupHostname } from '../utils/lookup-hostname';
 import { readMerchantApiUrl } from './merchant-api-config';
 import type { TenantConfig } from '#shared/types/tenant-config';
+
+/** The store settings an SDK instance is built from. */
+type SdkStoreSettings = Pick<
+  TenantConfig,
+  'accountName' | 'apiKey' | 'channelSettings'
+>;
 
 export interface TenantSDK {
   core: GeinsCore;
@@ -22,29 +29,19 @@ export interface TenantSDK {
   oms: GeinsOMS;
   /** The GraphQL endpoint the instance was built for; undefined is the SDK default. */
   apiUrl?: string;
+  settings: SdkStoreSettings;
 }
 
-/** Per-storefront singleton cache, keyed by `storefrontCacheKey`. */
+/** Per-storefront singleton cache, keyed by `storefrontKey`. */
 const tenants = new LRUCache<string, TenantSDK>({ max: 100 });
 
 /**
  * Clears cached SDK instances for a storefront.
- * Called by the webhook handler on config invalidation so the next request
+ * Called when the stored config is refreshed so the next request
  * creates a fresh SDK with up-to-date store settings.
  */
 export function clearSdkCache(storefrontKey: string): void {
-  const target = tenants.get(storefrontKey);
-  if (!target) {
-    // Try direct delete in case only hostname key exists
-    tenants.delete(storefrontKey);
-    return;
-  }
-  // Remove all keys pointing to the same SDK instance (storefront key + request hostnames)
-  const keysToDelete: string[] = [];
-  for (const [key, sdk] of tenants) {
-    if (sdk === target) keysToDelete.push(key);
-  }
-  for (const key of keysToDelete) tenants.delete(key);
+  tenants.delete(storefrontKey);
 }
 
 /**
@@ -61,7 +58,7 @@ export function resolveSdkApiUrl(event: H3Event): string | undefined {
  * set on the SDK when given, so without it the settings are what they were.
  */
 export function createTenantSDK(
-  config: Pick<TenantConfig, 'accountName' | 'apiKey' | 'channelSettings'>,
+  config: SdkStoreSettings,
   apiUrl?: string,
 ): TenantSDK {
   const { accountName, apiKey, channelSettings } = config;
@@ -97,7 +94,14 @@ export function createTenantSDK(
     omsSettings: { context: RuntimeContext.SERVER },
   });
 
-  return { core, crm, cms, oms, ...(apiUrl ? { apiUrl } : {}) };
+  return {
+    core,
+    crm,
+    cms,
+    oms,
+    settings: { accountName, apiKey, channelSettings },
+    ...(apiUrl ? { apiUrl } : {}),
+  };
 }
 
 /**
@@ -205,20 +209,6 @@ export async function getTenantSDK(event: H3Event): Promise<TenantSDK> {
     throw createAppError(ErrorCode.BAD_REQUEST, 'No tenant context on request');
   }
 
-  // Falls back to the request hostname for API routes where the config may
-  // not be resolved yet
-  const cacheKey = storefrontCacheKey(event);
-  // A cached instance counts only when it talks to the same endpoint, so the
-  // key format, and `clearSdkCache` with it, stays as it is.
-  const apiUrl = resolveSdkApiUrl(event);
-  const onEndpoint = (sdk: TenantSDK | undefined) =>
-    sdk?.apiUrl === apiUrl ? sdk : undefined;
-
-  const cached = onEndpoint(tenants.get(cacheKey));
-  if (cached) {
-    return cached;
-  }
-
   // Prefer the config already resolved by 02.tenant-context plugin; a fallback
   // lookup goes by the same name the plugin's would.
   const tenant =
@@ -231,20 +221,23 @@ export async function getTenantSDK(event: H3Event): Promise<TenantSDK> {
     );
   }
 
-  // Check again with the resolved storefront — another hostname for
-  // the same storefront may have already created the SDK instance
-  const tid = storefrontKey(tenant, hostname);
-  const existing = onEndpoint(tenants.get(tid));
-  if (existing) {
-    // Also cache under the current lookup key for fast path next time
-    if (cacheKey !== tid) tenants.set(cacheKey, existing);
-    return existing;
+  const key = storefrontKey(tenant, hostname);
+  const apiUrl = resolveSdkApiUrl(event);
+  const { accountName, apiKey, channelSettings } = tenant;
+  // A cached instance counts only when it talks to the same endpoint with this
+  // request's settings: a request that began before a config change can cache
+  // one built from the old settings after the cache was cleared.
+  const cached = tenants.get(key);
+  if (
+    cached &&
+    cached.apiUrl === apiUrl &&
+    isDeepStrictEqual(cached.settings, { accountName, apiKey, channelSettings })
+  ) {
+    return cached;
   }
 
   const sdk = createTenantSDK(tenant, apiUrl);
-  // Cache under both the storefront key and the lookup key
-  tenants.set(tid, sdk);
-  if (cacheKey !== tid) tenants.set(cacheKey, sdk);
+  tenants.set(key, sdk);
   return sdk;
 }
 

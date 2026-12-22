@@ -107,7 +107,7 @@ async function resolve(
   hostname = HOST,
 ): Promise<TenantConfig | null> {
   stubAnswer(body);
-  return fetchTenantConfig(hostname);
+  return (await fetchTenantConfig(hostname))?.config ?? null;
 }
 
 async function publicConfigFor(config: TenantConfig, hostname = HOST) {
