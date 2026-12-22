@@ -15,19 +15,20 @@ type CacheOptions = {
   swr?: boolean;
   maxAge?: number;
 };
+// The options of the channel-markets cache underneath the route.
 let cacheOptions: CacheOptions = {};
 
-vi.stubGlobal('defineCachedFunction', (fn: unknown) => fn);
-vi.stubGlobal(
-  'defineCachedEventHandler',
-  (fn: unknown, options: CacheOptions) => {
-    cacheOptions = options;
-    return fn;
-  },
-);
+vi.stubGlobal('defineCachedFunction', (fn: unknown, options: CacheOptions) => {
+  cacheOptions = options;
+  return fn;
+});
+const defineCached = vi.fn((fn: unknown) => fn);
+vi.stubGlobal('defineCachedEventHandler', defineCached);
+vi.stubGlobal('defineEventHandler', (fn: unknown) => fn);
 
 const { default: marketsHandler } =
   await import('../../../server/api/markets.get');
+const cachedHandlers = defineCached.mock.calls.length;
 const handler = marketsHandler as unknown as (
   event: H3Event,
 ) => Promise<unknown>;
@@ -95,8 +96,8 @@ describe('GET /api/markets', () => {
     ]);
   });
 
-  // Nitro stores only what the handler returns; a throw leaves the cache
-  // empty, so the next request reads the channel again.
+  // Nitro stores only what the cached channel read returns; a throw leaves
+  // the cache empty, so the next request reads the channel again.
   it('throws a 502 when the channel read fails, so nothing is cached', async () => {
     // What getChannel throws: wrapServiceCall turns an SDK failure into this.
     mockGetChannel.mockRejectedValue(createExternalApiError('channels'));
@@ -120,9 +121,13 @@ describe('GET /api/markets', () => {
     ]);
   });
 
-  it('caches for an hour, stale-while-revalidate, under its own name', () => {
+  it('is not a cached handler', () => {
+    expect(cachedHandlers).toBe(0);
+  });
+
+  it('reads the channel through a cache of an hour, stale-while-revalidate', () => {
     expect(cacheOptions).toMatchObject({
-      name: 'markets',
+      name: 'channel-markets',
       swr: true,
       maxAge: 3600,
     });
@@ -143,8 +148,8 @@ describe('GET /api/markets', () => {
     );
   });
 
-  // Nitro's escapeKey strips every non-word character, so a raw key with
-  // dots or pipes could collapse two storefronts into one entry.
+  // Nitro stores the key unescaped, and a colon in it would become a storage
+  // level: the key must be one flat segment.
   it('uses only word characters in the key', () => {
     expect(cacheOptions.getKey?.(event)).toMatch(/^\w+$/);
   });

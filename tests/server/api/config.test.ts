@@ -12,32 +12,17 @@ vi.mock('../../../server/utils/logger', () => ({
   createTenantLogger: () => ({ debug: vi.fn() }),
 }));
 
-type CacheOptions = {
-  getKey?: (event: H3Event) => string;
-  swr?: boolean;
-  maxAge?: number;
-  shouldInvalidateCache?: (event: H3Event) => boolean;
-};
-let cacheOptions: CacheOptions = {};
-
-vi.stubGlobal(
-  'defineCachedEventHandler',
-  (fn: unknown, options: CacheOptions) => {
-    cacheOptions = options;
-    return fn;
-  },
-);
+const defineCached = vi.fn((fn: unknown) => fn);
+vi.stubGlobal('defineCachedEventHandler', defineCached);
+vi.stubGlobal('defineEventHandler', (fn: unknown) => fn);
 vi.stubGlobal('withErrorHandling', (fn: () => unknown) => fn());
-vi.stubGlobal(
-  'getQuery',
-  vi.fn(() => ({})),
-);
 vi.stubGlobal('createError', createError);
 
 // Imported once: a resetModules per test re-evaluates the tenant utils graph,
 // which pushed tests past the 5 s timeout.
-const { default: configHandler, resolveConfigCacheKey } =
+const { default: configHandler } =
   await import('../../../server/api/config.get');
+const cachedHandlers = defineCached.mock.calls.length;
 const handler = configHandler as unknown as (
   event: H3Event,
 ) => Promise<unknown>;
@@ -62,21 +47,10 @@ async function rejection(event: H3Event) {
 }
 
 describe('GET /api/config', () => {
-  it('caches under the storefront key', () => {
-    const event = createEvent('resolved');
-
-    expect(cacheOptions.getKey?.(event)).toBe(resolveConfigCacheKey(event));
-  });
-
-  // These set the response's `s-maxage=3600, stale-while-revalidate`.
-  it('serves a resolved config stale-while-revalidate for an hour', () => {
-    expect(cacheOptions).toMatchObject({ swr: true, maxAge: 3600 });
-  });
-
-  // The config holds nothing read beside the store settings, so nothing can
-  // fail in a way that would need an earlier refresh.
-  it('keeps a cached config for its hour', () => {
-    expect(cacheOptions.shouldInvalidateCache).toBeUndefined();
+  // The config is already on the request. A cached handler would store a
+  // second copy, and set `s-maxage` on the response.
+  it('is not a cached handler', () => {
+    expect(cachedHandlers).toBe(0);
   });
 
   it('returns the public config for a resolved tenant', async () => {

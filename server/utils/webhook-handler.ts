@@ -9,8 +9,6 @@ import {
 import {
   tenantIdKey,
   tenantConfigKey,
-  configResponseCacheKey,
-  MARKETS_CACHE_NAME,
   CHANNEL_MARKETS_CACHE_NAME,
   marketsResponseCacheKey,
   collectAllHostnames,
@@ -206,24 +204,13 @@ export async function processConfigRefresh(
     clearNegativeCache(h);
   }
 
-  // 14. Invalidate Nitro handler cache.
-  // Nitro 2.x stores defineCachedEventHandler entries at:
-  //   {group}:{name}:{escapeKey(getKey())}.json
-  // where group="nitro/handlers", name="_" (default), and escapeKey strips
-  // all non-word characters (\W). The leading /cache: base is absorbed by
-  // the useStorage("cache") namespace, so the key we remove here is:
-  //   nitro/handlers:_:{configResponseCacheKey}.json
-  // (hex, so escapeKey leaves it unchanged).
-  const nitroCacheKey = `nitro/handlers:_:${configResponseCacheKey(tid)}.json`;
-  await cacheStorage.removeItem(nitroCacheKey);
-  // The same storefront's channel markets, then /api/markets, which is
-  // built from them: the other order lets a request in between refill
-  // /api/markets from the stale function entry.
+  // 14. Invalidate the storefront's cached channel markets.
+  // Nitro 2.x stores defineCachedFunction entries at:
+  //   nitro/functions:{name}:{getKey()}.json
+  // with the key as is, not escaped. The leading /cache: base is absorbed by
+  // the useStorage("cache") namespace.
   await cacheStorage.removeItem(
     `nitro/functions:${CHANNEL_MARKETS_CACHE_NAME}:${marketsResponseCacheKey(tid)}.json`,
-  );
-  await cacheStorage.removeItem(
-    `nitro/handlers:${MARKETS_CACHE_NAME}:${marketsResponseCacheKey(tid)}.json`,
   );
 
   // 12. Store webhook ID for deduplication (only when one was supplied)

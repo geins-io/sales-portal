@@ -361,7 +361,7 @@ Tenant data uses a 2-step KV lookup model so a storefront with multiple hostname
 - `tenant:id:{hostname}` → storefront key (string) — one entry per hostname
 - `tenant:config:{storefront key}` → Full tenant configuration (JSON) — stored once
 
-The storefront key is the Geins account and channel, `{accountName}:{channel}|{tld}` (e.g. `acme:1|se`), from `storefrontKey()` in `server/utils/tenant.ts`. Not the account name alone: every channel of an account shares it, so two channels would share one entry. When account or channel is empty, the key falls back to the config's hostname, then the requested hostname. The `/api/config` response cache, the per-storefront SDK instance and the category tree use the same key.
+The storefront key is the Geins account and channel, `{accountName}:{channel}|{tld}` (e.g. `acme:1|se`), from `storefrontKey()` in `server/utils/tenant.ts`. Not the account name alone: every channel of an account shares it, so two channels would share one entry. When account or channel is empty, the key falls back to the config's hostname, then the requested hostname. The stored tenant config, the channel-markets cache, the per-storefront SDK instance and the category tree use the same key.
 
 Lookup: `hostname` → storefront key → `TenantConfig`. On cache miss, `resolveTenant()` fetches from the API and writes all hostname mappings + config under the storefront key.
 
@@ -470,11 +470,13 @@ The CMS service wraps Geins SDK calls for menus, pages, and widget areas with:
 
 ### Caching
 
-The config endpoint uses Nuxt's `defineCachedEventHandler` with:
+`/api/config` is not cached: it maps the config the tenant plugin already put on the request.
+`/api/markets` reshapes the storefront's channel markets, which `getChannelMarkets`
+(`server/utils/channel-markets.ts`) caches with `defineCachedFunction`:
 
 - SWR (stale-while-revalidate) enabled
 - 1-hour max age
-- Host-aware cache keys
+- One entry per storefront, cleared by the config webhook
 
 ### External API Proxy
 
@@ -981,11 +983,11 @@ Route resolution prefetching was removed in the type-prefixed routing migration 
 
 ### Caching Strategy Overview
 
-| Layer                      | Scope          | TTL       | What                          |
-| -------------------------- | -------------- | --------- | ----------------------------- |
-| Page cache headers         | Page HTML      | 60s + SWR | Page routes (`Vary: host`)    |
-| `defineCachedEventHandler` | Server handler | 1 hour    | Tenant config (`/api/config`) |
-| `useAsyncData` payload     | SSR → client   | Hydration | All `useAsyncData` calls      |
+| Layer                  | Scope           | TTL       | What                                  |
+| ---------------------- | --------------- | --------- | ------------------------------------- |
+| Page cache headers     | Page HTML       | 60s + SWR | Page routes (`Vary: host`)            |
+| `defineCachedFunction` | Server function | 1 hour    | Channel markets (`getChannelMarkets`) |
+| `useAsyncData` payload | SSR → client    | Hydration | All `useAsyncData` calls              |
 
 ---
 
