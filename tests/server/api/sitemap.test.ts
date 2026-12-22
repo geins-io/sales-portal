@@ -354,6 +354,16 @@ describe('a host that names no store', () => {
   });
 });
 
+it('refuses a settings preview and reads nothing', async () => {
+  geins();
+  const preview = { ...event, path: '/api/__sitemap__/urls?preview=1' };
+
+  await expect(handler(preview as H3Event)).rejects.toMatchObject({
+    statusCode: 404,
+  });
+  expect(mockGraphqlQuery).not.toHaveBeenCalled();
+});
+
 describe('the kept list', () => {
   const MINUTE = 60_000;
   const HOUR = 60 * MINUTE;
@@ -472,22 +482,17 @@ describe('the kept list', () => {
     expect(await locsOf(storeWith(['dk'], ['sv-SE']))).toContain('/dk/sv/');
   });
 
-  it('neither keeps nor serves a kept list for a settings preview', async () => {
-    const preview = {
-      ...event,
-      path: '/api/__sitemap__/urls?preview=1',
-      context: {
-        tenant: {
-          ...event.context.tenant,
-          config: {
-            channelSettings: { markets: ['dk'], locales: ['sv-SE'] },
-          },
-        },
-      },
-    } as unknown as H3Event;
+  it('keeps the lists of 200 stores through a Geins failure', async () => {
+    const store = (n: number) => {
+      const one = storeWith(['se'], ['sv-SE']);
+      one.context.tenant.hostname = `store-${n}.example`;
+      return one;
+    };
+    const first = await locsOf(store(1));
+    for (let n = 2; n <= 200; n++) await locsOf(store(n));
+    geins(() => true);
+    vi.advanceTimersByTime(11 * MINUTE);
 
-    expect(await locsOf(preview)).toContain('/dk/sv/');
-    expect(await locsOf()).toContain('/se/sv/');
-    expect(await locsOf(preview)).toContain('/dk/sv/');
+    expect(await locsOf(store(1))).toEqual(first);
   });
 });

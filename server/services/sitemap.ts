@@ -43,7 +43,9 @@ const SLOW_READ_MS = 20 * 1000;
  * three visits late.
  */
 const lists = new LRUCache<string, SitemapList, H3Event>({
-  max: 100,
+  // Stores. One pushed out has no list to serve when Geins fails. Not more:
+  // a list of 2000 addresses takes about 290 KB of heap.
+  max: 200,
   ttl: FRESH_MS,
   // The clock `readAt` uses.
   perf: { now: () => Date.now() },
@@ -72,9 +74,6 @@ const lists = new LRUCache<string, SitemapList, H3Event>({
 export async function getSitemapEntries(
   event: H3Event,
 ): Promise<SitemapEntry[]> {
-  // Unpublished settings must not reach the public list.
-  if (getQuery(event).preview === '1') return readSitemapEntries(event);
-
   // `undefined`, not a rejection, when the read failed and none is kept.
   const list = await lists.fetch(storefrontCacheKey(event), { context: event });
   if (!list || Date.now() - list.readAt > MAX_AGE_MS) {

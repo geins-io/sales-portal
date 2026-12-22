@@ -12,5 +12,10 @@ export default defineEventHandler(async (event) => {
       event.context.tenantRefusal ?? tenantRefusal(tenant?.resolution);
     throw createError({ statusCode, statusMessage, message });
   }
+  // Unpublished settings must not reach the public list, and the module never
+  // asks for a preview.
+  if (getQuery(event).preview === '1') {
+    throw createError({ statusCode: 404, statusMessage: 'Not Found' });
+  }
   return getSitemapEntries(event);
 });
