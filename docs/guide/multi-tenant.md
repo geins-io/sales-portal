@@ -240,7 +240,7 @@ on: `TENANT_LOOKUP_HOSTNAME=sonoralab.litium.store pnpm dev` serves the sonorala
 read at runtime, so a built image honours it too. The `.litium.test` rewrite applies to the
 override like any other name, and only the lookup moves: the context, cookies and redirects keep
 the host the browser asked for. Leave it unset on a multi-tenant deployment; with it set, the
-deployment serves one store only.
+deployment serves one store only. The server logs one warning at startup that names the value.
 
 ### Environment
 
