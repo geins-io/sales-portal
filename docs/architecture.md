@@ -814,20 +814,32 @@ Configure via environment variables:
 - `APPINSIGHTS_INSTRUMENTATIONKEY`: Instrumentation key (legacy)
 - `LOG_LEVEL`: Minimum log level (debug, info, warn, error, silent)
 
-### OTLP Log Export (Litium Cloud)
+### OpenTelemetry Export (Litium Cloud)
 
-When `OTEL_EXPORTER_OTLP_ENDPOINT` (or `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT`) is set, as the Litium Cloud
-collector sidecar does with `http://localhost:4318`, server logs are sent as OTLP/HTTP (JSON) and no longer
-printed (`server/utils/otel-logs.ts`):
+When an OTLP endpoint is set (`OTEL_EXPORTER_OTLP_ENDPOINT`, or a signal-specific
+`OTEL_EXPORTER_OTLP_{LOGS,TRACES,METRICS}_ENDPOINT`), as Litium Cloud does, `server/plugins/00.otel.ts` starts the
+OpenTelemetry NodeSDK (`server/utils/otel.ts`) and exports over OTLP:
 
-- `logger.ts` lines use the instrumentation scope `app`. Context keys become attributes unchanged; the error
-  becomes `exception.type`/`exception.message`/`exception.stacktrace`; metrics become `metrics.<name>`.
-  `LOG_LEVEL` still filters first.
-- `server/plugins/00.otel-logs.ts` forwards every `console.*` call, ours and our dependencies', under the scope
-  `console`. Direct writes to `process.stdout`/`stderr` still reach the container console.
-- On shutdown (SIGTERM/SIGINT) the console is restored and pending records are flushed.
-- `OTEL_LOGS_EXPORTER=none` keeps the console output while an endpoint is set. Without an endpoint nothing
-  changes.
+- traces: a SERVER span per request, named by the matched route, with the outgoing `fetch` calls (undici) as
+  child spans;
+- metrics: `http.server.request.duration`, `http.client.request.duration` and the Node runtime metrics (event
+  loop, heap, GC);
+- logs: `logger.ts` lines under the instrumentation scope `app` (context keys become attributes unchanged; the
+  error becomes `exception.type`/`exception.message`/`exception.stacktrace`; metrics become `metrics.<name>`;
+  `LOG_LEVEL` still filters first), and every `console.*` call, ours and our dependencies', under the scope
+  `console`, instead of the console. A line logged while a request is handled carries its trace id. Direct writes
+  to `process.stdout`/`stderr` still reach the container console.
+
+Exporters, protocol, sampler and resource attributes come from the standard `OTEL_*` variables: `OTEL_SERVICE_NAME`
+or `service.name` in `OTEL_RESOURCE_ATTRIBUTES` names the service, and `OTEL_LOGS_EXPORTER`, `OTEL_TRACES_EXPORTER`
+or `OTEL_METRICS_EXPORTER` set to `none` turns one signal off (`none` for logs keeps the console output). On
+shutdown (SIGTERM/SIGINT) the console is restored and pending telemetry is flushed. Without an endpoint, or with
+`OTEL_SDK_DISABLED=true`, nothing is started.
+
+The OpenTelemetry packages stay on API 1.9 and SDK 2.x, the versions `@sentry/nuxt` accepts. With
+`NUXT_SENTRY_DSN` set, Sentry registers the OpenTelemetry globals first and the SDK's registrations are refused,
+so at least traces are not exported; the server logs a warning naming the signals that are off. Run Sentry or OTLP export,
+not both.
 
 ---
 

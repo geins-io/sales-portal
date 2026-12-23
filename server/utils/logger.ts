@@ -7,17 +7,18 @@
  *
  * In production, logs are formatted as JSON for easy parsing by
  * Azure Application Insights and other log aggregation systems.
- * When an OTLP endpoint is configured (see `otel-logs.ts`), logs are
- * sent over OTLP instead of being printed.
+ * When OTLP log export is active (see `otel.ts`), logs are sent over OTLP
+ * instead of being printed, under the instrumentation scope `app`.
  */
 
 import { randomUUID } from 'crypto';
 import {
+  logs,
   SeverityNumber,
   type LogAttributes,
   type LogRecord,
 } from '@opentelemetry/api-logs';
-import { getOtelLogger } from './otel-logs';
+import { isOtelLogExportActive } from './otel';
 
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error' | 'silent';
 
@@ -281,9 +282,8 @@ function toOtelLogRecord(entry: LogEntry): LogRecord {
  * Output a log entry
  */
 function outputLog(entry: LogEntry): void {
-  const otel = getOtelLogger('app');
-  if (otel) {
-    otel.emit(toOtelLogRecord(entry));
+  if (isOtelLogExportActive()) {
+    logs.getLogger('app').emit(toOtelLogRecord(entry));
     return;
   }
 
