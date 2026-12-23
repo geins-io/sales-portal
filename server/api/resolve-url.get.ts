@@ -26,7 +26,7 @@ import { resolveMarketId } from '../utils/market-id';
  *  - Trailing-slash policy: the path is lower-cased and trailing slashes are
  *    stripped so `/Se/Sv/Grenror/` and `/se/sv/grenror` share one cache entry.
  *  - Entries live on their own LRU mount (server/utils/resolve-url-cache.ts),
- *    not on Nitro's default `cache` mount, which never evicts.
+ *    capped at 1000 entries, each dropped an hour after its last write.
  *
  * Negative caching:
  *  - When the resolver returns null (no entity found), the handler RETURNS a
@@ -136,7 +136,8 @@ const cachedResolver = defineCachedEventHandler(
     // within a minute.
     maxAge: 60,
     // With swr, staleMaxAge only sets stale-while-revalidate in Cache-Control;
-    // it does not expire the stored entry. The mount's LRU cap bounds memory.
+    // it does not expire the stored entry. The mount's LRU cap bounds memory,
+    // and the mount drops an entry an hour after its last write.
     staleMaxAge: 300,
     base: RESOLVE_URL_CACHE_BASE,
     getKey: (event) => {

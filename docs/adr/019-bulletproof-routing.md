@@ -89,9 +89,8 @@ non-word character from a custom key. It returns a normalized shape:
 returned rather than thrown so Nitro caches the miss for the SWR TTL (a thrown
 error is not cached and re-hammers Geins on every scan request). The thin outer
 `defineEventHandler` wrapper converts the marker to a real 404 for callers.
-The entries live on their own LRU storage mount capped at 1000
-(`server/utils/resolve-url-cache.ts`), not on Nitro's default `cache` mount,
-which never evicts.
+The entries live on their own LRU storage mount capped at 1000, each dropped
+an hour after its last write (`server/utils/resolve-url-cache.ts`).
 This closes the negative-cache follow-up that ADR-017 deferred.
 
 The resolver resolves in the URL's OWN market/locale, not the request default.

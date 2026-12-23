@@ -1,22 +1,16 @@
 /**
- * The resolver's cache mount, run on the real unstorage drivers Nitro mounts:
- * the resolver's driver resolved by name as Nitro does, and the memory driver
- * for the root and for Nitro's default `cache` mount, where the tenant config
- * and the category tree live.
+ * The resolver's cache mount, run on the real unstorage drivers Nitro mounts,
+ * next to the production build's other mounts: `cache`, where the channel
+ * markets and the category tree live, and the root memory driver.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import {
-  builtinDrivers,
-  createStorage,
-  type Driver,
-  type Storage,
-} from 'unstorage';
-import memoryDriver from 'unstorage/drivers/memory';
+import type { Storage } from 'unstorage';
 import {
   RESOLVE_URL_CACHE_BASE,
   RESOLVE_URL_CACHE_MAX_ENTRIES,
   resolveUrlCacheMount,
 } from '../../server/utils/resolve-url-cache';
+import { productionStorage, testClock, type TestClock } from './storage-mounts';
 
 // The storage key Nitro's defineCachedEventHandler writes an entry under
 // (nitropack runtime/internal/cache.mjs: [base, group, name, key].join(':')).
@@ -24,17 +18,10 @@ const handlerKey = (base: string, key: string) =>
   `${base}:nitro/handlers:_:${key}.json`;
 const resolverKey = (i: number) =>
   handlerKey(RESOLVE_URL_CACHE_BASE, `hostsesvlpath${i}`);
-const configKey = handlerKey('/cache', '74656e616e743a636f6e666967');
+const marketsKey =
+  '/cache:nitro/functions:channel-markets:736f6e6f72616c61623a317c7365.json';
 const rootKey = 'other:entry';
-
-// What Nitro does with a `nitro.storage` entry: look the driver up by name.
-const driverFor = async (mount: { driver?: string }): Promise<Driver> => {
-  const path = builtinDrivers[mount.driver as keyof typeof builtinDrivers];
-  const { default: driver } = (await import(path)) as {
-    default: (opts: unknown) => Driver;
-  };
-  return driver(mount);
-};
+const HOUR = 60 * 60 * 1000;
 
 const fillResolver = async (storage: Storage, from: number, to: number) => {
   for (let i = from; i < to; i++) {
@@ -44,14 +31,11 @@ const fillResolver = async (storage: Storage, from: number, to: number) => {
 
 describe('resolve-url cache mount', () => {
   let storage: Storage;
+  let clock: TestClock;
 
   beforeEach(async () => {
-    storage = createStorage();
-    storage.mount('cache', memoryDriver());
-    storage.mount(
-      RESOLVE_URL_CACHE_BASE,
-      await driverFor(resolveUrlCacheMount),
-    );
+    clock = testClock();
+    storage = await productionStorage(clock);
   });
 
   it('evicts the oldest entry once the cap is reached', async () => {
@@ -79,12 +63,22 @@ describe('resolve-url cache mount', () => {
     expect(await storage.getItem(resolverKey(1))).toBeNull();
   });
 
-  it('leaves entries on the root and the default cache mount alone when the resolver fills up', async () => {
-    await storage.setItem(configKey, { value: { body: '{}' } });
+  it('drops an entry not rewritten for longer than an hour', async () => {
+    await fillResolver(storage, 0, 1);
+    clock.pass(HOUR);
+    expect(await storage.getItem(resolverKey(0))).not.toBeNull();
+
+    clock.pass(1);
+
+    expect(await storage.getItem(resolverKey(0))).toBeNull();
+  });
+
+  it('leaves entries on the root and the cache mount alone when the resolver fills up', async () => {
+    await storage.setItem(marketsKey, { value: ['m'] });
     await storage.setItem(rootKey, 'kept');
     await fillResolver(storage, 0, RESOLVE_URL_CACHE_MAX_ENTRIES * 2);
 
-    expect(await storage.getItem(configKey)).not.toBeNull();
+    expect(await storage.getItem(marketsKey)).not.toBeNull();
     expect(await storage.getKeys('cache')).toHaveLength(1);
     expect(await storage.getItem(rootKey)).toBe('kept');
   });

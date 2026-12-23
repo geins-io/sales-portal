@@ -5,6 +5,11 @@ import { outlineRoundedSubset, readIconSet } from './config/icon-collections';
 import { NOINDEX_ROUTE_RULES } from './config/noindex-routes';
 import { resolveSentryReplayWorker } from './config/sentry-replay-worker';
 import {
+  cacheMount,
+  ICON_CACHE_BASE,
+  iconCacheMount,
+} from './server/utils/cache-mounts';
+import {
   RESOLVE_URL_CACHE_BASE,
   resolveUrlCacheMount,
 } from './server/utils/resolve-url-cache';
@@ -528,6 +533,13 @@ export default defineNuxtConfig({
   },
 
   $production: {
+    nitro: {
+      // Production only: `pnpm dev` keeps `cache` on disk (.nuxt/cache).
+      storage: {
+        cache: cacheMount,
+        [ICON_CACHE_BASE]: iconCacheMount,
+      },
+    },
     vite: {
       build: {
         rolldownOptions: {
