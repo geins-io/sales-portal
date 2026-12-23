@@ -2,7 +2,7 @@
 title: Webhook-based config cache invalidation
 status: accepted
 created: 2026-02-16
-updated: 2026-12-22
+updated: 2026-12-23
 tags: [caching, webhooks, security]
 ---
 
@@ -82,10 +82,13 @@ running on what it had.
 
 ### Age
 
-Studio does not always send the webhook. A stored config older than 5 minutes is therefore still
-used, and refreshed once that response is sent, so the page that finds it old does not mix old and
-new settings. At most once a minute per storefront. This refresh never removes a config, and clears
-the items above only when the answer changed.
+Studio does not always send the webhook. A stored config 60 minutes old or more is therefore
+still used, and refreshed once that response is sent, so the page that finds it old does not mix
+old and new settings. At most once a minute per storefront. This refresh never removes a config,
+and clears the items above only when the answer changed.
+
+Where the webhook arrives, a Studio save shows at once. Where it does not (dev, the staging slot, or
+a production save Studio sent no webhook for), it shows after up to 60 minutes and one page view.
 
 `tenant:config:<storefront key>` holds `{ answer, fetchedAt }`: the merchant API's JSON as received
 and when it was asked for. Each instance builds its `TenantConfig` from it once per answer and

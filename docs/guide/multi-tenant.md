@@ -39,7 +39,7 @@ The server plugin (`server/plugins/02.tenant-context.ts`) extracts the hostname 
 negative cache, then KV storage, then the merchant API — the full order is in
 [Architecture](/architecture#request-flow). A cache hit is re-checked against the config's own
 hostname list, so a stale alias mapping heals itself, and refreshed behind the request once it is
-5 minutes old. A hostname the merchant API does not know
+60 minutes old. A hostname the merchant API does not know
 does not resolve, and the tenant plugin answers 404 — see [Local Development](#local-development).
 Neither does a hostname the merchant API answers for with a tenant that does not list it as its
 `defaultHostName` or in `hostNames`: the API matches the query as a substring.
