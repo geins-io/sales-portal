@@ -317,15 +317,20 @@ describe('QuoteConfirmation', () => {
     });
   });
 
-  it('offers to go on shopping', () => {
-    const link = find(
-      mountCard({ kind: 'request', number: 'Q-1' }),
-      'quote-thanks-continue',
-    );
+  it.each(['request', 'order', 'placed', 'sent'] as const)(
+    'offers a small link to the start page (%s)',
+    (kind) => {
+      const link = find(
+        mountCard({ kind, number: 'Q-1' }),
+        'quote-thanks-continue',
+      );
 
-    expect(link.attributes('href')).toBe('/se/en/products');
-    expect(link.text()).toBe('portal.quotations.confirm.continue_shopping');
-  });
+      expect(link.attributes('href')).toBe('/se/en/');
+      expect(link.text()).toBe('portal.quotations.confirm.go_to_start_page');
+      expect(link.classes()).toContain('text-xs');
+      expect(link.classes()).not.toContain('text-sm');
+    },
+  );
 
   it("paints the portal button with the store's button colours", () => {
     const classes = find(

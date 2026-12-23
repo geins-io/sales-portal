@@ -1126,7 +1126,7 @@
         "sent_body": "Vielen Dank für Ihre Bestellung. Der Verkäufer erstellt sie, und sie erscheint unter Bestellungen, sobald sie fertig ist.",
         "from_quotation": "Bestellt aus Angebot {number}",
         "view_quotation": "Angebot im Kundenportal ansehen",
-        "continue_shopping": "Weiter einkaufen"
+        "go_to_start_page": "Zur Startseite"
       },
       "draft": {
         "saving": "Wird gespeichert…",

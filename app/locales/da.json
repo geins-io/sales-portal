@@ -1126,7 +1126,7 @@
         "sent_body": "Tak for din bestilling. Sælgeren opretter ordren, og den vises under Ordrer, når den er klar.",
         "from_quotation": "Bestilt fra tilbud {number}",
         "view_quotation": "Vis tilbuddet i kundeportalen",
-        "continue_shopping": "Fortsæt med at handle"
+        "go_to_start_page": "Gå til forsiden"
       },
       "draft": {
         "saving": "Gemmer…",

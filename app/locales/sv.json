@@ -1126,7 +1126,7 @@
         "sent_body": "Tack för din beställning. Säljaren skapar ordern, och den visas under Beställningar när den är klar.",
         "from_quotation": "Beställd från offert {number}",
         "view_quotation": "Visa offerten i kundportalen",
-        "continue_shopping": "Fortsätt handla"
+        "go_to_start_page": "Gå till startsidan"
       },
       "draft": {
         "saving": "Sparar…",

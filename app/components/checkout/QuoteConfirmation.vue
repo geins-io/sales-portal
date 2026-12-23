@@ -134,11 +134,11 @@ const repRequest = computed(() => {
         />
         <NuxtLink
           v-else
-          :to="localePath('/products')"
-          class="text-primary inline-block text-sm font-medium hover:underline"
+          :to="localePath('/')"
+          class="text-primary inline-block text-xs font-medium hover:underline"
           data-testid="quote-thanks-continue"
         >
-          {{ t(key('continue_shopping')) }}
+          {{ t(key('go_to_start_page')) }}
         </NuxtLink>
       </div>
     </article>

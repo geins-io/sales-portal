@@ -1126,7 +1126,7 @@
         "sent_body": "Thank you for your order. The seller will create it, and it will show under Orders when it is ready.",
         "from_quotation": "Ordered from quotation {number}",
         "view_quotation": "View quotation in the customer portal",
-        "continue_shopping": "Continue shopping"
+        "go_to_start_page": "Go to start page"
       },
       "draft": {
         "saving": "Saving…",
