@@ -1126,7 +1126,7 @@
         "sent_body": "Kiitos tilauksestasi. Myyjä luo tilauksen, ja se näkyy kohdassa Tilaukset, kun se on valmis.",
         "from_quotation": "Tilattu tarjouksesta {number}",
         "view_quotation": "Näytä tarjous asiakasportaalissa",
-        "continue_shopping": "Jatka ostoksia"
+        "go_to_start_page": "Siirry etusivulle"
       },
       "draft": {
         "saving": "Tallennetaan…",

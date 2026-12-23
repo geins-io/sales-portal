@@ -36,7 +36,7 @@ describe('quotation thank-you copy', () => {
         'Tack för din beställning. Säljaren skapar ordern, och den visas under Beställningar när den är klar.',
       from_quotation: 'Beställd från offert {number}',
       view_quotation: 'Visa offerten i kundportalen',
-      continue_shopping: 'Fortsätt handla',
+      go_to_start_page: 'Gå till startsidan',
     });
     expect(messages('sv').portal.quotations.order_row).toBe('Order');
   });
@@ -56,6 +56,12 @@ describe('quotation thank-you copy', () => {
       expect(body).not.toContain('{');
     },
   );
+
+  it.each(LOCALES)('names the start page link in %s', (l) => {
+    const confirm = messages(l).portal.quotations.confirm;
+    expect(confirm.go_to_start_page?.trim()).toBeTruthy();
+    expect(confirm).not.toHaveProperty('continue_shopping');
+  });
 
   it.each(LOCALES)('has no copy left for the old confirmation in %s', (l) => {
     const quote = messages(l).quote ?? {};
