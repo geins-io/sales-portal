@@ -100,9 +100,9 @@ async function getEnvironment(event: H3Event): Promise<string> {
  * Reports the driver actually mounted on `kv` (`memory` or `redis`), not the
  * configured one: the mount is what writes go to (server/plugins/00.storage.ts).
  *
- * Note: Storage check is optional - a failing store reports 'degraded' rather
- * than 'unhealthy' since the app can function without KV storage for many use
- * cases.
+ * A failing store reports 'degraded' (200), not 'unhealthy' (503), although the
+ * app needs `kv`: tenant resolution reads it on nearly every request and has no
+ * fallback when the read throws.
  */
 async function checkStorage(): Promise<ComponentHealth> {
   const timer = createTimer();
@@ -147,10 +147,8 @@ async function checkStorage(): Promise<ComponentHealth> {
       driver: storageDriver,
     });
 
-    // Storage is optional - the app can function without KV storage for most operations.
-    // Always return 'degraded' rather than 'unhealthy' for storage failures to avoid
-    // unnecessary restarts and failed health checks in environments where storage
-    // might not be configured (CI, development, etc.)
+    // 'degraded' keeps the answer 200, so a `kv` outage does not make the
+    // platform restart instances: a restart does not bring the store back.
     return {
       status: 'degraded',
       latency,

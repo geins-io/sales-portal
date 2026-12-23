@@ -66,13 +66,13 @@ function makeEvent(opts: EventOpts = {}): H3Event {
         opts.channel === undefined &&
         opts.tld === undefined
           ? {
-              id: 'alpha',
+              tenantId: 'alpha',
               config: {
                 channelSettings: { channelId: '1|se' },
               },
             }
           : {
-              id: opts.tenantId ?? 'alpha',
+              tenantId: opts.tenantId ?? 'alpha',
               config: {
                 channelSettings: {
                   channelId: `${opts.channel ?? '1'}|${opts.tld ?? 'se'}`,
@@ -286,6 +286,22 @@ describe('server/middleware/01.buyer-market', () => {
     expect(sendRedirectMock).toHaveBeenCalledWith(event, '/se/sv/', 302);
   });
 
+  it('keeps the query in the redirect', async () => {
+    loadUserMock.mockResolvedValue(makeUser(['se']));
+    const handler = await importHandler();
+    const event = makeEvent({
+      authCookie: 'tok',
+      path: '/no/sv/portal?tab=orders',
+      localeMarket: { market: 'no', locale: 'sv' },
+    });
+    await handler(event);
+    expect(sendRedirectMock).toHaveBeenCalledWith(
+      event,
+      '/se/sv/portal?tab=orders',
+      302,
+    );
+  });
+
   it('g) preserves deeper rest path segments', async () => {
     loadUserMock.mockResolvedValue(makeUser(['fi', 'se']));
     const handler = await importHandler();
@@ -330,7 +346,7 @@ describe('server/middleware/01.buyer-market', () => {
     expect(sendRedirectMock).not.toHaveBeenCalled();
   });
 
-  it('i) cache hit: second request does not call loadUserForToken', async () => {
+  it('i) cache hit: later requests do not call loadUserForToken', async () => {
     loadUserMock.mockResolvedValue(makeUser(['se']));
     const handler = await importHandler();
     await handler(
@@ -347,8 +363,15 @@ describe('server/middleware/01.buyer-market', () => {
         localeMarket: { market: 'no', locale: 'sv' },
       }),
     );
+    await handler(
+      makeEvent({
+        authCookie: 'tok-cache',
+        path: '/no/sv/third',
+        localeMarket: { market: 'no', locale: 'sv' },
+      }),
+    );
     expect(loadUserMock).toHaveBeenCalledTimes(1);
-    expect(sendRedirectMock).toHaveBeenCalledTimes(2);
+    expect(sendRedirectMock).toHaveBeenCalledTimes(3);
   });
 
   it('j) cache TTL: re-invokes lookup after expiry', async () => {
@@ -399,6 +422,48 @@ describe('server/middleware/01.buyer-market', () => {
     expect(loadUserMock).toHaveBeenCalledTimes(2);
   });
 
+  it('skips when neither a tenant nor a channel is known', async () => {
+    loadUserMock.mockResolvedValue(makeUser(['se']));
+    const handler = await importHandler();
+    const event = makeEvent({
+      authCookie: 'tok',
+      path: '/no/sv/portal',
+      localeMarket: { market: 'no', locale: 'sv' },
+    });
+    event.context.tenant = { hostname: 'shop.example.com' };
+    await handler(event);
+    expect(loadUserMock).not.toHaveBeenCalled();
+    expect(sendRedirectMock).not.toHaveBeenCalled();
+  });
+
+  it('still checks the buyer when only the tenant or only the channel is known', async () => {
+    loadUserMock.mockResolvedValue(makeUser(['se']));
+    const handler = await importHandler();
+    await handler(makeEvent({ authCookie: 'tok', channel: '', tld: '' }));
+    expect(loadUserMock).toHaveBeenCalledTimes(1);
+
+    const noTenantId = makeEvent({ authCookie: 'tok' });
+    delete noTenantId.context.tenant.tenantId;
+    await handler(noTenantId);
+    expect(loadUserMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('looks the buyer up once per channel of the tenant', async () => {
+    loadUserMock.mockResolvedValue(makeUser(['se']));
+    const handler = await importHandler();
+    await handler(makeEvent({ authCookie: 'tok', channel: '1', tld: 'se' }));
+    await handler(makeEvent({ authCookie: 'tok', channel: '1', tld: 'no' }));
+    expect(loadUserMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks again on the next request when Geins listed no markets', async () => {
+    loadUserMock.mockResolvedValue({ availableChannels: [] });
+    const handler = await importHandler();
+    await handler(makeEvent({ authCookie: 'tok' }));
+    await handler(makeEvent({ authCookie: 'tok' }));
+    expect(loadUserMock).toHaveBeenCalledTimes(2);
+  });
+
   it('l) LRU cap: 5001st insertion evicts the first entry', async () => {
     loadUserMock.mockResolvedValue(makeUser(['se']));
     const handler = await importHandler();
@@ -423,6 +488,22 @@ describe('server/middleware/01.buyer-market', () => {
         localeMarket: { market: 'no', locale: 'sv' },
       }),
     );
+    expect(loadUserMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('evicts the least recently used entry, not the oldest one', async () => {
+    loadUserMock.mockResolvedValue(makeUser(['se']));
+    const handler = await importHandler();
+    for (let i = 0; i < 5000; i++) {
+      await handler(makeEvent({ authCookie: `tok-${i}` }));
+    }
+    await handler(makeEvent({ authCookie: 'tok-0' }));
+    await handler(makeEvent({ authCookie: 'tok-5000' }));
+
+    loadUserMock.mockClear();
+    await handler(makeEvent({ authCookie: 'tok-0' }));
+    expect(loadUserMock).not.toHaveBeenCalled();
+    await handler(makeEvent({ authCookie: 'tok-1' }));
     expect(loadUserMock).toHaveBeenCalledTimes(1);
   });
 

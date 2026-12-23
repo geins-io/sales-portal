@@ -5,7 +5,7 @@ import { describe, it, expect, vi } from 'vitest';
 // so the module loads; sanitizeUrl itself has no Nitro dependency.
 vi.stubGlobal('defineNitroPlugin', (fn: unknown) => fn);
 
-const { sanitizeUrl } =
+const { default: plugin, sanitizeUrl } =
   await import('../../../../server/plugins/01.request-logging');
 
 describe('sanitizeUrl', () => {
@@ -71,5 +71,61 @@ describe('sanitizeUrl', () => {
     expect(sanitizeUrl('/api/products?sort=price:asc&q=a%20b')).toBe(
       '/api/products?sort=price:asc&q=a%20b',
     );
+  });
+});
+
+describe('the error hook', () => {
+  type ErrorHook = (error: Error, ctx: { event?: unknown }) => void;
+
+  function errorHook(): ErrorHook {
+    const hooks: Record<string, ErrorHook> = {};
+    const install = plugin as unknown as (app: unknown) => void;
+    install({
+      hooks: {
+        hook: (name: string, fn: ErrorHook) => {
+          hooks[name] = fn;
+        },
+      },
+    });
+    return hooks.error!;
+  }
+
+  function errorEvent(tenant?: { hostname: string; tenantId?: string }) {
+    const logger = { error: vi.fn(), trackMetric: vi.fn() };
+    const event = {
+      method: 'GET',
+      path: '/se/sv/',
+      context: { logger, tenant },
+    };
+    return { event, logger };
+  }
+
+  it('logs the tenant id of the request', () => {
+    const { event, logger } = errorEvent({
+      hostname: 'shop.example.com',
+      tenantId: 'alpha',
+    });
+    const error = new Error('boom');
+    errorHook()(error, { event });
+    expect(logger.error).toHaveBeenCalledWith(
+      'Request error',
+      error,
+      expect.objectContaining({ tenantId: 'alpha' }),
+    );
+  });
+
+  it('still logs an error raised before the tenant was set', () => {
+    const { event, logger } = errorEvent();
+    const error = new Error('boom');
+    errorHook()(error, { event });
+    expect(logger.error).toHaveBeenCalledWith(
+      'Request error',
+      error,
+      expect.objectContaining({ tenantId: undefined }),
+    );
+  });
+
+  it('does not throw for an error without a request', () => {
+    expect(() => errorHook()(new Error('boom'), {})).not.toThrow();
   });
 });
