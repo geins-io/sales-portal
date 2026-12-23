@@ -1,4 +1,12 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import {
+  assert,
+  describe,
+  it,
+  expect,
+  vi,
+  beforeEach,
+  afterEach,
+} from 'vitest';
 import type { IncomingHttpHeaders } from 'node:http';
 
 type RequestHook = (event: unknown) => void;
@@ -53,6 +61,15 @@ describe('00.litium-cloud-proxy', () => {
       expect(headers.host).toBe('shop.example.com');
     });
 
+    it('should leave X-Forwarded-Host on the request', () => {
+      const headers = run(hook, {
+        host: 'app.internal',
+        'x-forwarded-host': 'shop.example.com',
+      });
+
+      expect(headers['x-forwarded-host']).toBe('shop.example.com');
+    });
+
     it('should keep the scheme the CDN reports', () => {
       for (const proto of ['http', 'https']) {
         const headers = run(hook, {
@@ -87,9 +104,23 @@ describe('00.litium-cloud-proxy', () => {
     });
   });
 
-  it('should not register outside Litium Cloud', async () => {
-    vi.stubEnv('RUNNING_IN_LITIUM_CLOUD', 'false');
+  it.each([undefined, 'false'])(
+    'should drop X-Forwarded-Host when RUNNING_IN_LITIUM_CLOUD is %j',
+    async (value) => {
+      vi.stubEnv('RUNNING_IN_LITIUM_CLOUD', value);
+      const hook = await loadRequestHook();
+      assert.isDefined(hook);
 
-    expect(await loadRequestHook()).toBeUndefined();
-  });
+      const headers = run(hook, {
+        host: 'shop.example.com',
+        'x-forwarded-host': 'other.example',
+        'x-forwarded-proto': 'http',
+      });
+
+      expect(headers).toEqual({
+        host: 'shop.example.com',
+        'x-forwarded-proto': 'http',
+      });
+    },
+  );
 });
