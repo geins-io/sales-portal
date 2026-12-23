@@ -1241,7 +1241,7 @@ export async function resolvePreviewTenant(
 // ---------------------------------------------------------------------------
 
 /** How old a stored config may be before a request starts a refresh of it. */
-const TENANT_CONFIG_MAX_AGE_MS = 5 * 60 * 1000;
+const TENANT_CONFIG_MAX_AGE_MS = 60 * 60 * 1000;
 
 /** At most one age refresh per storefront in this time, failed ones included. */
 const TENANT_REFRESH_INTERVAL_MS = 60 * 1000;
@@ -1519,7 +1519,7 @@ export interface TenantResolution {
  *   2. tenant:config:{storefront key} → the merchant API's answer, which this
  *      instance builds the TenantConfig from once per answer
  *
- * A stored answer older than five minutes is still used, and refreshed behind
+ * A stored answer 60 minutes old or more is still used, and refreshed behind
  * the request. On cache miss, fetches from the API and writes both hostname
  * mappings and the answer keyed by the storefront key.
  */

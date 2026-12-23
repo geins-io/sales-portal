@@ -22,6 +22,8 @@ import { productionStorage } from './storage-mounts';
 
 const API_URL = 'https://merchant.example/store-settings';
 const MINUTE = 60_000;
+/** The age that starts a refresh. */
+const MAX_AGE = 60 * MINUTE;
 
 const { mockUseStorage, mockUseRuntimeConfig, mockLogger, mockCapture } =
   vi.hoisted(() => {
@@ -278,10 +280,10 @@ describe('the stored value', () => {
 });
 
 describe('the age', () => {
-  it('younger than 5 minutes: used as is', async () => {
+  it('younger than 60 minutes: used as is', async () => {
     serve(answerFor('young', ['young.example']));
     await modeOf('young.example');
-    pass(5 * MINUTE - 1);
+    pass(MAX_AGE - 1);
 
     await modeOf('young.example');
     await settle();
@@ -289,12 +291,12 @@ describe('the age', () => {
     expect(asked).toHaveLength(1);
   });
 
-  it('5 minutes old: served at once, refreshed once behind any number of requests', async () => {
+  it('60 minutes old: served at once, refreshed once behind any number of requests', async () => {
     const host = 'aged.example';
     serve(answerFor('aged', [host]));
     await modeOf(host);
     serve(answerFor('aged', [host], 'catalog'));
-    pass(5 * MINUTE);
+    pass(MAX_AGE);
     const release = hold();
 
     const during = await Promise.all([1, 2, 3].map(() => modeOf(host)));
@@ -312,7 +314,7 @@ describe('the age', () => {
     serve(answerFor('whole-page', [host]));
     await modeOf(host);
     serve(answerFor('whole-page', [host], 'catalog'));
-    pass(5 * MINUTE);
+    pass(MAX_AGE);
     const res = new ServerResponse(new IncomingMessage(new Socket()));
     const page = { context: {}, node: { res } } as unknown as H3Event;
     // What Nitro hands a server-side fetch: no connection behind it.
@@ -339,7 +341,7 @@ describe('the age', () => {
     serve(answerFor('new-key', [host]));
     const inFlight = await configOf(host);
     serve({ ...answerFor('new-key', [host]), apiKey: 'k2' });
-    pass(5 * MINUTE);
+    pass(MAX_AGE);
     await modeOf(host);
     await settle();
 
@@ -356,7 +358,7 @@ describe('the age', () => {
     serve(answerFor('no-write', [host]));
     const left = await builtFrom(host, 'no-write:1|se');
     serve(answerFor('no-write', [host], 'catalog'));
-    pass(5 * MINUTE);
+    pass(MAX_AGE);
     vi.spyOn(kv, 'setItem').mockRejectedValueOnce(new Error('kv is down'));
 
     await modeOf(host);
@@ -371,7 +373,7 @@ describe('the age', () => {
     const host = 'no-request.example';
     serve(answerFor('no-request', [host]));
     await modeOf(host);
-    pass(5 * MINUTE);
+    pass(MAX_AGE);
     const release = hold();
     await resolveTenantOutcome(host, { context: {} } as unknown as H3Event);
     mockUseRuntimeConfig.mockClear();
@@ -389,7 +391,7 @@ describe('the age', () => {
     serve(answer);
     const left = await builtFrom(host, 'same:1|se');
     const before = await configOf(host);
-    pass(5 * MINUTE);
+    pass(MAX_AGE);
 
     await modeOf(host);
     await settle();
@@ -414,7 +416,7 @@ describe('the age', () => {
     const leftA = await builtFrom(a, 'changed:1|se');
     const leftB = await builtFrom(b, 'changed:2|se');
     serve(answerFor('changed', [a], 'catalog'));
-    pass(5 * MINUTE);
+    pass(MAX_AGE);
 
     await modeOf(a);
     await settle();
@@ -433,11 +435,11 @@ describe('the age', () => {
     ];
     serve(answerFor('names', [host, dropped]));
     await modeOf(host);
+    // Late, so the note is still there when the refresh runs.
+    pass(MAX_AGE - 1000);
     expect((await resolveTenantOutcome(added)).outcome).toBe('unknown-tenant');
     replies.delete(dropped);
     serve(answerFor('names', [host, added]));
-    pass(4 * MINUTE + 59_000);
-    await resolveTenantOutcome(added);
     pass(1000);
     // Asked by the dropped name: a 404 for it is not the end of the store.
     await modeOf(dropped);
@@ -459,7 +461,7 @@ describe('the age', () => {
     serve(answerFor('trim', [host, dropped]));
     await modeOf(host);
     serve(answerFor('trim', [host]));
-    pass(5 * MINUTE);
+    pass(MAX_AGE);
 
     await modeOf(host);
     await settle();
@@ -473,7 +475,7 @@ describe('the age', () => {
     serve(answerFor('listed', [host, alias]));
     await modeOf(host);
     replies.delete(alias);
-    pass(5 * MINUTE);
+    pass(MAX_AGE);
 
     await modeOf(alias);
     await settle();
@@ -488,7 +490,7 @@ describe('the age', () => {
     await modeOf(host);
     await kv.setItem(tenantIdKey(shared), 'taker:1|se');
     serve(answerFor('giver', [host]), [host]);
-    pass(5 * MINUTE);
+    pass(MAX_AGE);
 
     await modeOf(host);
     await settle();
@@ -534,7 +536,7 @@ describe('a refresh that fails', () => {
       } else {
         replies.set(host, broken);
       }
-      pass(5 * MINUTE);
+      pass(MAX_AGE);
 
       for (const wait of [0, 30_000, 29_000]) {
         pass(wait);
@@ -561,7 +563,7 @@ describe('a refresh that fails', () => {
     serve(answerFor('gone-age', hosts));
     await modeOf(hosts[0]!);
     replies.clear();
-    pass(5 * MINUTE);
+    pass(MAX_AGE);
 
     await modeOf(hosts[0]!);
     await settle();
@@ -580,7 +582,7 @@ describe('a refresh that fails', () => {
     serve(answerFor('kv-down', [host]));
     await modeOf(host);
     serve(answerFor('kv-down', [host], 'catalog'));
-    pass(5 * MINUTE);
+    pass(MAX_AGE);
     const unhandled = vi.fn();
     process.on('unhandledRejection', unhandled);
     const release = hold();
@@ -651,7 +653,7 @@ describe('the webhook', () => {
     const host = 'hook-race.example';
     serve(answerFor('hook-race', [host]));
     await modeOf(host);
-    pass(5 * MINUTE);
+    pass(MAX_AGE);
     const release = hold();
     await modeOf(host);
     await settle();
@@ -675,7 +677,7 @@ describe('the webhook', () => {
     const host = 'hook-tick.example';
     serve(answerFor('hook-tick', [host]));
     await modeOf(host);
-    pass(5 * MINUTE);
+    pass(MAX_AGE);
     const releaseAge = hold();
     await modeOf(host);
     await settle();
@@ -756,7 +758,7 @@ describe('the webhook', () => {
     const host = 'hook-late.example';
     serve(answerFor('hook-late', [host]));
     await modeOf(host);
-    pass(5 * MINUTE);
+    pass(MAX_AGE);
     const release = hold();
     await modeOf(host);
     await settle();
@@ -939,7 +941,7 @@ describe('the instance copy', () => {
     serve(answer);
     const left = await builtFrom(host, 'peer-same:1|se');
     const before = await configOf(host);
-    pass(5 * MINUTE);
+    pass(MAX_AGE);
     await kv.setItem(tenantConfigKey('peer-same:1|se'), {
       answer,
       fetchedAt: Date.now(),
