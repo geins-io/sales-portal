@@ -80,24 +80,14 @@ export default defineEventHandler(async (event) => {
   // Geins refuses the user read for a rep who buys for no company.
   if (isRepOnlyToken(token)) return;
 
-  const ctx = event.context as {
-    localeMarket?: { market: string; locale: string };
-    tenant?: {
-      id?: string;
-      config?: {
-        channelSettings?: { channelId?: string; markets?: string[] };
-      };
-    };
-  };
-
-  const localeMarket = ctx.localeMarket;
+  const { localeMarket, tenant } = event.context;
   if (!localeMarket) return;
   const urlMarket = localeMarket.market;
   const urlLocale = localeMarket.locale;
 
-  const tenantId = ctx.tenant?.id ?? 'unknown';
+  const tenantId = tenant?.tenantId ?? 'unknown';
   const [channel = '', tld = ''] = (
-    ctx.tenant?.config?.channelSettings?.channelId ?? ''
+    tenant?.config?.channelSettings?.channelId ?? ''
   ).split('|');
   const channelId = `${channel}|${tld}`;
 
@@ -144,7 +134,7 @@ export default defineEventHandler(async (event) => {
 
   const target = markets[0]!;
   const alias = routableBuyerAlias(target, {
-    tenantMarkets: ctx.tenant?.config?.channelSettings?.markets,
+    tenantMarkets: tenant?.config?.channelSettings?.markets,
     channelMarkets,
   });
   if (!alias) return;

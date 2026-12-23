@@ -270,7 +270,7 @@ export default defineNitroPlugin((nitroApp) => {
       method: h3Event?.method,
       path: h3Event?.path ? sanitizeUrl(h3Event.path) : undefined,
       duration,
-      tenantId: (h3Event?.context?.tenant as { id?: string })?.id,
+      tenantId: h3Event?.context?.tenant?.tenantId,
     };
 
     // Use request logger if available, otherwise use default module logger

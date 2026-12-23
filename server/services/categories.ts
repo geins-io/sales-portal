@@ -73,8 +73,9 @@ export async function readCategoryTree(
   //
   // Thrown, not returned: Nitro caches a returned value, so one empty
   // response would erase every breadcrumb on the tenant for the whole
-  // window — cluster-wide once Redis is attached. The SDK throws on every
-  // GraphQL error, so null means none.
+  // window, on each instance that got one: `cache` is per instance even when
+  // `kv` is on Redis. The SDK throws on every GraphQL error, so null means
+  // none.
   if (result === null || (Array.isArray(result) && result.length === 0)) {
     throw new EmptyCategoryTreeError();
   }
