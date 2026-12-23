@@ -13,7 +13,7 @@ import {
  * configured the key, `isConfigured.value` is false, `menu` stays null,
  * and no fetch fires.
  *
- * Consumers render a minimal hardcoded fallback nav when:
+ * Consumers render no menu when:
  *   - `isConfigured.value === false`, OR
  *   - `error.value` is set, OR
  *   - the fetch succeeds but `menu.value.menuItems` is empty.

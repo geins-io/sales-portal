@@ -17,11 +17,15 @@ vi.mock('../../../server/utils/logger', () => ({
 const mockAreaGet = vi.fn();
 const mockMenuGet = vi.fn();
 
-// The signed-in caller's token hash, or the anonymous identity.
-let identity = 'anon';
+// The signed-in caller's token hash, or the anonymous identity; an error is
+// what a rep's customer session that cannot speak throws.
+let identity: string | Error = 'anon';
 vi.mock('../../../server/utils/request-identity', () => ({
   ANONYMOUS_IDENTITY: 'anon',
-  getRequestIdentity: () => identity,
+  getRequestIdentity: () => {
+    if (identity instanceof Error) throw identity;
+    return identity;
+  },
 }));
 
 vi.mock('../../../server/services/_sdk', () => ({
@@ -44,8 +48,10 @@ vi.stubGlobal('getCookie', (_event: unknown, name: string) =>
   name === 'cms_preview_token' ? previewToken() : undefined,
 );
 vi.stubGlobal('wrapServiceCall', async (fn: () => Promise<unknown>) => fn());
-vi.stubGlobal('getRequestLocale', vi.fn().mockReturnValue(undefined));
-vi.stubGlobal('getRequestMarket', vi.fn().mockReturnValue(undefined));
+const requestLocale = vi.fn<() => string | undefined>();
+const requestMarket = vi.fn<() => string | undefined>();
+vi.stubGlobal('getRequestLocale', requestLocale);
+vi.stubGlobal('getRequestMarket', requestMarket);
 vi.stubGlobal('getRequestHeader', vi.fn().mockReturnValue(undefined));
 
 const { getContentArea, getMenu } =
@@ -67,13 +73,20 @@ function timedOut(): Error {
 const MENU = { id: 1, title: 'Main', menuItems: [{ id: 10, label: 'Hem' }] };
 const AREA = { containers: [{ id: 'c1', content: [{ id: 'w1' }] }] };
 
-/** Moves every lru-cache clock past the 60 s TTL. */
+/**
+ * Moves every lru-cache clock past the 60 s TTL, and the wall clock a copy's
+ * age is read from with it.
+ */
 let clock: { mockRestore: () => void } | undefined;
+let wallClock: { mockRestore: () => void } | undefined;
 
 async function pastTheTtl() {
   const now = performance.now();
+  const wall = Date.now();
   clock?.mockRestore();
+  wallClock?.mockRestore();
   clock = vi.spyOn(performance, 'now').mockReturnValue(now + 61_000);
+  wallClock = vi.spyOn(Date, 'now').mockReturnValue(wall + 61_000);
   // lru-cache reads the clock at most once per millisecond.
   await new Promise((resolve) => setTimeout(resolve, 5));
 }
@@ -84,12 +97,16 @@ describe('CMS reads on every page', () => {
     mockMenuGet.mockReset();
     mockAreaGet.mockReset();
     previewToken.mockReturnValue(undefined);
+    requestLocale.mockReturnValue(undefined);
+    requestMarket.mockReturnValue(undefined);
     identity = 'anon';
   });
 
   afterEach(() => {
     clock?.mockRestore();
     clock = undefined;
+    wallClock?.mockRestore();
+    wallClock = undefined;
   });
 
   describe('the menu', () => {
@@ -126,7 +143,7 @@ describe('CMS reads on every page', () => {
       expect(mockMenuGet).toHaveBeenCalledTimes(2);
       expect(mockLoggerWarn).toHaveBeenCalledWith(
         expect.stringContaining('last good'),
-        { menuLocationId: 'last-good' },
+        { menuLocationId: 'last-good', copy: 'own', ageSeconds: 61 },
       );
     });
 
@@ -176,6 +193,156 @@ describe('CMS reads on every page', () => {
     });
   });
 
+  describe('a signed-in buyer whose menu read fails', () => {
+    const PUBLIC = { ...MENU, title: 'Public' };
+    const OWN = { ...MENU, title: 'Own' };
+
+    /** An anonymous render, then the buyer's, while Geins answers. */
+    async function rendered(menuLocationId: string, buyers: string[]) {
+      identity = 'anon';
+      mockMenuGet.mockResolvedValueOnce(PUBLIC);
+      await getMenu({ menuLocationId }, event);
+      for (const buyer of buyers) {
+        identity = buyer;
+        mockMenuGet.mockResolvedValueOnce(OWN);
+        await getMenu({ menuLocationId }, event);
+      }
+      await pastTheTtl();
+      mockMenuGet.mockReset();
+      mockMenuGet.mockRejectedValue(timedOut());
+    }
+
+    it('gets their own copy, else the store public copy, else the error', async () => {
+      await rendered('order', ['buyer-a']);
+
+      identity = 'buyer-a';
+      await expect(
+        getMenu({ menuLocationId: 'order' }, event),
+      ).resolves.toEqual(OWN);
+      // A renewed sign-in is a new identity with no copy of its own.
+      identity = 'buyer-a-renewed';
+      await expect(
+        getMenu({ menuLocationId: 'order' }, event),
+      ).resolves.toEqual(PUBLIC);
+      await expect(
+        getMenu({ menuLocationId: 'never-public' }, event),
+      ).rejects.toThrow('timed out');
+
+      expect(mockLoggerWarn).toHaveBeenCalledWith(
+        expect.stringContaining('last good'),
+        expect.objectContaining({ menuLocationId: 'order', copy: 'own' }),
+      );
+      expect(mockLoggerWarn).toHaveBeenCalledWith(
+        expect.stringContaining('last good'),
+        expect.objectContaining({ menuLocationId: 'order', copy: 'anonymous' }),
+      );
+    });
+
+    it('never keeps the public copy as their own, so a recovered Geins gives their own menu', async () => {
+      await rendered('recovers', []);
+      identity = 'buyer-b';
+      await getMenu({ menuLocationId: 'recovers' }, event);
+
+      // Still down a minute later: still the public copy, not one of their own.
+      await pastTheTtl();
+      mockLoggerWarn.mockClear();
+      await expect(
+        getMenu({ menuLocationId: 'recovers' }, event),
+      ).resolves.toEqual(PUBLIC);
+      expect(mockLoggerWarn).toHaveBeenCalledWith(
+        expect.stringContaining('last good'),
+        expect.objectContaining({ copy: 'anonymous' }),
+      );
+
+      await pastTheTtl();
+      mockMenuGet.mockReset();
+      mockMenuGet.mockResolvedValue(OWN);
+      await expect(
+        getMenu({ menuLocationId: 'recovers' }, event),
+      ).resolves.toEqual(OWN);
+    });
+
+    // Only the host name is read from a test event; the rest of a tenant is not.
+    const otherStore = {
+      context: { tenant: { hostname: 'other.test' } },
+    } as unknown as H3Event;
+
+    it('falls back only to the public copy of the same menu, store, language and market', async () => {
+      await rendered('same', []);
+      identity = 'buyer-c';
+
+      await expect(
+        getMenu({ menuLocationId: 'same', depth: 4 }, event),
+      ).rejects.toThrow('timed out');
+      await expect(getMenu({ menuLocationId: 'other' }, event)).rejects.toThrow(
+        'timed out',
+      );
+      await expect(
+        getMenu({ menuLocationId: 'same' }, otherStore),
+      ).rejects.toThrow('timed out');
+      requestLocale.mockReturnValue('en-US');
+      await expect(getMenu({ menuLocationId: 'same' }, event)).rejects.toThrow(
+        'timed out',
+      );
+      requestLocale.mockReturnValue(undefined);
+      requestMarket.mockReturnValue('no');
+      await expect(getMenu({ menuLocationId: 'same' }, event)).rejects.toThrow(
+        'timed out',
+      );
+      requestMarket.mockReturnValue(undefined);
+
+      await expect(getMenu({ menuLocationId: 'same' }, event)).resolves.toEqual(
+        PUBLIC,
+      );
+    });
+
+    it('a rep customer session that cannot speak is refused, never served the public copy', async () => {
+      await rendered('refused', []);
+      const refusal = new Error('SALES_REP_SESSION_UNAVAILABLE');
+      identity = refusal;
+
+      await expect(getMenu({ menuLocationId: 'refused' }, event)).rejects.toBe(
+        refusal,
+      );
+      expect(mockMenuGet).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('the age of a copy served', () => {
+    it('is in the menu log line', async () => {
+      wallClock = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+      mockMenuGet.mockResolvedValueOnce(MENU);
+      await getMenu({ menuLocationId: 'aged' }, event);
+      await pastTheTtl();
+      vi.spyOn(Date, 'now').mockReturnValue(1_000_000 + 7_200_400);
+      mockMenuGet.mockRejectedValue(timedOut());
+
+      await getMenu({ menuLocationId: 'aged' }, event);
+
+      expect(mockLoggerWarn).toHaveBeenCalledWith(
+        expect.stringContaining('last good'),
+        { menuLocationId: 'aged', copy: 'own', ageSeconds: 7_200 },
+      );
+    });
+
+    it('is in the area log line', async () => {
+      wallClock = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+      mockAreaGet.mockResolvedValue(AREA);
+      await getContentArea({ family: 'Aged', areaName: 'Top' }, event);
+      await pastTheTtl();
+      vi.spyOn(Date, 'now').mockReturnValue(1_000_000 + 90_600);
+      mockAreaGet.mockReset();
+      mockAreaGet.mockRejectedValue(timedOut());
+
+      await getContentArea({ family: 'Aged', areaName: 'Top' }, event);
+
+      expect(mockLoggerWarn).toHaveBeenCalledWith(
+        expect.stringContaining('last good'),
+        { family: 'Aged', areaName: 'Top', ageSeconds: 91 },
+      );
+    });
+  });
+
   describe('the copies kept', () => {
     /** A menu of about 20 kB, as a large customer menu could be. */
     const LARGE = {
@@ -206,10 +373,11 @@ describe('CMS reads on every page', () => {
         getMenu({ menuLocationId: 'flooded' }, event),
       ).resolves.toEqual(MENU);
 
+      // The oldest session's own copy is gone: it gets the store's public one.
       identity = 'session-0';
       await expect(
         getMenu({ menuLocationId: 'flooded' }, event),
-      ).rejects.toThrow();
+      ).resolves.toEqual(MENU);
       identity = 'session-1499';
       await expect(
         getMenu({ menuLocationId: 'flooded' }, event),
@@ -276,7 +444,7 @@ describe('CMS reads on every page', () => {
       expect(mockAreaGet).toHaveBeenCalledTimes(2);
       expect(mockLoggerWarn).toHaveBeenCalledWith(
         expect.stringContaining('last good'),
-        { family: 'LastGood', areaName: 'Top' },
+        { family: 'LastGood', areaName: 'Top', ageSeconds: 61 },
       );
     });
 

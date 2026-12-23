@@ -36,6 +36,12 @@ import { logger } from '../utils/logger';
 
 const CACHE_TTL_MS = 60 * 1000; // 1 minute — short TTL for multi-locale correctness
 
+interface LastGood<V> {
+  value: V;
+  /** When the copy was read, for the age the log line reports. */
+  at: number;
+}
+
 /**
  * The last menu and area copies that answered, kept past the cache TTL: a read
  * that fails serves these instead of a page without its menu. Never filled or
@@ -49,10 +55,13 @@ const CACHE_TTL_MS = 60 * 1000; // 1 minute — short TTL for multi-locale corre
  * the 1.6 heap-to-JSON ratio of the area, the 10 MB below is about 16 MB.
  */
 function lastGoodCopies<V extends object>(maxSize: number) {
-  return new LRUCache<string, V>({
+  return new LRUCache<string, LastGood<V>>({
     maxSize,
-    sizeCalculation: (value) => JSON.stringify(value).length,
+    sizeCalculation: (entry) => JSON.stringify(entry).length,
   });
+}
+function ageSeconds(copy: LastGood<unknown>): number {
+  return Math.round((Date.now() - copy.at) / 1000);
 }
 const MB = 1024 * 1024;
 const lastGoodMenu = {
@@ -66,11 +75,9 @@ const lastGoodArea = {
 
 function lastGoodFor<V>(
   copies: { anonymous: V; signedIn: V },
-  event: H3Event,
+  identity: string,
 ): V {
-  return getRequestIdentity(event) === ANONYMOUS_IDENTITY
-    ? copies.anonymous
-    : copies.signedIn;
+  return identity === ANONYMOUS_IDENTITY ? copies.anonymous : copies.signedIn;
 }
 
 const menuCache = new LRUCache<string, MenuType>({
@@ -95,10 +102,12 @@ const cmsPagesCache = new LRUCache<string, ListedCmsPage[]>({ max: 300 });
  * Uses getRequestLocale/getRequestMarket which handle both page routes
  * (resolvedLocaleMarket) and API routes (cookie fallback with BCP-47 expansion).
  *
- * Only for a read that sends no user token, so its response cannot vary by
- * caller — today that is getPageLinkByTag, whose query goes out without a
- * RequestContext. Giving such a read a context means moving it to
- * buildCachePrefix in the same change.
+ * A key of this prefix alone is only for a read that sends no user token, so
+ * its response cannot vary by caller — today that is getPageLinkByTag, whose
+ * query goes out without a RequestContext. Giving such a read a context means
+ * moving it to buildCachePrefix in the same change. A read that sends a token
+ * appends the caller's identity, as buildCachePrefix and getMenu do; getMenu
+ * also reads the public last good menu under this prefix and `anon`.
  */
 function buildAnonymousCachePrefix(event: H3Event): string {
   const hostname = event.context?.tenant?.hostname ?? 'default';
@@ -153,25 +162,36 @@ export async function getMenu(
   // A preview's draft is no copy to cache or keep.
   if (getPreviewToken(event)) return readMenu(args, event);
 
+  // Before any read: a refused rep customer session throws here, so it never
+  // reaches the public copy below.
+  const identity = getRequestIdentity(event);
   // The depth sits before the name, so no name can spell another depth's key.
-  const cacheKey = `${buildCachePrefix(event)}::menu::d${depth}::${menuLocationId}`;
+  const keyFor = (who: string) =>
+    `${buildAnonymousCachePrefix(event)}::${who}::menu::d${depth}::${menuLocationId}`;
+  const cacheKey = keyFor(identity);
   const cached = menuCache.get(cacheKey);
   if (cached) {
     return cached;
   }
 
-  const copies = lastGoodFor(lastGoodMenu, event);
+  const copies = lastGoodFor(lastGoodMenu, identity);
   let result: MenuType;
   try {
     result = await readMenu(args, event);
-    copies.set(cacheKey, result);
+    copies.set(cacheKey, { value: result, at: Date.now() });
   } catch (error) {
-    const lastGood = copies.get(cacheKey);
+    // A buyer without a copy of their own (a renewed sign-in is a new key) gets
+    // the public menu, which any visitor sees. It is never kept as theirs.
+    const own = copies.get(cacheKey);
+    const lastGood =
+      own ?? lastGoodMenu.anonymous.get(keyFor(ANONYMOUS_IDENTITY));
     if (!lastGood) throw error;
     logger.warn('[cms] menu read failed; serving the last good copy', {
       menuLocationId,
+      copy: own ? 'own' : 'anonymous',
+      ageSeconds: ageSeconds(lastGood),
     });
-    result = lastGood;
+    result = lastGood.value;
   }
   menuCache.set(cacheKey, result, { ttl: CACHE_TTL_MS });
   return result;
@@ -448,21 +468,22 @@ export async function getContentArea(
     return cached;
   }
 
-  const copies = lastGoodFor(lastGoodArea, event);
+  const copies = lastGoodFor(lastGoodArea, getRequestIdentity(event));
   let result: CmsContentArea;
   try {
     const read = await readArea(args, filters, event);
     result = read.area;
     // An area that lost its mobile leg is served, but is no copy to fall back on.
-    if (read.complete) copies.set(cacheKey, result);
+    if (read.complete) copies.set(cacheKey, { value: result, at: Date.now() });
   } catch (error) {
     const lastGood = copies.get(cacheKey);
     if (!lastGood) throw error;
     logger.warn('[cms] area read failed; serving the last good copy', {
       family: args.family,
       areaName: args.areaName,
+      ageSeconds: ageSeconds(lastGood),
     });
-    result = lastGood;
+    result = lastGood.value;
   }
   areaCache.set(cacheKey, result, { ttl: CACHE_TTL_MS });
   return result;
