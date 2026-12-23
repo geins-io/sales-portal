@@ -27,6 +27,11 @@ async function sourceAddresses(
 /** One path form: the module drops the slash that ends a locale root. */
 const withoutEndSlash = (path: string) => path.replace(/(.)\/$/, '$1');
 
+const listedPaths = (sitemap: string) =>
+  [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) =>
+    withoutEndSlash(new URL(match[1]!).pathname),
+  );
+
 const robotsMetaOf = (html: string) =>
   /<meta name="robots" content="([^"]*)"/.exec(html)?.[1];
 
@@ -41,11 +46,23 @@ test.describe('Search engines', () => {
     expect(response.headers()['cache-control']).toBe(
       'public, max-age=600, s-maxage=600',
     );
-    const listed = [
-      ...(await response.text()).matchAll(/<loc>([^<]+)<\/loc>/g),
-    ].map((match) => new URL(match[1]!).pathname);
 
-    expect(listed.map(withoutEndSlash).sort()).toEqual(
+    expect(listedPaths(await response.text()).sort()).toEqual(
+      source.map(withoutEndSlash).sort(),
+    );
+  });
+
+  test('a sent X-Forwarded-Host does not change the sitemap', async ({
+    request,
+  }) => {
+    const source = await sourceAddresses(request);
+
+    const response = await request.get('/sitemap.xml', {
+      headers: { 'X-Forwarded-Host': 'other.example' },
+    });
+    expect(response.status()).toBe(200);
+
+    expect(listedPaths(await response.text()).sort()).toEqual(
       source.map(withoutEndSlash).sort(),
     );
   });

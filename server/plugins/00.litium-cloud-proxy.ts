@@ -16,11 +16,17 @@ import {
  * is kept; anything else (an older CDN service that doesn't set the header)
  * counts as https.
  *
- * Outside Litium Cloud nothing is touched: there `X-Forwarded-Host` is
- * whatever the client sent, and it must never choose the tenant.
+ * Outside Litium Cloud `X-Forwarded-Host` is whatever the client sent, so it is
+ * dropped: the sitemap module trusts it, and would list another store's
+ * addresses under this one's name.
  */
 export default defineNitroPlugin((nitroApp) => {
-  if (!isRunningInLitiumCloud()) return;
+  if (!isRunningInLitiumCloud()) {
+    nitroApp.hooks.hook('request', (event) => {
+      delete event.node.req.headers['x-forwarded-host'];
+    });
+    return;
+  }
 
   nitroApp.hooks.hook('request', (event) => {
     const headers = event.node.req.headers;

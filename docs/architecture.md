@@ -524,7 +524,8 @@ See [`.env.example`](https://github.com/geins-io/sales-portal/blob/main/.env.exa
   driver, or `redis` without a connection string, stops the server from starting.
 - `RUNNING_IN_LITIUM_CLOUD=true`: the host comes from `X-Forwarded-Host`, the scheme from
   `X-Forwarded-Proto` (https unless it says `http`), and the client IP from `X-Forwarded-For`.
-  Litium CDN replaces all three with values of its own, so they are trusted as is.
+  Litium CDN replaces all three with values of its own, so they are trusted as is. Unset, the
+  server drops `X-Forwarded-Host` from every request.
 - `LITIUMCLOUD_HEALTH_TOKEN` is the `x-api-key` the Litium Cloud probes send; it replaces
   `NUXT_HEALTH_CHECK_SECRET` there.
 - `OTEL_EXPORTER_OTLP_ENDPOINT`: see [OTLP Log Export](#otlp-log-export-litium-cloud).
