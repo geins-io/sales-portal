@@ -91,18 +91,18 @@ export async function readCategoryTree(
  * names and links; the category itself stays live, and links keep working
  * because the route reads only the last segment.
  *
- * TRAP: with `swr: true` an entry whose refresh keeps THROWING is served
- * forever. Nitro returns a stale entry as soon as it has a value and swallows
- * the refresh error, and it only sets a storage TTL when `maxAge && !swr`, so a
- * `staleMaxAge` would never apply and nothing expires the item. That is
- * tolerable here — a stale tree is still a valid tree, and a language with no
- * tree throws so `resolveEntityAncestors` falls back — but it means a bad entry
- * has to be deleted, not waited out. In dev the store is `.nuxt/cache` on disk
- * and survives every restart; with Redis it will survive deploys. Clear it
- * before measuring anything about this cache, or you are reading a previous
- * build's entries. (Measured: a tree written while an earlier revision still
- * had a fetch-level fallback kept being served for hours while every sibling
- * key refreshed normally.)
+ * TRAP: with `swr: true` an entry whose refresh keeps THROWING is served until
+ * the store drops it. Nitro returns a stale entry as soon as it has a value and
+ * swallows the refresh error, and it only sets a storage TTL when
+ * `maxAge && !swr`, so a `staleMaxAge` would never apply. In production the
+ * `cache` mount drops an entry 24 hours after its last write
+ * (server/utils/cache-mounts.ts), and a language with no tree throws so
+ * `resolveEntityAncestors` falls back; until then a bad entry has to be
+ * deleted, not waited out. In dev the store is `.nuxt/cache` on disk, ages
+ * nothing and survives every restart: clear it before measuring anything about
+ * this cache, or you are reading a previous build's entries. (Measured: a tree
+ * written while an earlier revision still had a fetch-level fallback kept being
+ * served for hours while every sibling key refreshed normally.)
  */
 const fetchCategoryTree = defineCachedFunction(
   (

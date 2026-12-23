@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { IncomingMessage, ServerResponse } from 'node:http';
 import { Socket } from 'node:net';
 import type { H3Event } from 'h3';
-import { createStorage, type Storage } from 'unstorage';
+import { createStorage, prefixStorage, type Storage } from 'unstorage';
 
 import {
   refreshFromWebhook,
@@ -13,6 +13,7 @@ import {
 import { processConfigRefresh } from '../../server/utils/webhook-handler';
 import { getTenantSDK } from '../../server/services/_sdk';
 import type { TenantConfig } from '#shared/types/tenant-config';
+import { productionStorage } from './storage-mounts';
 
 // The stored config's one path: what the merchant API answered, its age, the
 // refresh that renews it and the webhook that asks for one. The storages are
@@ -132,6 +133,7 @@ function hold(): () => void {
 }
 
 let kv: Storage;
+let root: Storage;
 let cache: Storage;
 
 /** Lets work nobody awaits finish. */
@@ -203,10 +205,11 @@ const originalFetch = globalThis.fetch;
 
 // Names are unique per test: the notes, the copies and the running refreshes
 // are module state.
-beforeEach(() => {
+beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   kv = createStorage();
-  cache = createStorage();
+  root = await productionStorage();
+  cache = prefixStorage(root, 'cache');
   mockUseStorage.mockImplementation((name: string) => {
     if (name === 'kv') return kv;
     if (name === 'cache') return cache;
@@ -837,17 +840,21 @@ describe('the webhook', () => {
     expect(await modeOf(alias)).toBe('commerce');
   });
 
-  it('clears the Nitro entry of the channel markets by its literal key', async () => {
+  it('clears the Nitro entry of the channel markets on the production cache mount', async () => {
     const host = 'beta.example';
     serve(answerFor('beta', [host]));
     await modeOf(host);
-    // The hex of `beta:1|se`.
-    const entry = 'nitro/functions:channel-markets:626574613a317c7365.json';
-    await cache.setItem(entry, { value: ['m'] });
+    // Where Nitro writes it: base `/cache`, group `nitro/functions`, the name,
+    // and the hex of `beta:1|se`.
+    const entry =
+      '/cache:nitro/functions:channel-markets:626574613a317c7365.json';
+    await root.setItem(entry, { value: ['m'] });
+    await root.setItem('/cache:nuxt:icon:lucide_x_1_hash.json', { value: {} });
 
     await webhook(host);
 
-    expect(await cache.hasItem(entry)).toBe(false);
+    expect(await root.hasItem(entry)).toBe(false);
+    expect(await root.getKeys('cache')).toHaveLength(1);
   });
 
   it('takes the host name in any case', async () => {
