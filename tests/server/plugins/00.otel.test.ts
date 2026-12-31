@@ -15,10 +15,10 @@ import {
   PeriodicExportingMetricReader,
 } from '@opentelemetry/sdk-metrics';
 import {
-  BasicTracerProvider,
   SimpleSpanProcessor,
+  TracerProvider,
   type ReadableSpan,
-} from '@opentelemetry/sdk-trace-base';
+} from '@opentelemetry/sdk-trace';
 import {
   createApp,
   createError,
@@ -34,6 +34,7 @@ import type { AddressInfo } from 'node:net';
 type Hook = (...args: never[]) => unknown;
 
 const exported = vi.hoisted(() => ({
+  started: false,
   spans: [] as ReadableSpan[],
   logs: [] as ReadableLogRecord[],
 }));
@@ -41,13 +42,14 @@ const exported = vi.hoisted(() => ({
 let metricExporter: InMemoryMetricExporter;
 let metricReader: PeriodicExportingMetricReader;
 
-// The real NodeSDK starts; only the OTLP exporters are swapped for in-memory ones.
-vi.mock('../../../server/utils/otel', async (importOriginal) => {
+// The real SDK starts; only the OTLP exporters are swapped for in-memory ones.
+vi.mock('../../../server/otel/sdk', async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import('../../../server/utils/otel')>();
+    await importOriginal<typeof import('../../../server/otel/sdk')>();
   return {
     ...actual,
     startOtel: () => {
+      exported.started = true;
       metricExporter = new InMemoryMetricExporter(
         AggregationTemporality.CUMULATIVE,
       );
@@ -55,7 +57,6 @@ vi.mock('../../../server/utils/otel', async (importOriginal) => {
         exporter: metricExporter,
         exportIntervalMillis: 60_000,
       });
-      // Undefined lets sdk-node read OTEL_*_EXPORTER, as in production.
       const off = (signal: string) =>
         process.env[`OTEL_${signal}_EXPORTER`] === 'none';
       return actual.startOtel({
@@ -63,11 +64,13 @@ vi.mock('../../../server/utils/otel', async (importOriginal) => {
           ? undefined
           : [
               new SimpleSpanProcessor({
-                export: (spans, done) => {
-                  exported.spans.push(...spans);
-                  done({ code: 0 });
+                exporter: {
+                  export: (spans, done) => {
+                    exported.spans.push(...spans);
+                    done({ code: 0 });
+                  },
+                  shutdown: () => Promise.resolve(),
                 },
-                shutdown: () => Promise.resolve(),
               }),
             ],
         logRecordProcessors: off('LOGS')
@@ -141,6 +144,12 @@ async function loadPlugin() {
     Reflect.apply(plugin, undefined, [app]);
 }
 
+/** Runs the plugin and waits for the SDK it imports lazily. */
+async function startPlugin(app: ReturnType<typeof createNitroApp>) {
+  (await loadPlugin())(app);
+  await vi.waitFor(() => expect(exported.started).toBe(true));
+}
+
 const CONSOLE_METHODS = [
   'trace',
   'debug',
@@ -166,6 +175,7 @@ describe('00.otel', () => {
       'OTEL_LOGS_EXPORTER',
       'OTEL_TRACES_EXPORTER',
       'OTEL_METRICS_EXPORTER',
+      'OTEL_TRACES_SAMPLER',
       'NUXT_SENTRY_DSN',
     ]) {
       vi.stubEnv(name, '');
@@ -176,7 +186,7 @@ describe('00.otel', () => {
 
   afterEach(async () => {
     for (const [method, original] of saved) console[method] = original;
-    const { shutdownOtel } = await import('../../../server/utils/otel');
+    const { shutdownOtel } = await import('../../../server/otel/sdk');
     await shutdownOtel();
     await Promise.all(
       servers
@@ -186,6 +196,7 @@ describe('00.otel', () => {
     vi.unstubAllEnvs();
     // tests/setup.ts spies on the console once, so a spyOn here returns that spy.
     vi.clearAllMocks();
+    exported.started = false;
     exported.spans.length = 0;
     exported.logs.length = 0;
   });
@@ -197,7 +208,8 @@ describe('00.otel', () => {
 
     (await loadPlugin())(app);
 
-    const { isOtelExportEnabled } = await import('../../../server/utils/otel');
+    const { isOtelExportEnabled } =
+      await import('../../../server/utils/otel-env');
     expect(isOtelExportEnabled()).toBe(false);
     expect(console.log).toBe(log);
     expect(app.h3App.handler).toBe(handler);
@@ -205,7 +217,8 @@ describe('00.otel', () => {
   });
 
   it('is enabled by any signal-specific endpoint, and off when OTEL_SDK_DISABLED is true', async () => {
-    const { isOtelExportEnabled } = await import('../../../server/utils/otel');
+    const { isOtelExportEnabled } =
+      await import('../../../server/utils/otel-env');
     vi.stubEnv(
       'OTEL_EXPORTER_OTLP_TRACES_ENDPOINT',
       'http://localhost:4318/v1/traces',
@@ -237,7 +250,7 @@ describe('00.otel', () => {
       routes: (router: ReturnType<typeof createRouter>) => void,
     ) {
       const app = createNitroApp();
-      (await loadPlugin())(app);
+      await startPlugin(app);
       const router = createRouter();
       routes(router);
       app.h3App.use(router);
@@ -246,26 +259,30 @@ describe('00.otel', () => {
       return { app, url };
     }
 
-    it('exports console calls instead of printing them', async () => {
+    it('exports console calls, printing only warnings and errors', async () => {
+      const info = vi.spyOn(console, 'info').mockImplementation(() => {});
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const app = createNitroApp();
-      (await loadPlugin())(app);
+      await startPlugin(app);
 
+      console.info('hello');
       console.warn('\x1b[31mred\x1b[0m', { a: 1 });
       await app.close();
 
-      expect(exported.logs).toHaveLength(1);
-      const [record] = exported.logs;
+      expect(exported.logs).toHaveLength(2);
+      const [, record] = exported.logs;
       expect(record!.instrumentationScope.name).toBe('console');
       expect(record!.severityText).toBe('WARN');
       expect(record!.severityNumber).toBe(13);
       expect(record!.body).toBe('red { a: 1 }');
-      expect(warn).not.toHaveBeenCalled();
+      expect(info).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledWith('\x1b[31mred\x1b[0m', { a: 1 });
     });
 
     it('maps an Error argument to exception attributes', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
       const app = createNitroApp();
-      (await loadPlugin())(app);
+      await startPlugin(app);
 
       console.error('failed', new RangeError('bad'));
       await app.close();
@@ -284,28 +301,52 @@ describe('00.otel', () => {
       vi.stubEnv('OTEL_LOGS_EXPORTER', 'none');
       const log = console.log;
       const app = createNitroApp();
-      (await loadPlugin())(app);
+      await startPlugin(app);
 
       const { isOtelLogExportActive } =
-        await import('../../../server/utils/otel');
+        await import('../../../server/otel/sdk');
       expect(isOtelLogExportActive()).toBe(false);
       expect(console.log).toBe(log);
       expect(app.hooks.has('close')).toBe(true);
     });
 
-    it('leaves the handler alone when traces and metrics are none', async () => {
+    it('records no requests when traces and metrics are none', async () => {
       vi.stubEnv('OTEL_TRACES_EXPORTER', 'none');
       vi.stubEnv('OTEL_METRICS_EXPORTER', 'none');
-      const app = createNitroApp();
-      const handler = app.h3App.handler;
-      (await loadPlugin())(app);
+      const { app, url } = await startApp((router) => {
+        router.get(
+          '/ping',
+          defineEventHandler(() => 'pong'),
+        );
+      });
 
-      const otel = await import('../../../server/utils/otel');
+      expect(await (await fetch(`${url}/ping`)).text()).toBe('pong');
+      const otel = await import('../../../server/otel/sdk');
       expect(otel.isOtelTraceExportActive()).toBe(false);
       expect(otel.isOtelMetricExportActive()).toBe(false);
       expect(otel.isOtelLogExportActive()).toBe(true);
-      expect(app.h3App.handler).toBe(handler);
       expect(propagation.fields()).toEqual([]);
+      await app.close();
+      expect(exported.spans).toHaveLength(0);
+    });
+
+    it('samples traces as OTEL_TRACES_SAMPLER says', async () => {
+      vi.stubEnv('OTEL_TRACES_SAMPLER', 'always_off');
+      const { app, url } = await startApp((router) => {
+        router.get(
+          '/ping',
+          defineEventHandler(() => 'pong'),
+        );
+      });
+
+      await (await fetch(`${url}/ping`)).text();
+      await vi.waitFor(async () => {
+        await metricReader.forceFlush();
+        expect(metricExporter.getMetrics()).not.toHaveLength(0);
+      });
+      await app.close();
+
+      expect(exported.spans).toHaveLength(0);
     });
 
     it('records metrics but propagates no trace context when traces are none', async () => {
@@ -335,7 +376,7 @@ describe('00.otel', () => {
     it('restores the console and flushes pending records on close', async () => {
       const original = console.log;
       const app = createNitroApp();
-      (await loadPlugin())(app);
+      await startPlugin(app);
 
       console.log('pending');
       expect(console.log).not.toBe(original);
@@ -351,7 +392,7 @@ describe('00.otel', () => {
         'service.name=sales-portal,deployment.environment.name=test',
       );
       const app = createNitroApp();
-      (await loadPlugin())(app);
+      await startPlugin(app);
 
       console.info('hello');
       await app.close();
@@ -372,7 +413,7 @@ describe('00.otel', () => {
         );
       });
 
-      const response = await fetch(`${url}/api/items/7?secret=1`);
+      const response = await fetch(`${url}/api/items/7?secret=1&page=2`);
       expect(response.status).toBe(200);
       await closeAfterRequests(app);
 
@@ -383,10 +424,48 @@ describe('00.otel', () => {
         'http.request.method': 'GET',
         'http.route': '/api/items/:id',
         'url.path': '/api/items/7',
+        'url.query': 'secret=***&page=2',
         'url.scheme': 'http',
         'http.response.status_code': 200,
       });
       expect(server!.status.code).toBe(SpanStatusCode.UNSET);
+    });
+
+    it('traces neither static files nor the health check, nor their fetch calls', async () => {
+      const upstream = await listen((_req, res) => res.end('{}'));
+      servers.push(upstream.server);
+      const { app, url } = await startApp((router) => {
+        router.get(
+          '/api/health',
+          defineEventHandler(async () => {
+            await (await fetch(`${upstream.url}/v1/health`)).text();
+            return { status: 'ok' };
+          }),
+        );
+        router.get(
+          '/_nuxt/**',
+          defineEventHandler(() => 'asset'),
+        );
+        router.get(
+          '/api/ping',
+          defineEventHandler(() => 'pong'),
+        );
+      });
+
+      await (await fetch(`${url}/api/health`)).text();
+      await (await fetch(`${url}/_nuxt/entry.js`)).text();
+      await (await fetch(`${url}/api/ping`)).text();
+      await closeAfterRequests(app);
+
+      // The test's own requests are traced too, as CLIENT spans without a parent.
+      expect(
+        exported.spans
+          .filter((s) => s.kind === SpanKind.SERVER)
+          .map((s) => s.name),
+      ).toEqual(['GET /api/ping']);
+      expect(
+        exported.spans.some((s) => s.attributes['url.path'] === '/v1/health'),
+      ).toBe(false);
     });
 
     it('marks a failed request ERROR and records the exception', async () => {
@@ -426,7 +505,9 @@ describe('00.otel', () => {
           '/api/proxy',
           defineEventHandler(async () => {
             await new Promise((resolve) => setTimeout(resolve, 5));
-            const body = await (await fetch(`${upstream.url}/v1/x`)).json();
+            const body = await (
+              await fetch(`${upstream.url}/v1/x?q=jane%40example.com&page=1`)
+            ).json();
             console.info('proxied');
             return body;
           }),
@@ -439,10 +520,13 @@ describe('00.otel', () => {
       const server = exported.spans.find((s) => s.kind === SpanKind.SERVER);
       const client = exported.spans.find(
         (s) =>
-          s.kind === SpanKind.CLIENT &&
-          s.attributes['url.full'] === `${upstream.url}/v1/x`,
+          s.kind === SpanKind.CLIENT && s.attributes['url.path'] === '/v1/x',
       );
       expect(client).toBeDefined();
+      expect(client!.attributes['url.full']).toBe(
+        `${upstream.url}/v1/x?q=***&page=1`,
+      );
+      expect(client!.attributes['url.query']).toBe('q=***&page=1');
       expect(client!.spanContext().traceId).toBe(server!.spanContext().traceId);
       expect(client!.parentSpanContext?.spanId).toBe(
         server!.spanContext().spanId,
@@ -477,12 +561,12 @@ describe('00.otel', () => {
     it('records http.server.request.duration per route and status', async () => {
       const { app, url } = await startApp((router) => {
         router.get(
-          '/api/health',
+          '/api/ping',
           defineEventHandler(() => ({ status: 'ok' })),
         );
       });
 
-      await (await fetch(`${url}/api/health`)).text();
+      await (await fetch(`${url}/api/ping`)).text();
       // afterResponse, which records the duration, may run after the client has the body.
       const metrics = await vi.waitFor(async () => {
         await metricReader.forceFlush();
@@ -502,7 +586,7 @@ describe('00.otel', () => {
       expect(duration!.descriptor.unit).toBe('s');
       expect(duration!.dataPoints[0]!.attributes).toMatchObject({
         'http.request.method': 'GET',
-        'http.route': '/api/health',
+        'http.route': '/api/ping',
         'http.response.status_code': 200,
       });
       expect(
@@ -525,7 +609,8 @@ describe('00.otel', () => {
       await (await fetch(`${url}/ping`)).text();
       await closeAfterRequests(app);
 
-      expect(exported.spans[0]!.attributes).toMatchObject({
+      const server = exported.spans.find((s) => s.kind === SpanKind.SERVER);
+      expect(server!.attributes).toMatchObject({
         'server.address': 'shop.example.com',
         'url.scheme': 'https',
       });
@@ -533,12 +618,12 @@ describe('00.otel', () => {
 
     it('warns when Sentry already holds the OpenTelemetry globals', async () => {
       vi.stubEnv('NUXT_SENTRY_DSN', 'https://key@sentry.example.com/1');
-      trace.setGlobalTracerProvider(new BasicTracerProvider());
+      trace.setGlobalTracerProvider(new TracerProvider());
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const app = createNitroApp();
-      (await loadPlugin())(app);
+      await startPlugin(app);
 
-      const otel = await import('../../../server/utils/otel');
+      const otel = await import('../../../server/otel/sdk');
       expect(otel.isOtelTraceExportActive()).toBe(false);
       expect(warn).toHaveBeenCalledWith(
         expect.stringMatching(/OTLP export of traces is off: Sentry/),
@@ -550,7 +635,7 @@ describe('00.otel', () => {
       vi.stubEnv('NUXT_SENTRY_DSN', 'https://key@sentry.example.com/1');
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const app = createNitroApp();
-      (await loadPlugin())(app);
+      await startPlugin(app);
       await app.close();
 
       expect(warn).not.toHaveBeenCalledWith(expect.stringMatching(/Sentry/));
@@ -560,7 +645,7 @@ describe('00.otel', () => {
   describe('logger.ts', () => {
     async function loadLogger() {
       const app = createNitroApp();
-      (await loadPlugin())(app);
+      await startPlugin(app);
       const { createLogger } = await import('../../../server/utils/logger');
       return { app, createLogger };
     }
@@ -571,8 +656,11 @@ describe('00.otel', () => {
       vi.stubEnv('LOG_LEVEL', 'debug');
     });
 
-    it('exports entries under the app scope with context and exception', async () => {
+    it('exports entries under the app scope with context and exception, and prints errors', async () => {
       const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const stderr = vi
+        .spyOn(process.stderr, 'write')
+        .mockImplementation(() => true);
       const { app, createLogger } = await loadLogger();
 
       createLogger({ tenantId: 't1' }).error('Failed', new TypeError('boom'), {
@@ -596,7 +684,9 @@ describe('00.otel', () => {
         'exception.type': 'TypeError',
         'exception.message': 'boom',
       });
+      // Printed past the console, which would export it a second time.
       expect(error).not.toHaveBeenCalled();
+      expect(stderr).toHaveBeenCalledWith(expect.stringContaining('Failed'));
     });
 
     it('still applies LOG_LEVEL before exporting', async () => {

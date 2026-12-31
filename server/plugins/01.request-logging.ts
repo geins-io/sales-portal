@@ -23,6 +23,7 @@ import {
   type LogContext,
 } from '../utils/logger';
 import { getClientIp } from '../utils/rate-limiter';
+import { maskQuery } from '../utils/telemetry-url';
 
 // Extend H3 event context to include logger
 declare module 'h3' {
@@ -86,53 +87,18 @@ function sanitizeHeaders(
 }
 
 /**
- * Word segments that mark a query param as sensitive — the query-string
- * counterpart to sensitiveHeaders above.
- *
- * Matched per segment, not against the whole name: `loginToken` (the
- * impersonation JWT on /account, see server/api/auth/login-as.get.ts) and
- * `resetKey` both carry a secret, and neither is equal to any entry here.
- * Splitting on camelCase and separators catches them via `token` / `key`
- * while leaving `keyword` and `monkey` alone, which a plain substring test
- * would redact.
+ * Masks the query values of a path before it's logged (`maskQuery`: every
+ * value outside a few known-safe keys). event.path includes the query string,
+ * and unlike headers it is logged unconditionally (not gated behind
+ * verboseRequests), so a token, an email or a search term passed there would
+ * otherwise reach the log sink in plaintext on every request.
  */
-const SENSITIVE_QUERY_PARAMS = ['key', 'token', 'secret', 'password', 'apikey'];
-
-/**
- * Redacts sensitive query-param values from a path before it's logged.
- * event.path includes the query string, and unlike headers it is logged
- * unconditionally (not gated behind verboseRequests), so a secret passed
- * via query string would otherwise reach the log sink in plaintext on
- * every request.
- */
-function isSensitiveParam(name: string): boolean {
-  return name
-    .split(/[^a-zA-Z0-9]+|(?<=[a-z0-9])(?=[A-Z])/)
-    .some((segment) => SENSITIVE_QUERY_PARAMS.includes(segment.toLowerCase()));
-}
-
 export function sanitizeUrl(path: string): string {
   // Not split('?', 2): that drops everything after a second '?', which is a
-  // legal literal inside a value, and would silently truncate the logged path.
+  // legal literal inside a value.
   const separator = path.indexOf('?');
   if (separator === -1) return path;
-  const pathname = path.slice(0, separator);
-  const search = path.slice(separator + 1);
-  if (!search) return path;
-
-  const params = new URLSearchParams(search);
-  let redacted = false;
-  for (const name of new Set(params.keys())) {
-    if (isSensitiveParam(name)) {
-      params.set(name, '[REDACTED]');
-      redacted = true;
-    }
-  }
-  // Returning the original path when nothing matched keeps URLSearchParams
-  // from re-encoding every other request's query string (`sort=price:asc`
-  // becomes `sort=price%3Aasc`), which would shift log and metric values.
-  if (!redacted) return path;
-  return `${pathname}?${params.toString()}`;
+  return path.slice(0, separator) + maskQuery(path.slice(separator));
 }
 
 export default defineNitroPlugin((nitroApp) => {

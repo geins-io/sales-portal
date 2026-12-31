@@ -510,7 +510,7 @@ See [`.env.example`](https://github.com/geins-io/sales-portal/blob/main/.env.exa
 | `NUXT_WEBHOOK_SECRET`            | Webhook signature verification secret                      | —                       |
 | `NUXT_SENTRY_DSN`                | Sentry DSN (server-only)                                   | —                       |
 | `LOG_LEVEL`                      | Logging verbosity (`debug`/`info`/`warn`/`error`/`silent`) | `info`                  |
-| `OTEL_EXPORTER_OTLP_ENDPOINT`    | Sends server logs over OTLP instead of the console         | —                       |
+| `OTEL_EXPORTER_OTLP_ENDPOINT`    | Exports server logs, traces and metrics over OTLP          | —                       |
 | `OTEL_LOGS_EXPORTER`             | `none` keeps logs on the console with an endpoint set      | —                       |
 | `NUXT_PUBLIC_FEATURES_ANALYTICS` | Enable analytics scripts                                   | `false`                 |
 | `RUNNING_IN_LITIUM_CLOUD`        | `true` behind the Litium Cloud edge (see below)            | —                       |
@@ -528,7 +528,7 @@ See [`.env.example`](https://github.com/geins-io/sales-portal/blob/main/.env.exa
   server drops `X-Forwarded-Host` from every request.
 - `LITIUMCLOUD_HEALTH_TOKEN` is the `x-api-key` the Litium Cloud probes send; it replaces
   `NUXT_HEALTH_CHECK_SECRET` there.
-- `OTEL_EXPORTER_OTLP_ENDPOINT`: see [OTLP Log Export](#otlp-log-export-litium-cloud).
+- `OTEL_EXPORTER_OTLP_ENDPOINT`: see [OpenTelemetry Export](#opentelemetry-export-litium-cloud).
 
 ### Runtime Configuration
 
@@ -817,24 +817,31 @@ Configure via environment variables:
 ### OpenTelemetry Export (Litium Cloud)
 
 When an OTLP endpoint is set (`OTEL_EXPORTER_OTLP_ENDPOINT`, or a signal-specific
-`OTEL_EXPORTER_OTLP_{LOGS,TRACES,METRICS}_ENDPOINT`), as Litium Cloud does, `server/plugins/00.otel.ts` starts the
-OpenTelemetry NodeSDK (`server/utils/otel.ts`) and exports over OTLP:
+`OTEL_EXPORTER_OTLP_{LOGS,TRACES,METRICS}_ENDPOINT`), as Litium Cloud does, `server/plugins/00.otel.ts` loads
+`server/otel/telemetry.ts` and the OpenTelemetry SDK (`server/otel/sdk.ts`), and exports over OTLP with HTTP/protobuf
+(the Litium Cloud default; any other `OTEL_EXPORTER_OTLP_*PROTOCOL` logs a warning). Requests wait until it has
+loaded. Without an endpoint, or with `OTEL_SDK_DISABLED=true`, none of that code is loaded.
 
 - traces: a SERVER span per request, named by the matched route, with the outgoing `fetch` calls (undici) as
-  child spans;
+  child spans. `/_nuxt/*`, `/api/health`, `/favicon.ico` and `/robots.txt` get no spans, nor do their `fetch`
+  calls. Query values are masked as `key=***` in the server span's `url.query` and the client spans' `url.full`
+  and `url.query`, except `page`, `skip`, `sort`, `tab` and `take` (`server/utils/telemetry-url.ts`). The request
+  log (`01.request-logging`) masks its paths the same way, with or without an endpoint;
 - metrics: `http.server.request.duration`, `http.client.request.duration` and the Node runtime metrics (event
   loop, heap, GC);
 - logs: `logger.ts` lines under the instrumentation scope `app` (context keys become attributes unchanged; the
   error becomes `exception.type`/`exception.message`/`exception.stacktrace`; metrics become `metrics.<name>`;
   `LOG_LEVEL` still filters first), and every `console.*` call, ours and our dependencies', under the scope
-  `console`, instead of the console. A line logged while a request is handled carries its trace id. Direct writes
-  to `process.stdout`/`stderr` still reach the container console.
+  `console`. Only warnings and errors are printed as well, so they reach `kubectl logs` when the collector is
+  down. A line logged while a request is handled carries its trace id. Direct writes to `process.stdout`/`stderr`
+  still reach the container console.
 
-Exporters, protocol, sampler and resource attributes come from the standard `OTEL_*` variables: `OTEL_SERVICE_NAME`
-or `service.name` in `OTEL_RESOURCE_ATTRIBUTES` names the service, and `OTEL_LOGS_EXPORTER`, `OTEL_TRACES_EXPORTER`
-or `OTEL_METRICS_EXPORTER` set to `none` turns one signal off (`none` for logs keeps the console output). On
-shutdown (SIGTERM/SIGINT) the console is restored and pending telemetry is flushed. Without an endpoint, or with
-`OTEL_SDK_DISABLED=true`, nothing is started.
+The SDK reads these variables: `OTEL_SERVICE_NAME` and `OTEL_RESOURCE_ATTRIBUTES` (plus host, process and OS
+attributes), `OTEL_LOGS_EXPORTER`, `OTEL_TRACES_EXPORTER` or `OTEL_METRICS_EXPORTER` set to `none` to turn one
+signal off (`none` for logs keeps the console output), `OTEL_TRACES_SAMPLER`/`_ARG`,
+`OTEL_METRIC_EXPORT_INTERVAL`/`_TIMEOUT`, `OTEL_LOG_LEVEL`, and the exporters' `OTEL_EXPORTER_OTLP_*` settings. An
+incoming `traceparent` is continued. On shutdown (SIGTERM/SIGINT) the console is restored and pending telemetry is
+flushed.
 
 The OpenTelemetry packages stay on API 1.9 and SDK 2.x, the versions `@sentry/nuxt` accepts. With
 `NUXT_SENTRY_DSN` set, Sentry registers the OpenTelemetry globals first and the SDK's registrations are refused,
