@@ -7,17 +7,19 @@
  *
  * In production, logs are formatted as JSON for easy parsing by
  * Azure Application Insights and other log aggregation systems.
- * When an OTLP endpoint is configured (see `otel-logs.ts`), logs are
- * sent over OTLP instead of being printed.
+ * When OTLP log export is active (see `server/otel/sdk.ts`), logs are sent
+ * over OTLP under the instrumentation scope `app`; only warnings and errors
+ * are printed as well.
  */
 
 import { randomUUID } from 'crypto';
 import {
+  logs,
   SeverityNumber,
   type LogAttributes,
   type LogRecord,
 } from '@opentelemetry/api-logs';
-import { getOtelLogger } from './otel-logs';
+import { isOtelLogExportActive } from './otel-env';
 
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error' | 'silent';
 
@@ -281,9 +283,13 @@ function toOtelLogRecord(entry: LogEntry): LogRecord {
  * Output a log entry
  */
 function outputLog(entry: LogEntry): void {
-  const otel = getOtelLogger('app');
-  if (otel) {
-    otel.emit(toOtelLogRecord(entry));
+  if (isOtelLogExportActive()) {
+    logs.getLogger('app').emit(toOtelLogRecord(entry));
+    // Also printed, so they reach `kubectl logs` when the collector is down.
+    // Not through console.*: that is forwarded to the log export too.
+    if (entry.level === 'warn' || entry.level === 'error') {
+      process.stderr.write(`${formatLogEntry(entry)}\n`);
+    }
     return;
   }
 

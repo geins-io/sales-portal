@@ -14,6 +14,7 @@ export default defineEventHandler((event) => {
   throw createError({
     statusCode: 404,
     statusMessage: 'Not Found',
-    message: `No handler for ${event.method} ${event.path}`,
+    // Without the query: the message is logged, and a query can carry personal data.
+    message: `No handler for ${event.method} ${event.path.split('?')[0]}`,
   });
 });
