@@ -14,7 +14,8 @@ function packageVersion(dir: string): { name: string; version: string } {
 describe('resolveSentryReplayWorker', () => {
   it('finds the worker of the Sentry version that is installed', () => {
     const file = resolveSentryReplayWorker();
-    const replayDir = file.slice(0, file.indexOf('/build/'));
+    // Either separator: require.resolve answers with backslashes on Windows.
+    const replayDir = file.slice(0, file.search(/[\\/]build[\\/]/));
     const sentry = packageVersion(
       join(require.resolve('@sentry/nuxt/package.json'), '..'),
     );
